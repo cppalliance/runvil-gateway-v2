@@ -167,6 +167,7 @@ async fn s19_34_s19_38_a_hard_linked_file_counts_once_when_all_its_names_go() {
 }
 
 /// The 8.3 short form of `path`, when Windows gives one.
+#[cfg(windows)]
 pub(super) fn short_form(path: &Path) -> Option<PathBuf> {
     use std::os::windows::process::CommandExt as _;
     // Written as it is: cmd reads its own quotes.
@@ -180,6 +181,12 @@ pub(super) fn short_form(path: &Path) -> Option<PathBuf> {
     let text = String::from_utf8_lossy(&output.stdout).trim().to_owned();
     let short = PathBuf::from(text);
     (short.file_name() != path.file_name() && short.exists()).then_some(short)
+}
+
+/// Other platforms do not provide Windows 8.3 short names.
+#[cfg(not(windows))]
+pub(super) fn short_form(_path: &Path) -> Option<PathBuf> {
+    None
 }
 
 #[tokio::test]
