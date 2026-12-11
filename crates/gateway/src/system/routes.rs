@@ -2,20 +2,26 @@
 //! this computer only (C-10.4, S-3.4), with the key or the sign-in cookie
 //! (S-3.6). Only the sign-in cookie sees the disk reading's folder (S-3.9).
 
-use std::sync::Arc;
-
+use crate::http::Gate;
+use crate::http::error::json;
+use crate::http::registry::Access;
+use crate::http::registry::Credential;
+use crate::http::registry::ROUTES;
+use crate::http::registry::Route;
+use crate::http::registry::Scope;
+use crate::http::registry::operation::Answer;
+use crate::http::registry::operation::Content;
+use crate::http::registry::operation::Marks;
+use crate::http::registry::operation::Operation;
+use crate::http::registry::operation::Tag;
+use crate::http::registry::operation::schema;
+use crate::system::Report;
 use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::response::Response;
 use futures_util::future::BoxFuture;
 use linkme::distributed_slice;
-
-use super::Report;
-use crate::http::Gate;
-use crate::http::error::json;
-use crate::http::registry::operation::{Answer, Content, Marks, Operation, Tag, schema};
-use crate::http::registry::{Access, Credential, ROUTES, Route, Scope};
-
+use std::sync::Arc;
 #[distributed_slice(ROUTES)]
 #[expect(
     unsafe_code,

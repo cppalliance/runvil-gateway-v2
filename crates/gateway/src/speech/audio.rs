@@ -3,10 +3,8 @@
 //! the 15 MiB append limit, the 30-second limit and the 100 ms commit
 //! minimum. Ported from Vinnie's `stt/api/src/audio.rs`.
 
-use std::sync::LazyLock;
-
 use base64::Engine as _;
-
+use std::sync::LazyLock;
 const INPUT_SAMPLE_RATE: u64 = 24_000;
 const INPUT_SAMPLE_RATE_USIZE: usize = 24_000;
 const BYTES_PER_SAMPLE: usize = size_of::<i16>();

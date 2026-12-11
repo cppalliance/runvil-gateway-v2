@@ -1,15 +1,16 @@
 //! A translated stream in the shared relay (S-16.17, S-8.1, S-8.5 to S-8.7;
 //! decision 464).
 
+use super::super::limits::Clock;
+use super::super::limits::Limits;
+use super::Events;
+use super::Piece;
+use super::Translation;
+use super::tests::NOW;
+use super::tests::bytes;
 use std::time::Duration;
-
 use tokio::sync::mpsc;
 use tokio::time::Instant;
-
-use super::super::limits::{Clock, Limits};
-use super::tests::{NOW, bytes};
-use super::{Events, Piece, Translation};
-
 /// A stand-in translation: each line `x` is an event, sent as `data: X`;
 /// the line `ping` is an event that sends nothing; the line `stop` ends the
 /// stream, and nothing after it is sent; the end sends `data: END`.

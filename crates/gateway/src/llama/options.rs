@@ -14,15 +14,15 @@
 //!   `flash_attention = false`, as the build takes it;
 //! - the memory formats (S-11.8), a quantized value format given as `f16`
 //!   when flash attention is off;
-//! - the batch sizes, checkpoints and prompt cache (S-11.9, [`batch`]);
-//! - how the model file is held in memory (S-11.10, [`memory`]), from
+//! - the batch sizes, checkpoints and prompt cache (S-11.9, `batch`);
+//! - how the model file is held in memory (S-11.10, `memory`), from
 //!   `memory_mapping` and `[local] pin_in_memory` and `reserve_ram`
 //!   ([`Hold`]);
 //! - `--n-predict <n>` when `n_predict` is set and not -1 (S-11.25);
 //! - the model's `chat_template` (S-11.18), as a file written in the chat
 //!   templates folder when its model server starts and passed as
 //!   `--chat-template-file <that file>` ([`LoadOptions::template`],
-//!   [`super::server::template_file`]); else `--chat-template-file <the
+//!   `super::server::template_file`); else `--chat-template-file <the
 //!   path as written>` when `chat_template_file` names a file, a leading
 //!   `~` read as the home folder (S-11.19, D-143; blank and `builtin:`
 //!   names pass nothing);
@@ -49,21 +49,23 @@
 //! Gateway puts no key of its own there and nothing of `env` on the
 //! command line; the environment's values never show in debug output.
 
-mod batch;
-mod given;
-mod memory;
-
+use self as given;
+use crate::llama::help;
+use crate::llama::help::Help;
+use crate::llama::help::Listed;
+use crate::llama::server::Override;
+use crate::llama::server::path_for;
+use crate::settings::GpuLayers;
+use crate::settings::Hold;
+use crate::settings::LocalModel;
+use crate::settings::TemplateFile;
+use crate::settings::template_path;
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fmt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 use std::sync::Arc;
-
-use super::help::{self, Help, Listed};
-use super::server::template_file::{Override, path_for};
-use crate::settings::{GpuLayers, Hold, LocalModel, TemplateFile, template_path};
-use given::Given;
-
 /// A load's options and environment. Its debug output names the
 /// environment's variables only, since a value of the model's `env` may be
 /// a key (D-146).
@@ -242,18 +244,18 @@ pub(crate) fn of(
     slots: Option<&Path>,
     (home, templates): (&Path, &Path),
 ) -> LoadOptions {
-    let in_memory = memory::held(&model.extra_args, hold, model.memory_mapping(), help);
+    let in_memory = self::held(&model.extra_args, hold, model.memory_mapping(), help);
     let given = Given(&in_memory.extra_args);
     let mut options = LoadOptions::default();
     if let Some(context) = model.context
-        && !given.sets(given::CONTEXT)
+        && !given.sets(self::CONTEXT)
     {
         options.pair("-c", &context);
     }
     if let Some(parallel) = model.parallel {
         options.pair("--parallel", &parallel);
     }
-    if !given.sets(given::LAYERS) {
+    if !given.sets(self::LAYERS) {
         layers(&mut options, model, help);
     }
     // The processor only (S-11.6): NVIDIA cards hidden, unless the model's
@@ -276,14 +278,12 @@ pub(crate) fn of(
     options.args.extend(help::memory_formats(
         help,
         on,
-        model
-            .key_format()
-            .filter(|_| !given.sets(given::KEY_FORMAT)),
+        model.key_format().filter(|_| !given.sets(self::KEY_FORMAT)),
         model
             .value_format()
-            .filter(|_| !given.sets(given::VALUE_FORMAT)),
+            .filter(|_| !given.sets(self::VALUE_FORMAT)),
     ));
-    batch::add(&mut options, model, help, given);
+    self::add(&mut options, model, help, given);
     options.args.extend(in_memory.args);
     if let Some(longest) = model.n_predict.filter(|longest| *longest != -1) {
         options.pair("--n-predict", &longest);
@@ -295,12 +295,12 @@ pub(crate) fn of(
             at: options.args.len(),
         });
     } else if let TemplateFile::Path(path) = model.template_file()
-        && !given.sets(given::TEMPLATE)
+        && !given.sets(self::TEMPLATE)
     {
         options.args.push("--chat-template-file".into());
         options.args.push(template_path(path, home).into());
     }
-    let (metrics, context_shift) = (given.sets(given::METRICS), given.sets(given::CONTEXT_SHIFT));
+    let (metrics, context_shift) = (given.sets(self::METRICS), given.sets(self::CONTEXT_SHIFT));
     options.args.extend(
         help::start_up_defaults(help, slots)
             .into_iter()
@@ -327,7 +327,7 @@ pub(crate) fn of(
 pub(crate) fn template_used(model: &LocalModel) -> Option<&str> {
     model
         .chat_template()
-        .filter(|_| !Given(&model.extra_args).sets(given::TEMPLATE))
+        .filter(|_| !Given(&model.extra_args).sets(self::TEMPLATE))
 }
 
 /// S-11.6's layer options for `model`.
@@ -348,6 +348,282 @@ fn layers(options: &mut LoadOptions, model: &LocalModel, help: &Help) {
             }
         }
     }
+}
+
+/// Adds S-11.9's options of `model` to `options`, with the build's help
+/// `help` and what its `extra_args` set, `given`.
+pub(crate) fn add(options: &mut LoadOptions, model: &LocalModel, help: &Help, given: Given<'_>) {
+    let name = &model.name;
+    if let Some(batch) = model.n_batch
+        && !given.sets(given::BATCH)
+    {
+        let own = help::default_parallel_slots(help);
+        let slots = given.slots(own).or(model.parallel).unwrap_or(own);
+        options.pair("--batch-size", &batch.max(2).max(slots));
+    }
+    if let Some(micro) = model.n_ubatch
+        && !given.sets(given::MICRO_BATCH)
+    {
+        options.pair("--ubatch-size", &micro);
+    }
+    if let Some(checkpoints) = model.ctx_checkpoints
+        && !given.sets(given::CHECKPOINTS)
+    {
+        match (
+            help.option("--ctx-checkpoints"),
+            help.lists("--swa-checkpoints"),
+        ) {
+            (Listed::Unknown | Listed::Yes { .. }, _) => {
+                options.pair("--ctx-checkpoints", &checkpoints);
+            }
+            (Listed::No, true) => options.pair("--swa-checkpoints", &checkpoints),
+            (Listed::No, false) => tracing::info!(
+                "model \"{name}\": ctx_checkpoints is not passed: this llama-server has neither --ctx-checkpoints nor --swa-checkpoints"
+            ),
+        }
+    }
+    if let Some(cache) = model.cache_ram
+        && !given.sets(given::CACHE_RAM)
+    {
+        if matches!(help.option("--cache-ram"), Listed::No) {
+            tracing::info!(
+                "model \"{name}\": cache_ram is not passed: this llama-server has no --cache-ram"
+            );
+        } else {
+            options.pair("--cache-ram", &cache);
+        }
+    }
+}
+
+use crate::llama::extra_args::last_use;
+/// The context (S-11.4).
+pub(crate) const CONTEXT: &[&str] = &["-c", "--ctx-size"];
+
+/// The layers: options that count as layers chosen by hand (S-11.6; ruling
+/// 1 of PLAN-12.md).
+pub(crate) const LAYERS: &[&str] = &["-ngl", "--gpu-layers", "--n-gpu-layers", "--fit", "-fit"];
+
+/// Flash attention (S-11.8, S-11.25).
+const FLASH_ATTENTION: &[&str] = &["-fa", "--flash-attn"];
+
+/// The memory format of the conversation memory's keys (S-11.8).
+pub(crate) const KEY_FORMAT: &[&str] = &["-ctk", "--cache-type-k"];
+
+/// The memory format of its values (S-11.8).
+pub(crate) const VALUE_FORMAT: &[&str] = &["-ctv", "--cache-type-v"];
+
+/// The statistics (S-11.11).
+pub(crate) const METRICS: &[&str] = &["--metrics", "--no-metrics"];
+
+/// Context shift (S-11.11).
+pub(crate) const CONTEXT_SHIFT: &[&str] = &["--context-shift", "--no-context-shift"];
+
+/// A chat template (S-11.18, S-11.19).
+pub(crate) const TEMPLATE: &[&str] = &["--chat-template", "--chat-template-file"];
+
+/// The request slots (S-11.5, S-11.15's names).
+pub(crate) const SLOTS: &[&str] = &["-np", "--parallel", "--n-parallel"];
+
+/// The batch size (S-11.9): only the name the spec gives.
+pub(crate) const BATCH: &[&str] = &["--batch-size"];
+
+/// The micro-batch size (S-11.9; S-12's estimate names `-ub` too).
+pub(crate) const MICRO_BATCH: &[&str] = &["-ub", "--ubatch-size"];
+
+/// The conversation checkpoints, under either name (S-11.9).
+pub(crate) const CHECKPOINTS: &[&str] = &["--ctx-checkpoints", "--swa-checkpoints"];
+
+/// The prompt cache (S-11.9).
+pub(crate) const CACHE_RAM: &[&str] = &["--cache-ram"];
+
+/// A model's `extra_args`, as far as the Gateway's own options look at
+/// them.
+#[derive(Clone, Copy)]
+pub(crate) struct Given<'a>(pub(crate) &'a [String]);
+
+impl Given<'_> {
+    /// Whether they set any of the options `names`.
+    pub(crate) fn sets(self, names: &[&str]) -> bool {
+        last_use(self.0, names).is_some()
+    }
+
+    /// Whether they turn flash attention on (`Some(true)`) or off
+    /// (`Some(false)`), by the last `-fa` or `--flash-attn`: off when its
+    /// value is `off`, `disabled`, `false` or `0` (any letter case,
+    /// surrounding spaces removed), else on (a bare option, as an older
+    /// build reads it, and `auto` included); `None` when they set neither.
+    pub(crate) fn flash_attention(self) -> Option<bool> {
+        let values = last_use(self.0, FLASH_ATTENTION)?;
+        let off = values.first().is_some_and(|value| {
+            let value = value.trim().to_ascii_lowercase();
+            matches!(value.as_str(), "off" | "disabled" | "false" | "0")
+        });
+        Some(!off)
+    }
+
+    /// The request slots they set, by the last `-np`, `--parallel` or
+    /// `--n-parallel`: its value when a whole number from 1, else (`-1`,
+    /// for one) the model server's own number `own`; `None` when they set
+    /// none.
+    pub(crate) fn slots(self, own: u32) -> Option<u32> {
+        let values = last_use(self.0, SLOTS)?;
+        Some(
+            values
+                .first()
+                .and_then(|value| value.trim().parse::<u32>().ok())
+                .filter(|slots| *slots >= 1)
+                .unwrap_or(own),
+        )
+    }
+}
+
+use crate::llama::extra_args::read_option;
+/// The memory options: S-11.10 takes these out of `extra_args` for a
+/// pinned model, in its words: "`--mlock`, `--no-mmap`, `--mmap`,
+/// `--direct-io`, `-dio`, `--no-direct-io`, and `--load-mode` or `-lm`
+/// with its value, are taken out of `extra_args`".
+const MEMORY: &[&str] = &[
+    "--mlock",
+    "--no-mmap",
+    "--mmap",
+    "--direct-io",
+    "-dio",
+    "--no-direct-io",
+    "--load-mode",
+    "-lm",
+];
+
+/// The memory options that take a value.
+const LOAD_MODE: &[&str] = &["--load-mode", "-lm"];
+
+/// The memory variables S-11.10 removes from the inherited environment.
+const VARIABLES: [&str; 6] = [
+    "LLAMA_ARG_MLOCK",
+    "LLAMA_ARG_MMAP",
+    "LLAMA_ARG_NO_MMAP",
+    "LLAMA_ARG_LOAD_MODE",
+    "LLAMA_ARG_DIO",
+    "LLAMA_ARG_DIRECT_IO",
+];
+
+/// How a load holds its model file in memory.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct Held {
+    /// The model's `extra_args`, without the options S-11.10 takes out.
+    pub(crate) extra_args: Vec<String>,
+    /// The Gateway's own memory options.
+    pub(crate) args: Vec<OsString>,
+    /// The inherited variables removed from the model server's
+    /// environment.
+    pub(crate) removed_env: Vec<OsString>,
+}
+
+/// S-11.10 for a model with `extra_args` and `memory_mapping` (read by
+/// [`crate::settings::LocalModel::memory_mapping`]: `None` for `auto`),
+/// held as `hold` says, with the build's help `help`.
+pub(crate) fn held(
+    extra_args: &[String],
+    hold: Hold,
+    memory_mapping: Option<&'static str>,
+    help: &Help,
+) -> Held {
+    // "While `pin_in_memory` is `true` or `reserve_ram` is `false`, the
+    // variables ... inherited from the Gateway's own environment are
+    // removed from the model server's" (S-11.10).
+    let removed_env = if hold.pin_in_memory || !hold.reserve_ram {
+        VARIABLES.iter().map(OsString::from).collect()
+    } else {
+        Vec::new()
+    };
+    if hold.pin_in_memory && hold.reserve_ram {
+        let args = match help.option("--load-mode") {
+            Listed::Yes { .. } => vec!["--load-mode".into(), "mmap+mlock".into()],
+            Listed::No => vec!["--mlock".into()],
+            Listed::Unknown => Vec::new(),
+        };
+        return Held {
+            extra_args: without(extra_args, |name, _| MEMORY.contains(&name)),
+            args,
+            removed_env,
+        };
+    }
+    let (extra_args, memory_mapping) = if hold.reserve_ram {
+        (extra_args.to_vec(), memory_mapping)
+    } else {
+        // "`--mlock`, `--no-mmap`, `--no-direct-io`, and `--load-mode` or
+        // `-lm` with `none`, `mlock` or `mmap+mlock`, are taken out of
+        // `extra_args`, and a `memory_mapping` of `none`, `mlock` or
+        // `mmap-mlock` is not used" (S-11.10, `reserve_ram = false`).
+        let kept = without(extra_args, |name, value| {
+            matches!(name, "--mlock" | "--no-mmap" | "--no-direct-io")
+                || (LOAD_MODE.contains(&name)
+                    && value.is_some_and(|value| {
+                        let value = value.trim().to_ascii_lowercase();
+                        matches!(value.as_str(), "none" | "mlock" | "mmap+mlock")
+                    }))
+        });
+        let mapping =
+            memory_mapping.filter(|mapping| !matches!(*mapping, "none" | "mlock" | "mmap-mlock"));
+        (kept, mapping)
+    };
+    let given = last_use(&extra_args, MEMORY).is_some();
+    let args = match memory_mapping {
+        Some(mapping) if !given => mapped(mapping, help),
+        _ => Vec::new(),
+    };
+    Held {
+        extra_args,
+        args,
+        removed_env,
+    }
+}
+
+/// The options of the `memory_mapping` value `mapping` (not `auto`).
+fn mapped(mapping: &str, help: &Help) -> Vec<OsString> {
+    if !matches!(help.option("--load-mode"), Listed::No) {
+        let mode = match mapping {
+            "mmap-mlock" => "mmap+mlock",
+            "direct-io" => "dio",
+            other => other,
+        };
+        return vec!["--load-mode".into(), mode.into()];
+    }
+    let words: &[&str] = match mapping {
+        "none" => &["--no-mmap"],
+        "mlock" => &["--no-mmap", "--mlock"],
+        "mmap-mlock" => &["--mlock"],
+        _ => &[],
+    };
+    words.iter().map(OsString::from).collect()
+}
+
+/// `list` without the options `drop` picks, given each option's name and,
+/// for `--load-mode` and `-lm`, its value: the attached one, or the next
+/// item, which the model server reads as its value even when it starts
+/// with `-` (DECISIONS.md D-149); a dropped one goes with that value.
+fn without(list: &[String], drop: impl Fn(&str, Option<&str>) -> bool) -> Vec<String> {
+    let mut kept = Vec::with_capacity(list.len());
+    let mut items = list.iter().peekable();
+    while let Some(item) = items.next() {
+        let Some((name, attached)) = read_option(item) else {
+            kept.push(item.clone());
+            continue;
+        };
+        let takes_value = LOAD_MODE.contains(&name.as_str());
+        let value = if takes_value {
+            attached.or_else(|| items.peek().map(|next| next.as_str()))
+        } else {
+            None
+        };
+        if drop(&name, value) {
+            if takes_value && attached.is_none() {
+                items.next();
+            }
+        } else {
+            kept.push(item.clone());
+        }
+    }
+    kept
 }
 
 #[cfg(test)]

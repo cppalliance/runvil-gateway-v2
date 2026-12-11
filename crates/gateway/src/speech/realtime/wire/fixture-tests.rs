@@ -3,7 +3,6 @@
 //! `crates/gateway-conformance/tests/speech/fixtures/realtime/`.
 
 use serde_json::Value;
-
 /// Workshop's test file `name`, read as JSON.
 pub(super) fn fixture(name: &str) -> Value {
     let text = match name {

@@ -1,9 +1,12 @@
-use std::fs;
-use std::path::{Path, PathBuf};
-
-use super::{ENTRIES, Version, downloads, entries, version};
+use super::ENTRIES;
+use super::Version;
+use super::downloads;
+use super::entries;
+use super::version;
 use crate::llama::scratch::Scratch;
-
+use std::fs;
+use std::path::Path;
+use std::path::PathBuf;
 /// Writes a download of `org/repo:quant` into `models`: `files` (path in
 /// the repo, bytes) and the projector, with its record unless `record` is
 /// false. Returns the repo's folder.
@@ -244,7 +247,7 @@ fn s19_7_a_folder_gives_its_first_entries_in_name_order() {
 
 #[test]
 fn s19_7_s2_19_the_downloads_walk_never_enters_a_folder_link() {
-    use crate::library::remove::erase::tests::link_folder;
+    use crate::library::remove::tests::link_folder;
     let scratch = Scratch::new("found-links");
     let models = scratch.join("models");
     let elsewhere = scratch.join("elsewhere");

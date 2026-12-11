@@ -3,21 +3,25 @@
 //! it is asked, a gate with local models ready on it, and requests through
 //! the real route table.
 
-use std::net::SocketAddr;
-use std::sync::{Arc, Mutex};
-
-use axum::body::Body;
-use axum::extract::{ConnectInfo, Request};
-use axum::response::Response;
-use serde_json::Value;
-
 use crate::http::Gate;
 use crate::http::tests::gate;
-use crate::llama::models::{Fields, FileFacts, Listing, Models, Upstream};
-use crate::llama::template::Thinking;
-use crate::settings::alias::Alias;
-use crate::settings::online::{Online, OnlineModel};
-
+use crate::llama::models::Fields;
+use crate::llama::models::FileFacts;
+use crate::llama::models::Listing;
+use crate::llama::models::Models;
+use crate::llama::models::Upstream;
+use crate::llama::template_check::Thinking;
+use crate::settings::Alias;
+use crate::settings::online::Online;
+use crate::settings::online::OnlineModel;
+use axum::body::Body;
+use axum::extract::ConnectInfo;
+use axum::extract::Request;
+use axum::response::Response;
+use serde_json::Value;
+use std::net::SocketAddr;
+use std::sync::Arc;
+use std::sync::Mutex;
 /// The key the model servers of these tests are started with.
 pub(super) const SERVER_KEY: &str = "server-key";
 

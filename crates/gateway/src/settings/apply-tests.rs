@@ -1,18 +1,24 @@
+use super::APPLYING;
+use super::Applied;
+use super::Flow;
+use super::Point;
+use super::Refusal;
+use super::go;
+use super::test_home::BASE;
+use super::test_home::Home;
+use super::test_home::TOKEN;
+use super::test_home::base;
+use crate::progress::Summary;
+use crate::settings::live::Edits;
+use crate::settings::store::HF_TOKEN;
+use serde_json::json;
 use std::fs;
 use std::io::Write as _;
-use std::sync::{Arc, mpsc};
-use std::time::{Duration, Instant};
-
-use serde_json::json;
+use std::sync::Arc;
+use std::sync::mpsc;
+use std::time::Duration;
+use std::time::Instant;
 use tracing_subscriber::fmt::MakeWriter as _;
-
-use super::test_home::{BASE, Home, TOKEN, base};
-use super::write::{Flow, Point, go};
-use super::{APPLYING, Applied, Refusal};
-use crate::progress::Summary;
-use crate::settings::lock::Edits;
-use crate::settings::store::HF_TOKEN;
-
 /// The message of a 422 refusal.
 fn rejected(refused: Result<Applied, Refusal>) -> String {
     match refused {
@@ -293,8 +299,8 @@ fn s2_9_a_previous_left_by_an_earlier_apply_is_dealt_with_before_writing() {
 #[test]
 fn s2_9_writing_stops_a_few_seconds_before_the_request_gives_up() {
     let asked = Instant::now();
-    let deadline = super::routes::write_deadline(asked);
-    assert!(deadline + Duration::from_secs(3) <= asked + super::routes::APPLY_WAIT);
+    let deadline = crate::settings::routes::write_deadline(asked);
+    assert!(deadline + Duration::from_secs(3) <= asked + crate::settings::routes::APPLY_WAIT);
 }
 
 #[test]

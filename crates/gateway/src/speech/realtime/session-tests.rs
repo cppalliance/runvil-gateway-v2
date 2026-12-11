@@ -3,17 +3,25 @@
 //! stop ending it (S-1.24). Ported from Vinnie's `session/tests.rs` and
 //! `tests/it/realtime_session/{commit,lifecycle,interim}.rs`.
 
+use super::CANCELLED_PASS_CAPACITY;
+use super::MAX_COMMITTED_ITEMS;
+use super::Session;
+use super::SessionError;
+use super::fixture::Source;
+use super::fixture::encoded;
+use super::fixture::finish;
+use super::fixture::on;
+use super::fixture::runtime;
+use super::fixture::runtime_with;
+use super::fixture::session;
+use super::fixture::update;
+use crate::speech::engine::ScriptedDecoder;
+use crate::speech::engine::ScriptedDetector;
+use crate::speech::engine::ScriptedModelFactory;
+use crate::speech::take::TakeFailure;
+use base64::Engine as _;
 use std::future::pending;
 use std::time::Duration;
-
-use base64::Engine as _;
-
-use super::fixture::{Source, encoded, finish, on, runtime, runtime_with, session, update};
-use super::state::{CANCELLED_PASS_CAPACITY, MAX_COMMITTED_ITEMS};
-use super::{Session, SessionError};
-use crate::speech::engine::scripted::{ScriptedDecoder, ScriptedDetector, ScriptedModelFactory};
-use crate::speech::take::TakeFailure;
-
 fn item_id(session: &Session) -> String {
     session.input().expect("an input").item_id().to_owned()
 }

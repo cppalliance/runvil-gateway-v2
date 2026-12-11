@@ -15,23 +15,29 @@
 //! is 504 `first_token_timeout`, or, once the early stream has started,
 //! that error as its one event.
 
-use std::time::Duration;
-
-use axum::body::{Body, Bytes};
-use axum::http::header::{CACHE_CONTROL, CONTENT_LENGTH, CONTENT_TYPE};
-use axum::http::{HeaderMap, HeaderValue, StatusCode};
-use axum::response::Response;
-use serde_json::{Map, Value};
-use tokio::task::JoinHandle;
-use tokio::time::Instant;
-
-use super::limits::Clock;
-use super::stream::{Shape, Translation};
-use super::{Relay, stream};
-use crate::http::error::{ApiError, ErrorType};
+use crate::chat::Relay;
+use crate::chat::limits::Clock;
+use crate::chat::stream;
+use crate::chat::stream::Shape;
+use crate::chat::stream::Translation;
+use crate::http::error::ApiError;
+use crate::http::error::ErrorType;
 use crate::llama::models::Upstream;
 use crate::startup::causes;
-
+use axum::body::Body;
+use axum::body::Bytes;
+use axum::http::HeaderMap;
+use axum::http::HeaderValue;
+use axum::http::StatusCode;
+use axum::http::header::CACHE_CONTROL;
+use axum::http::header::CONTENT_LENGTH;
+use axum::http::header::CONTENT_TYPE;
+use axum::response::Response;
+use serde_json::Map;
+use serde_json::Value;
+use std::time::Duration;
+use tokio::task::JoinHandle;
+use tokio::time::Instant;
 /// The longest message taken from a model server's error answer, in
 /// characters (S-4.18).
 const MESSAGE_LIMIT: usize = 4096;
@@ -227,7 +233,7 @@ pub(super) const CHAT_PATH: &str = "/v1/chat/completions";
 /// Whether `path` is the model server's chat completions, Messages or
 /// Responses route.
 pub(super) fn is_chat(path: &str) -> bool {
-    path == CHAT_PATH || super::body::is_cleaned(path)
+    path == CHAT_PATH || crate::chat::body::is_cleaned(path)
 }
 
 /// What a chat to a local model is told when the model server cannot

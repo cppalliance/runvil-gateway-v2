@@ -1,14 +1,15 @@
+use super::Folders;
+use super::Repair;
+use super::program_in;
+use super::put_in_place;
+use super::repair;
+#[cfg(windows)]
+use super::{Bounds, run_stopping, run_with_limit, wait_within};
+use crate::llama::find::PROGRAM;
+use crate::llama::find::RECORD_FILE;
+use crate::llama::scratch::Scratch;
 use std::fs;
 use std::path::Path;
-
-use super::{
-    Bounds, Folders, Repair, program_in, put_in_place, repair, run_stopping, run_with_limit,
-    wait_within,
-};
-use crate::llama::find::PROGRAM;
-use crate::llama::record::RECORD_FILE;
-use crate::llama::scratch::Scratch;
-
 fn folders(root: &Path) -> Folders {
     Folders {
         install: root.join("llama.cpp"),

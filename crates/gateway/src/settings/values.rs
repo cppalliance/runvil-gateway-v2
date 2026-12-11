@@ -2,14 +2,13 @@
 //! giving the spec's message (with `{at}` and `{key}` to fill in) when the
 //! value breaks it.
 
-use std::net::IpAddr;
-
-use axum::http::{HeaderName, HeaderValue};
+use crate::settings::schema::Check;
+use crate::settings::schema::number;
+use axum::http::HeaderName;
+use axum::http::HeaderValue;
 use reqwest::Url;
+use std::net::IpAddr;
 use toml::Value;
-
-use super::schema::{Check, number};
-
 /// `[server] cors_origins` (S-3.19): a list of website origins.
 pub(super) fn origins(value: &Value) -> Option<String> {
     let Value::Array(items) = value else {
@@ -128,7 +127,7 @@ pub(super) const COUNT: Check = Check::new(
 /// `[tools.web_search] default_freshness` (S-23.8).
 pub(super) fn freshness(value: &Value) -> Option<String> {
     let text = value.as_str().unwrap_or("?");
-    (!(text.is_empty() || super::web_search::is_freshness(text))).then(|| {
+    (!(text.is_empty() || crate::settings::is_freshness(text))).then(|| {
         format!("tools.web_search.default_freshness \"{text}\" is not one of pd, pw, pm, py or a date range")
     })
 }
@@ -475,7 +474,7 @@ pub(super) const SHA256: Check = Check::new(
 pub(super) fn embedding_model(value: &Value) -> Option<String> {
     match value.as_str() {
         None => Some("{at}.{key}: text".to_owned()),
-        Some(name) => crate::llama::helper::name_problem(name).map(str::to_owned),
+        Some(name) => crate::llama::loads::idle::name_problem(name).map(str::to_owned),
     }
 }
 

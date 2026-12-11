@@ -13,18 +13,16 @@
 //! file is the one `--config`, `RUNVIL_GATEWAY_CONFIG` or a `gateway.toml`
 //! beside the program or in the working folder names, else `null`.
 
+use crate::discovery;
+use crate::log::KEPT_LOGS;
+use crate::startup::config_file::Candidates;
+use crate::startup::places::Places;
+use serde::Serialize;
 use std::ffi::OsString;
 use std::fmt;
 use std::io::Write as _;
-use std::path::{Path, PathBuf};
-
-use serde::Serialize;
-
-use super::config_file::Candidates;
-use super::places::Places;
-use crate::discovery;
-use crate::log::KEPT_LOGS;
-
+use std::path::Path;
+use std::path::PathBuf;
 /// The report, its fields in the spec's order (S-1.27).
 #[derive(Debug, Serialize, PartialEq, Eq)]
 pub(crate) struct Report {

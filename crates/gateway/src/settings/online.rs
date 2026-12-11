@@ -6,16 +6,16 @@
 //! A hand-written `[[model]]` with no `thinking` is listed as `never`, and
 //! one with no `context` is listed without it (decision 437, provisional).
 
+use crate::settings::problem::Kept;
+use crate::settings::problem::Problems;
+use crate::settings::store::Saved;
+use reqwest::Url;
+use serde_json::Map;
+use serde_json::Value as Json;
 use std::fmt;
 use std::net::IpAddr;
-
-use reqwest::Url;
-use serde_json::{Map, Value as Json};
-use toml::{Table, Value};
-
-use super::problem::{Kept, Problems};
-use super::store::Saved;
-
+use toml::Table;
+use toml::Value;
 /// The capability fields of an online model, in the list's order (S-9.3).
 pub(crate) const CAPABILITIES: [&str; 9] = [
     "max_output",

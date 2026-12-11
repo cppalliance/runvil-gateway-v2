@@ -2,9 +2,8 @@
 
 use super::TakeState;
 use crate::speech::segment::ForcedBoundary;
-use crate::speech::take::final_outcome::FinalRangeOutcome;
+use crate::speech::take::finalization::FinalRangeOutcome;
 use crate::speech::take::window::ShownHypotheses;
-
 #[path = "adversaries-tests.rs"]
 mod adversaries;
 

@@ -11,17 +11,20 @@
 //! the stop cancels the runtime's sessions (S-1.24), which get a close with
 //! code 1001 before the connection is dropped.
 
-use std::time::Duration;
-
-use axum::extract::ws::{CloseFrame, Message, WebSocket, close_code};
-use futures_util::StreamExt as _;
-
-use super::errors::session_error;
-use super::registry::Registration;
-use super::session::{Session, SessionError};
-use super::wire::{ClientError, ClientEvent, ServerEvent};
+use crate::speech::realtime::Registration;
+use crate::speech::realtime::session::Session;
+use crate::speech::realtime::session::SessionError;
+use crate::speech::realtime::session_error;
+use crate::speech::realtime::wire::ClientError;
+use crate::speech::realtime::wire::ClientEvent;
+use crate::speech::realtime::wire::ServerEvent;
 use crate::speech::runtime::Lease;
-
+use axum::extract::ws::CloseFrame;
+use axum::extract::ws::Message;
+use axum::extract::ws::WebSocket;
+use axum::extract::ws::close_code;
+use futures_util::StreamExt as _;
+use std::time::Duration;
 /// How long a client may take to read an event before it is dropped.
 const SEND_DEADLINE: Duration = Duration::from_millis(500);
 /// How often finished passes are collected.
@@ -142,7 +145,7 @@ async fn handle_message(socket: &mut WebSocket, session: &mut Session, message: 
 }
 
 async fn handle_text(socket: &mut WebSocket, session: &mut Session, text: &str) -> bool {
-    let event = match super::wire::parse(text) {
+    let event = match crate::speech::realtime::wire::parse(text) {
         Ok(event) => event,
         Err(error) => return send_client_error(socket, session, error).await,
     };

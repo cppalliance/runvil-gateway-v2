@@ -13,22 +13,29 @@
 //! between (2) and (7) ends it too (S-13.34). The background step is in
 //! `switch_run` (S-13.33).
 
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
-
-use super::Manage;
-use super::builds::{applied, remembered};
-use super::install_route::STILL_LOOKING;
-use super::job::{Operation, Start, View};
 use crate::http::error::ApiError;
-use crate::llama::choose::{self, Platform};
+use crate::llama as size;
+use crate::llama as remember;
+use crate::llama::find as record;
+use crate::llama::find as choose;
+use crate::llama::find::Platform;
+use crate::llama::find::Record;
 use crate::llama::find::Source;
+use crate::llama::find::pick;
 use crate::llama::github::Release;
-use crate::llama::pick::pick;
-use crate::llama::record::{self, Record};
-use crate::system::hardware::{self, Hardware};
-
+use crate::llama::manage::Manage;
+use crate::llama::manage::Operation;
+use crate::llama::manage::Start;
+use crate::llama::manage::View;
+use crate::llama::manage::applied;
+use crate::llama::manage::install_route::STILL_LOOKING;
+use crate::llama::manage::remembered;
+use crate::system::hardware;
+use crate::system::hardware::Hardware;
+use schemars::JsonSchema;
+use serde::Deserialize;
+use serde::Serialize;
+use serde_json::Value;
 /// The backends a switch may ask for, exact text (S-13.32).
 const CHOICES: [&str; 5] = ["auto", "cpu", "cuda", "rocm", "vulkan"];
 
@@ -287,6 +294,162 @@ impl Manage {
     }
 }
 
+use crate::llama::find::AUTO;
+use crate::llama::install;
+use crate::llama::install::Request;
+use crate::llama::loads::Loads;
+use crate::llama::manage::install_route::CONFIRM_LARGE;
+use crate::progress::Progress;
+use std::path::PathBuf;
+/// The job's message when a check fails before any model is stopped.
+pub(crate) fn not_stopped(backend: &str) -> String {
+    format!("Could not switch llama.cpp to {backend}; no model was stopped.")
+}
+
+/// The job's message when the switch fails after models were stopped.
+pub(crate) fn failed(backend: &str) -> String {
+    format!("Could not switch llama.cpp to {backend}.")
+}
+
+/// The job's message when the switch to `backend` succeeded; `reload`
+/// when a model had been loaded.
+pub(crate) fn now_running(backend: &str, reload: bool) -> String {
+    let reload = if reload {
+        " Reload your model to use it."
+    } else {
+        ""
+    };
+    format!("llama.cpp is now running on {backend}.{reload}")
+}
+
+/// `record` with the choice `backend` remembered and available (S-13.33).
+pub(crate) fn rechosen(record: &Record, backend: &str) -> Record {
+    Record {
+        backend_choice: Some(backend.to_owned()),
+        backend_choice_unavailable: false,
+        ..record.clone()
+    }
+}
+
+/// What the checks before stopping models found.
+#[derive(Debug)]
+struct Checked {
+    /// The install record now.
+    record: Record,
+    /// Whether the build picked is the one installed.
+    same: bool,
+}
+
+impl Manage {
+    /// Runs the switch [`Manage::start_switch`] started, unloading the
+    /// local models of `loads` and showing the install's progress in
+    /// `progress`; on a thread that may block. On success the program is
+    /// looked for again (S-13.1) and handed to `found` before the job ends.
+    pub(crate) fn run_switch(
+        &self,
+        asked: &Asked,
+        loads: &Loads,
+        progress: &Progress,
+        found: impl FnOnce(Result<PathBuf, String>),
+    ) {
+        let backend = asked.backend.as_str();
+        let runtime = match tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+        {
+            Ok(runtime) => runtime,
+            Err(error) => {
+                let reason = format!("cannot start the switch's async runtime ({error})");
+                self.job
+                    .fail_before_stopping(&not_stopped(backend), &reason);
+                return;
+            }
+        };
+        let hardware = hardware::once(&self.environment.tools);
+        let checked = match runtime.block_on(self.switch_checked(asked, &hardware)) {
+            Ok(checked) => checked,
+            Err(reason) => {
+                self.job
+                    .fail_before_stopping(&not_stopped(backend), &reason);
+                return;
+            }
+        };
+        self.job.refuse_loads();
+        // Forced, so no model refuses; a failure cannot happen, and counts
+        // as a model stopped.
+        let stopped = runtime.block_on(loads.unload_all(true)).unwrap_or(true);
+        drop(runtime);
+        let switched = if checked.same {
+            let rewritten = rechosen(&checked.record, backend);
+            record::write(&self.folders.install, &rewritten).map_err(|error| {
+                format!(
+                    "cannot write the install record in {} ({error})",
+                    self.folders.install.display()
+                )
+            })
+        } else {
+            let request = Request {
+                tag: Some(&checked.record.tag),
+                backend: Some(backend),
+                large_allowed: asked.confirm_large,
+                confirm_with: CONFIRM_LARGE,
+                job: Some(&self.job),
+                hold: Some(&self.hold),
+            };
+            let installed = install::blocking(&self.folders, &self.environment, progress, request);
+            installed.map(|_| ())
+        };
+        self.latest.forget();
+        match (switched, record::read(&self.folders.install)) {
+            (Ok(()), Some(record)) => {
+                self.look_again(found);
+                let message = now_running(&record.backend, stopped);
+                self.job.succeed(&record.tag, stopped, message);
+            }
+            (Ok(()), None) => self
+                .job
+                .fail(&failed(backend), "the new install has no record"),
+            (Err(reason), _) => self.job.fail(&failed(backend), &reason),
+        }
+    }
+
+    /// The checks before any model is stopped (S-13.33).
+    async fn switch_checked(&self, asked: &Asked, hardware: &Hardware) -> Result<Checked, String> {
+        let backend = asked.backend.as_str();
+        let platform = Platform::this();
+        let installed = record::read(&self.folders.install)
+            .ok_or("the Gateway's llama.cpp install has no record")?;
+        let lookups = Request {
+            hold: Some(&self.hold),
+            ..Request::default()
+        };
+        let github = install::github(&self.environment, &lookups)?;
+        let release = github.chosen_release(Some(&installed.tag)).await?;
+        let decided = remember::decide(Some(backend), Some(&installed), hardware, platform)?;
+        let (picked, unavailable) = remember::pick(&release, &decided, hardware, platform)?;
+        if unavailable
+            || decided.backend_choice != backend
+            || (backend != AUTO && picked.backend != backend)
+        {
+            return Err(format!(
+                "No {backend} llama.cpp build is available for this machine."
+            ));
+        }
+        let same = picked.build.name == installed.asset && release.tag_name == installed.tag;
+        if !same {
+            size::check(&picked, asked.confirm_large, CONFIRM_LARGE)?;
+        }
+        Ok(Checked {
+            record: installed,
+            same,
+        })
+    }
+}
+
 #[cfg(test)]
 #[path = "switch-tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "switch-switch_run-tests.rs"]
+mod switch_run_tests;

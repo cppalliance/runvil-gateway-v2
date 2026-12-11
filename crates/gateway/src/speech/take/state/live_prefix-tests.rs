@@ -1,11 +1,10 @@
 //! Tests for live-prefix snapshots of pending forced take text.
 
-use super::super::TakeState;
 use crate::speech::segment::ForcedBoundary;
 use crate::speech::take::FinalizedRange;
-use crate::speech::take::final_outcome::FinalRangeOutcome;
+use crate::speech::take::TakeState;
+use crate::speech::take::finalization::FinalRangeOutcome;
 use crate::speech::take::window::ShownHypotheses;
-
 #[test]
 fn s23_7_pending_forced_text_is_live_without_becoming_authoritative() {
     let state = TakeState::default();

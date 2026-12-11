@@ -1,15 +1,17 @@
-use std::time::Duration;
-
+use super::super::limits::Clock;
+use super::super::limits::Limits;
+use super::Events;
+use super::Piece;
+use super::Splitter;
+use super::contract_error;
+use super::data;
+use super::error_event;
 use axum::body::Bytes;
-use serde_json::{Value, json};
+use serde_json::Value;
+use serde_json::json;
+use std::time::Duration;
 use tokio::sync::mpsc;
 use tokio::time::Instant;
-
-use super::super::limits::{Clock, Limits};
-use super::errors::contract_error;
-use super::errors::error_event;
-use super::{Events, Piece, Splitter, data};
-
 #[test]
 fn s8_1_events_split_at_blank_lines_of_either_kind() {
     let mut splitter = Splitter::default();

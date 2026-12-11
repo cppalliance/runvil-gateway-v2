@@ -1,10 +1,9 @@
-use std::time::Duration;
-
-use futures_util::StreamExt as _;
-
-use super::{HEARTBEAT, Progress, Summary};
+use super::HEARTBEAT;
+use super::Progress;
+use super::Summary;
 use crate::startup::stop::Stop;
-
+use futures_util::StreamExt as _;
+use std::time::Duration;
 /// Long enough that a test never waits for a heartbeat it does not want.
 const NEVER: Duration = Duration::from_secs(3600);
 /// How long a test waits for a block it does expect.

@@ -1,10 +1,10 @@
-use std::path::Path;
-
-use super::{Live, not_yet_live, waits_for_start};
+use super::Live;
+use super::not_yet_live;
+use super::waits_for_start;
 use crate::settings::parse;
-use crate::settings::stage::review::rows::Change;
+use crate::settings::stage::review::Change;
 use crate::settings::view::entries::Applies;
-
+use std::path::Path;
 const RUNNING: &str = r#"config-version = 0
 [server]
 bind = "127.0.0.1:0"

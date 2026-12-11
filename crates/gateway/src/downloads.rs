@@ -17,30 +17,30 @@
 //! cancelled and given up to [`STOP_WAIT`] to write its mark (S-1.25).
 
 mod job;
-pub(crate) mod removal;
 mod routes;
 pub(crate) mod run;
 
+use self::job::Counts;
+use self::job::Job;
+pub(crate) use self::job::Jobs;
+pub(crate) use self::job::Row;
+use self::run::Work;
+use crate::download::list::Advice;
+use crate::download::pick::HfSource;
+use crate::download::pick::parse_source;
+use crate::http::error::ApiError;
+use crate::http::error::ErrorType;
+use crate::library::Library;
+use crate::library::hide::hide_paths;
+use crate::llama::models::Models;
+use crate::progress::Kind;
+use crate::progress::Queue;
+use axum::http::StatusCode;
 use std::fmt;
 #[cfg(test)]
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
-
-use axum::http::StatusCode;
-
-use crate::download::list::Advice;
-use crate::download::pick::{HfSource, parse_source};
-use crate::http::error::{ApiError, ErrorType};
-use crate::library::Library;
-use crate::library::hide::hide_paths;
-use crate::llama::models::Models;
-use crate::progress::{Kind, Queue};
-pub(crate) use job::Jobs;
-pub(crate) use job::Row;
-use job::{Counts, Job};
-use run::Work;
-
 /// How long a cancel, and the stop sequence, wait for a job to write its
 /// mark (S-1.25).
 pub(crate) const STOP_WAIT: Duration = Duration::from_secs(5);
@@ -185,7 +185,7 @@ impl Downloads {
                 return Err(load_in_progress(&repo));
             }
             if table.removing.contains(&repo.to_ascii_lowercase()) || table.clearing > 0 {
-                return Err(removal::being_removed(&repo));
+                return Err(self::being_removed(&repo));
             }
             asked.target_dir?;
             if let Some(job) = table.running(&asked.source) {
@@ -206,7 +206,7 @@ impl Downloads {
             library: Some(Arc::clone(&self.library)),
             ..self.work.clone()
         };
-        run::spawn(&job, work, self.jobs.clone());
+        self::run::spawn(&job, work, self.jobs.clone());
         Ok((job, true))
     }
 
@@ -295,6 +295,118 @@ impl Downloads {
         }
         let waits = active.iter().map(|job| job.wait_ended(STOP_WAIT));
         futures_util::future::join_all(waits).await;
+    }
+}
+
+/// A repo held against new downloads while it is removed from disk; given
+/// back when dropped.
+#[derive(Debug)]
+pub(crate) struct Removing {
+    jobs: Jobs,
+    key: String,
+}
+
+impl Drop for Removing {
+    fn drop(&mut self) {
+        let mut table = self.jobs.table();
+        if let Some(at) = table.removing.iter().position(|key| *key == self.key) {
+            table.removing.remove(at);
+        }
+    }
+}
+
+/// The models folder held against new downloads while it is cleared
+/// (S-19.38); given back when dropped.
+#[derive(Debug)]
+pub(crate) struct Clearing {
+    jobs: Jobs,
+}
+
+impl Drop for Clearing {
+    fn drop(&mut self) {
+        let mut table = self.jobs.table();
+        table.clearing = table.clearing.saturating_sub(1);
+    }
+}
+
+/// 409 for a download of `repo` asked for while it is removed from disk.
+pub(crate) fn being_removed(repo: &str) -> ApiError {
+    ApiError::new(
+        StatusCode::CONFLICT,
+        ErrorType::InvalidRequest,
+        "remove_in_progress",
+        format!("'{repo}' is being removed from disk; start the download again when that is done"),
+    )
+}
+
+/// 409 for removing `name` of `repo` while a download or load of the repo
+/// runs.
+fn download_in_progress(name: &str, repo: &str) -> ApiError {
+    ApiError::new(
+        StatusCode::CONFLICT,
+        ErrorType::InvalidRequest,
+        "download_in_progress",
+        format!(
+            "'{name}' was not removed: a download or load of '{repo}' is in progress; wait for it to finish (or cancel it), then try again"
+        ),
+    )
+}
+
+impl Downloads {
+    /// Holds the models folder against new downloads while it is cleared
+    /// (S-19.38): a download asked for meanwhile gets the removal's 409.
+    /// The jobs already running go on; Clear keeps what they write.
+    pub(crate) fn hold_clear(&self) -> Clearing {
+        self.jobs.table().clearing += 1;
+        Clearing {
+            jobs: self.jobs.clone(),
+        }
+    }
+
+    /// Whether a model of `repo` other than `except` is downloading or
+    /// loading.
+    fn repo_loading_except(&self, repo: &str, except: &str) -> bool {
+        self.models.loading_names().iter().any(|name| {
+            name != except
+                && parse_source(self.source_of(name))
+                    .is_ok_and(|source| source.repo_name().eq_ignore_ascii_case(repo))
+        })
+    }
+
+    /// Checks, before the model `name` of `repo` is unloaded, that nothing
+    /// else writes `repo`; `shown` is `name` as the caller sees it.
+    pub(crate) fn check_removal(
+        &self,
+        repo: &str,
+        name: &str,
+        shown: &str,
+    ) -> Result<(), ApiError> {
+        let table = self.jobs.table();
+        if table.writes_repo(repo) || self.repo_loading_except(repo, name) {
+            return Err(download_in_progress(shown, repo));
+        }
+        Ok(())
+    }
+
+    /// Holds `repo` against new downloads while the model `name` is removed
+    /// (no load begins meanwhile: the caller holds the loads back), unless
+    /// a download or another load of it runs.
+    pub(crate) fn hold_removal(
+        &self,
+        repo: &str,
+        name: &str,
+        shown: &str,
+    ) -> Result<Removing, ApiError> {
+        let mut table = self.jobs.table();
+        if table.writes_repo(repo) || self.repo_loading_except(repo, name) {
+            return Err(download_in_progress(shown, repo));
+        }
+        let key = repo.to_ascii_lowercase();
+        table.removing.push(key.clone());
+        Ok(Removing {
+            jobs: self.jobs.clone(),
+            key,
+        })
     }
 }
 

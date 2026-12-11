@@ -1,7 +1,7 @@
+use super::ApiError;
+use super::ErrorItem;
+use super::ErrorType;
 use axum::http::StatusCode;
-
-use super::{ApiError, ErrorItem, ErrorType};
-
 /// The JSON body of `error`'s answer.
 async fn body(error: ApiError) -> serde_json::Value {
     let bytes = axum::body::to_bytes(error.into_response().into_body(), usize::MAX)

@@ -2,20 +2,20 @@
 //! settings a write changes (the staged edit, else the file, as
 //! `GET /admin/config` shows them) and the pointers of a refusal.
 
-use std::fs;
-
-use serde_json::{Value, json};
-
-use super::{current, merge_patch};
+use super::current;
+use super::merge_patch;
 use crate::http::error::ErrorItem;
 use crate::llama::scratch::Scratch;
 use crate::settings::problem::Refused;
 use crate::settings::stage::Refusal;
 use crate::settings::stage::files;
-use crate::settings::stage::review::by::{By, Who};
-use crate::settings::stage::routes::write::Failed;
+use crate::settings::stage::review::By;
+use crate::settings::stage::review::Who;
+use crate::settings::stage::routes::Failed;
 use crate::settings::store::Store;
-
+use serde_json::Value;
+use serde_json::json;
+use std::fs;
 /// RFC 7396's own examples (its appendix A), and a patch that is not an
 /// object replacing the whole target.
 #[test]
@@ -108,9 +108,7 @@ fn e1_6_a_write_changes_the_staged_edit_when_there_is_one_hand_edit_settings_fro
     let (scratch, settings_file, store) = home("staged", FILE);
     // A staged edit whose `bind` a hand edit has since changed on disk.
     let staged = FILE.replace("max_loaded_models = 1", "max_loaded_models = 3");
-    let who = Who::new(&By::kind(
-        crate::settings::stage::review::by::Kind::GatewayKey,
-    ));
+    let who = Who::new(&By::kind(crate::settings::stage::review::Kind::GatewayKey));
     files::write_by(&settings_file, &store, (&staged, FILE), None, &who).unwrap();
     let edited = FILE.replace("127.0.0.1:0", "127.0.0.1:9000");
     fs::write(&settings_file, edited).unwrap();

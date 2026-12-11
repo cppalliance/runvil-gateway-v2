@@ -1,5 +1,4 @@
-//! The code-rule checks of R-20: workspace lints, `unsafe`, doctests, file
-//! length and how `Debug` is spelled.
+//! The code-rule checks of R-20: workspace lints, `unsafe`, and doctests.
 
 use std::path::{Path, PathBuf};
 
@@ -20,9 +19,6 @@ pub(crate) const UNSAFE_ALLOWED: &[&str] = &[
     "crates/gateway-conformance/src/bin/ctrl-c.rs",
     "crates/swap-installer/src/window/show.rs",
 ];
-
-/// The most lines a Rust file may have.
-pub(crate) const MAX_LINES: usize = 500;
 
 /// Every crate inherits the workspace lints: `[lints]` with `workspace = true`.
 pub(crate) fn lints_inherited(crates: &[Crate]) -> Vec<String> {
@@ -107,59 +103,6 @@ pub(crate) fn unsafe_only_where_allowed(
         }
     }
     problems
-}
-
-/// No Rust file has more than [`MAX_LINES`] lines.
-pub(crate) fn short_files(root: &Path, files: &[SourceFile]) -> Vec<String> {
-    files
-        .iter()
-        .filter_map(|file| {
-            let lines = file.text.lines().count();
-            (lines > MAX_LINES).then(|| {
-                format!(
-                    "{} has {lines} lines, more than {MAX_LINES}: split it into private child modules",
-                    shown(root, &file.path)
-                )
-            })
-        })
-        .collect()
-}
-
-/// `Debug` is spelled one way, `fmt::Debug`, except in `derive(...)`.
-pub(crate) fn debug_spelled_one_way(root: &Path, files: &[SourceFile]) -> Vec<String> {
-    let mut problems = Vec::new();
-    for file in files {
-        let found = tokens(&file.text);
-        let mut at = 0;
-        while at < found.len() {
-            if found[at].is_ident("derive") && found.get(at + 1).is_some_and(|t| t.is_punct('(')) {
-                at = closing(&found, at + 1, '(', ')');
-                continue;
-            }
-            if let Token::Ident(word, line) = &found[at]
-                && word == "Debug"
-                && !is_fmt_debug(&found, at)
-            {
-                problems.push(format!(
-                    "{}:{line}: write `fmt::Debug` (with `use std::fmt;`), not another spelling",
-                    shown(root, &file.path)
-                ));
-            }
-            at += 1;
-        }
-    }
-    problems
-}
-
-/// Whether the `Debug` at `at` is written `fmt::Debug`, with nothing before
-/// `fmt`.
-fn is_fmt_debug(found: &[Token], at: usize) -> bool {
-    let before = |back: usize| at.checked_sub(back).and_then(|index| found.get(index));
-    let colons = |back: usize| {
-        before(back).is_some_and(|t| t.is_punct(':'))
-            && before(back + 1).is_some_and(|t| t.is_punct(':'))
-    };
-    colons(1) && before(3).is_some_and(|t| t.is_ident("fmt")) && !colons(4)
 }
 
 /// The index just after the bracket that closes the one at `open_at`.

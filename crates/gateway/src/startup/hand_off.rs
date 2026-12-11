@@ -8,12 +8,11 @@
 //! `test-opened-commands.txt` there; the safeguard has checked that folder
 //! is inside the test's temporary folder, and the tests read them there.
 
-use std::io::{self, Write as _};
-
-use super::cli::Launch;
-use super::places::Places;
 use crate::auth::settings_url;
-
+use crate::startup::cli::Launch;
+use crate::startup::places::Places;
+use std::io;
+use std::io::Write as _;
 /// What a launch does with the Settings URL.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Steps {
@@ -101,7 +100,7 @@ fn print_line(line: &str) -> io::Result<()> {
 /// and arguments a release build would start for it to a second record.
 #[cfg(debug_assertions)]
 pub(crate) fn open(url: &str, places: &Places) -> Result<(), String> {
-    let (program, args) = super::detached::browser(url)?;
+    let (program, args) = crate::startup::detached::browser(url)?;
     let command = std::iter::once(program.into_os_string())
         .chain(args)
         .map(|part| part.to_string_lossy().into_owned())
@@ -128,7 +127,7 @@ fn record(path: &std::path::Path, line: &str, places: &Places) -> Result<(), Str
 /// browser stays open after it ([`super::detached`]).
 #[cfg(not(debug_assertions))]
 pub(crate) fn open(url: &str, _: &Places) -> Result<(), String> {
-    super::detached::open_url(url)
+    crate::startup::detached::open_url(url)
 }
 
 #[cfg(test)]

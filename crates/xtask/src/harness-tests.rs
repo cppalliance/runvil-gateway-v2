@@ -1,8 +1,6 @@
 use std::fs;
 
-use super::{
-    NEEDED_FREE, PIN, PREFIX, df_free, enough_space, make_writable, remove, remove_stale, toolchain,
-};
+use super::{NEEDED_FREE, PIN, PREFIX, df_free, enough_space, remove, remove_stale, toolchain};
 
 #[test]
 fn the_pin_is_workshops_full_commit() {
@@ -102,7 +100,7 @@ fn links_are_not_followed_when_making_files_writable() {
         .output()
         .unwrap();
     assert!(made.status.success(), "{made:?}");
-    make_writable(&folder);
+    super::make_writable(&folder);
     assert!(fs::metadata(&file).unwrap().permissions().readonly());
     remove(&folder).unwrap();
     assert!(file.exists());

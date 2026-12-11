@@ -2,9 +2,10 @@
 //! path pieces each pattern gives. Split from `http-tests.rs` to keep it
 //! under 500 lines.
 
-use super::registry::{Access, Found, Params};
+use super::registry::Access;
+use super::registry::Found;
+use super::registry::Params;
 use super::tests::real_table;
-
 #[test]
 #[expect(
     clippy::too_many_lines,

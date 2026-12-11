@@ -12,22 +12,27 @@
 //! in the real Gateway, and only to this computer in a test build
 //! ([`Redirects`]); one it refuses is never requested. A load's, a
 //! download's or a version list's reads may be sent again without a token
-//! Hugging Face refuses ([`mod@refused`], S-17.6).
+//! Hugging Face refuses (`refused`, S-17.6).
 
-mod refused;
-
+use crate::download::list::Advice;
+use crate::llama::github::chain;
+use crate::llama::github::outside_client;
+use crate::llama::github::user_agent;
+use reqwest::Client;
+use reqwest::Method;
+use reqwest::Response;
+use reqwest::StatusCode;
+use reqwest::Url;
+use reqwest::header::ACCEPT;
+use reqwest::header::AUTHORIZATION;
+use reqwest::header::HeaderValue;
+use reqwest::header::LOCATION;
+use reqwest::header::RANGE;
+use reqwest::header::USER_AGENT;
+use reqwest::redirect::Policy;
 use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
-
-use reqwest::header::{ACCEPT, AUTHORIZATION, HeaderValue, LOCATION, RANGE, USER_AGENT};
-use reqwest::redirect::Policy;
-use reqwest::{Client, Method, Response, StatusCode, Url};
-
-use super::list::Advice;
-use crate::llama::github::{chain, outside_client, user_agent};
-pub(crate) use refused::{Noted, Retry};
-
 /// How long making a connection may take (S-18.1).
 pub(crate) const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 
@@ -99,7 +104,7 @@ pub(crate) struct Hub {
     client: Client,
     /// The record of a refused token (S-17.6), for a load's, a download's
     /// or a version list's reads only.
-    record: Option<Arc<refused::Record>>,
+    record: Option<Arc<self::Record>>,
     /// The advice ending a refusal of access (S-18.4).
     advice: Advice,
 }
@@ -174,7 +179,7 @@ impl Hub {
     /// The same, whose reads go again without a token Hugging Face refuses
     /// as S-17.6 says for `mode`, with a record of their own.
     pub(crate) fn retrying(mut self, mode: Retry) -> Self {
-        self.record = Some(Arc::new(refused::Record::new(mode)));
+        self.record = Some(Arc::new(self::Record::new(mode)));
         self
     }
 
@@ -217,9 +222,7 @@ impl Hub {
         rule: Redirects,
     ) -> Result<Response, GetError> {
         match &self.record {
-            Some(record) if self.token.is_some() => {
-                refused::get(self, record, url, from, rule).await
-            }
+            Some(record) if self.token.is_some() => self::get(self, record, url, from, rule).await,
             _ => self
                 .send(url, from, rule, true)
                 .await
@@ -443,3 +446,149 @@ pub(crate) fn encode_path(path: &str) -> String {
         .collect::<Vec<_>>()
         .join("/")
 }
+
+use std::sync::Mutex;
+use std::sync::PoisonError;
+/// How later reads go once the record notes "read without the token".
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Retry {
+    /// A load, a version list or a repo question: without the token first,
+    /// with it again only after a 401.
+    Load,
+    /// A download from the download routes: never with the token again.
+    Download,
+}
+
+/// What the record notes (S-17.6).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum Noted {
+    /// Nothing refused yet.
+    #[default]
+    Nothing,
+    /// "read without the token".
+    ReadWithout,
+    /// "refused, and the read without it failed too".
+    FailedToo,
+}
+
+/// One load's, download's or version list's record.
+#[derive(Debug)]
+pub(crate) struct Record {
+    mode: Retry,
+    noted: Mutex<Noted>,
+}
+
+impl Record {
+    /// A record that notes nothing yet.
+    pub(crate) fn new(mode: Retry) -> Self {
+        Self {
+            mode,
+            noted: Mutex::new(Noted::Nothing),
+        }
+    }
+
+    /// What it notes.
+    pub(crate) fn get(&self) -> Noted {
+        *self.noted.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Notes `noted`.
+    fn set(&self, noted: Noted) {
+        *self.noted.lock().unwrap_or_else(PoisonError::into_inner) = noted;
+    }
+
+    /// Notes "read without the token", with S-17.6's warning when `warn`;
+    /// a download logs once that it goes on without the token.
+    fn read_without(&self, warn: bool) {
+        if warn {
+            tracing::warn!(
+                "Hugging Face refused the credential (401); read anonymously instead. Update or clear the Hugging Face token."
+            );
+        }
+        if self.mode == Retry::Download && self.get() != Noted::ReadWithout {
+            tracing::warn!(
+                "Hugging Face rejected the saved token (HTTP 401); downloading without it. Update or remove the token in Settings if it has expired or been revoked."
+            );
+        }
+        self.set(Noted::ReadWithout);
+    }
+
+    /// Notes "failed too": the read without the token ended as `kind`.
+    fn failed_too(&self, kind: &str) {
+        tracing::info!(
+            "Hugging Face refused the credential (401); the anonymous retry failed too: {kind}"
+        );
+        self.set(Noted::FailedToo);
+    }
+}
+
+/// Whether `response` is Hugging Face's 404 for a file that is not there.
+fn entry_not_found(response: &Response) -> bool {
+    response.status() == StatusCode::NOT_FOUND
+        && response
+            .headers()
+            .get("x-error-code")
+            .is_some_and(|code| code.as_bytes() == b"EntryNotFound")
+}
+
+/// `GET url` through `hub`, which has a token, with `record`'s rule.
+pub(crate) async fn get(
+    hub: &Hub,
+    record: &Record,
+    url: &str,
+    from: Option<u64>,
+    rule: Redirects,
+) -> Result<Response, GetError> {
+    let send = |with_token: bool| hub.send(url, from, rule, with_token);
+    match (record.mode, record.get()) {
+        // Once refused, a download never sends the token again (S-18.14).
+        (Retry::Download, Noted::ReadWithout | Noted::FailedToo) => send(false)
+            .await
+            .map(|(answer, _)| answer)
+            .map_err(|(error, _)| error),
+        (Retry::Load, Noted::ReadWithout) => {
+            let (without, _) = send(false).await.map_err(|(error, _)| error)?;
+            if without.status() != StatusCode::UNAUTHORIZED {
+                return Ok(without);
+            }
+            drop(without);
+            let (again, carried) = send(true).await.map_err(|(error, _)| error)?;
+            if carried && again.status() == StatusCode::UNAUTHORIZED {
+                record.set(Noted::FailedToo);
+            }
+            Ok(again)
+        }
+        (_, Noted::Nothing) | (Retry::Load, Noted::FailedToo) => {
+            let (first, carried) = send(true).await.map_err(|(error, _)| error)?;
+            if !carried || first.status() != StatusCode::UNAUTHORIZED {
+                return Ok(first);
+            }
+            match send(false).await {
+                Ok((again, _)) if again.status().as_u16() < 400 => {
+                    record.read_without(true);
+                    Ok(again)
+                }
+                Ok((again, _)) if entry_not_found(&again) => {
+                    record.read_without(false);
+                    Ok(again)
+                }
+                Ok((again, _)) => {
+                    record.failed_too(&format!("HTTP {}", again.status().as_u16()));
+                    Ok(first)
+                }
+                Err((_, kind)) => {
+                    record.failed_too(kind);
+                    Ok(first)
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "hub-refused-tests.rs"]
+pub(super) mod refused_tests;
+
+#[cfg(test)]
+#[path = "hub-refused-refused-logs-tests.rs"]
+mod logs_tests;

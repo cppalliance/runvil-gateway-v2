@@ -1,8 +1,6 @@
-use crate::speech::engine::EnergyDetector;
-use crate::speech::engine::scripted::ScriptedDetector;
-
 use super::*;
-
+use crate::speech::engine::EnergyDetector;
+use crate::speech::engine::ScriptedDetector;
 #[path = "segment/pause-tests.rs"]
 mod pause;
 

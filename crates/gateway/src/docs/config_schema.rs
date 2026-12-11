@@ -20,13 +20,20 @@
 //! only), and its `x-applies` from the rule the review's rows use
 //! (decision 517); a key of a table inside an entry takes its table's.
 
-use serde_json::{Map, Value, json};
-
-use crate::settings::keys::{NAMES, meaning, shape};
-use crate::settings::schema::{Key, Rule, Shape, VERSION};
-use crate::settings::stage::review::rows::entry_key_applies;
-use crate::settings::view::entries::{Builtin, SETTINGS, Setting};
-
+use crate::settings::keys::NAMES;
+use crate::settings::keys::meaning;
+use crate::settings::keys::shape;
+use crate::settings::schema::Key;
+use crate::settings::schema::Rule;
+use crate::settings::schema::Shape;
+use crate::settings::schema::VERSION;
+use crate::settings::stage::review::entry_key_applies;
+use crate::settings::view::entries::Builtin;
+use crate::settings::view::entries::SETTINGS;
+use crate::settings::view::entries::Setting;
+use serde_json::Map;
+use serde_json::Value;
+use serde_json::json;
 /// The media type the schema is sent with.
 pub(crate) const MEDIA: &str = "application/schema+json";
 

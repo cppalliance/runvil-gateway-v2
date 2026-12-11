@@ -1,9 +1,13 @@
 //! How a model file is held in memory in a load's options (S-11.10,
 //! S-11.13): a split of `options-tests.rs`, which would pass 500 lines.
 
-use super::common_tests::{HELP, LEFT_OUT, OLDER_HELP, options, own, texts};
+use super::common_tests::HELP;
+use super::common_tests::LEFT_OUT;
+use super::common_tests::OLDER_HELP;
+use super::common_tests::options;
+use super::common_tests::own;
+use super::common_tests::texts;
 use crate::settings::Hold;
-
 /// Both on.
 const PINNED: Hold = Hold {
     pin_in_memory: true,

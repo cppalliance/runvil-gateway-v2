@@ -28,22 +28,21 @@ mod system;
 mod tunnel;
 mod web;
 
-use std::io::Write as _;
-use std::process::ExitCode;
-
 use discovery::InstanceLock;
-use startup::cli::{self, Asked, Launch};
+use startup::cli;
+use startup::cli::Asked;
+use startup::cli::Launch;
 use startup::hand_off::When;
 use startup::places::Places;
 #[cfg(debug_assertions)]
 use startup::safeguard;
 use startup::second::Waited;
-
+use std::io::Write as _;
+use std::process::ExitCode;
 // `dirs` serves only the safeguard; naming it here keeps Cargo from calling
 // it unused in release builds.
 #[cfg(not(debug_assertions))]
 use dirs as _;
-
 #[cfg(all(test, not(debug_assertions)))]
 compile_error!("test builds need debug assertions on, so the test safeguard (R-41) is compiled in");
 
@@ -236,7 +235,7 @@ fn install_llama(places: &Places, options: &cli::Install) -> ExitCode {
     if tracing::subscriber::set_global_default(log::plain_lines()).is_err() {
         say(&format!("{}: logging could not be started", cli::PROGRAM));
     }
-    llama::command::run(places, options)
+    llama::run(places, options)
 }
 
 /// Writes `line` to standard error. A failure is ignored: standard error

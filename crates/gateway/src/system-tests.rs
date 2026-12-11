@@ -1,8 +1,6 @@
-use serde_json::json;
-
 use super::System;
 use crate::llama::scratch::Scratch;
-
+use serde_json::json;
 #[tokio::test]
 async fn s12_10_without_a_model_server_there_are_no_cards_and_the_hub_is_hugging_face() {
     let scratch = Scratch::new("system-report");

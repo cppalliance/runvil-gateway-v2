@@ -2,14 +2,13 @@
 //! hypothesis shows, and repeats the speaker says, which stay shown
 //! (S-23.7). Ported from Vinnie's `tests/it/replay/repeats.rs`.
 
-use serde_json::json;
-
-use super::super::run;
-use super::super::script::ReplayOutcome;
-use super::{fixture, script};
+use super::ReplayOutcome;
+use super::fixture;
+use super::run;
+use super::script;
 use crate::speech::segment::HANGOVER_SAMPLES;
 use crate::speech::take::SPEECH_TAIL_SAMPLES;
-
+use serde_json::json;
 fn shown(outcome: &ReplayOutcome, text: &str) -> bool {
     outcome
         .snapshots

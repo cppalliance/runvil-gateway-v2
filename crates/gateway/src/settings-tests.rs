@@ -1,9 +1,15 @@
+use super::SettingsError;
+use super::Speech;
+use super::first_run_text;
+use super::load_or_create;
+use super::new_key;
+use super::parse;
+use super::unsaved_key;
 use std::fs;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
-
-use super::{SettingsError, Speech, first_run_text, load_or_create, new_key, parse, unsaved_key};
-
+use std::path::Path;
+use std::path::PathBuf;
+use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::Ordering;
 /// A folder for one test inside the temporary folder, removed at the end.
 struct Scratch(PathBuf);
 
@@ -457,7 +463,7 @@ fn s11_2_s11_8_memory_formats_are_read_and_text_is_required() {
 #[test]
 #[cfg(windows)]
 fn s2_18_a_settings_file_on_a_letter_with_no_device_is_never_touched() {
-    use crate::library::browse::drives::{Fake, StandIn};
+    use crate::library::browse::{Fake, StandIn};
     let fake = Fake::here();
     let path = PathBuf::from(format!(
         r"{}:\gateway-v2\gateway.toml",

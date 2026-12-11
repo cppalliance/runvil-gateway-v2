@@ -54,27 +54,33 @@ pub(crate) mod stop;
 mod stopped;
 pub(crate) mod tray;
 
+use self::cli::Launch;
+use self::places::Places;
+use self::services as svc;
+use self::services::hf_area;
+use self::services::start_up;
+use self::stop::Stop;
+use crate::discovery;
+use crate::discovery::DiscoveryError;
+use crate::discovery::InstanceLock;
+use crate::discovery::Published;
+use crate::http;
+use crate::log::Level;
+use crate::log::Secrets;
+use crate::log::Sink;
+use crate::progress::Progress;
+use crate::settings::SettingsError;
 use std::error::Error;
-use std::fs::{self, File};
+use std::fs;
+use std::fs::File;
 use std::io;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
-use std::time::{Duration, SystemTime};
-
+use std::time::Duration;
+use std::time::SystemTime;
 use tokio::net::TcpListener;
-
-use crate::discovery::{self, DiscoveryError, InstanceLock, Published};
-use crate::http;
-use crate::log::{Level, Secrets, Sink};
-use crate::progress::Progress;
-use crate::settings::SettingsError;
-use cli::Launch;
-use places::Places;
-use services::{hf_area, services, start_up};
-use stop::Stop;
-
 /// How long open connections get to finish after the stop begins (S-1.24).
 const STOP_GRACE: Duration = Duration::from_secs(10);
 
@@ -264,22 +270,22 @@ fn hand_over(
     key: &str,
     places: &Places,
     (progress, stop): (&Progress, &Stop),
-    registry: Arc<dyn registry::Registry>,
-) -> (tray::Feed, Option<tray::Tray>) {
+    registry: Arc<dyn self::registry::Registry>,
+) -> (self::tray::Feed, Option<self::tray::Tray>) {
     let (hand_key, hand_places) = (key.to_owned(), places.clone());
     drop(std::thread::spawn(move || {
-        hand_off::hand_off(
+        self::hand_off::hand_off(
             launch,
-            hand_off::When::Serving,
+            self::hand_off::When::Serving,
             port,
             &hand_key,
             &hand_places,
         );
     }));
-    let feed = tray::Feed::new(progress);
+    let feed = self::tray::Feed::new(progress);
     let settings_url = crate::auth::settings_url(port, key);
     let gateway = tray_gateway(stop, settings_url, places, registry);
-    let tray = tray::show(launch, &feed, gateway);
+    let tray = self::tray::show(launch, &feed, gateway);
     (feed, tray)
 }
 
@@ -290,13 +296,13 @@ fn tray_gateway(
     stop: &Stop,
     settings_url: String,
     places: &Places,
-    registry: Arc<dyn registry::Registry>,
-) -> tray::Gateway {
-    tray::Gateway {
+    registry: Arc<dyn self::registry::Registry>,
+) -> self::tray::Gateway {
+    self::tray::Gateway {
         stop: stop.clone(),
         settings_url,
         places: places.clone(),
-        workshop: tray::workshop_beside_gateway(),
+        workshop: self::tray::workshop_beside_gateway(),
         registry,
         program: std::env::current_exe().ok(),
     }
@@ -307,7 +313,7 @@ fn tray_gateway(
 async fn stop_asked(stop: &Stop) {
     tokio::select! {
         () = stop.requested() => {}
-        () = stop::from_console() => {}
+        () = self::stop::from_console() => {}
     }
 }
 
@@ -358,36 +364,36 @@ async fn serving(
     places: &Places,
     (secrets, level): (&Secrets, &Level),
     (launch, profile): (Launch, Option<&str>),
-    (shown, lock): (&mut Option<tray::Tray>, &mut Option<File>),
+    (shown, lock): (&mut Option<self::tray::Tray>, &mut Option<File>),
 ) -> Result<(), StartError> {
-    let (pid, registry) = (std::process::id(), registry::for_this_run());
-    let (settings, places) = &config_file::read_settings(places, secrets, registry.as_ref(), pid)?;
+    let (pid, registry) = (std::process::id(), self::registry::for_this_run());
+    let (settings, places) =
+        &self::config_file::read_settings(places, secrets, registry.as_ref(), pid)?;
     // S-1.1 step 4: the profile is chosen (C-12.2).
-    let (profiles, start_up_models) = config_file::selection(settings, places, profile)?;
+    let (profiles, start_up_models) = self::config_file::selection(settings, places, profile)?;
     let listener = match TcpListener::bind(settings.bind).await {
         Ok(listener) => listener,
         Err(source) => {
-            let address = settings.bind;
-            let error = StartError::Bind { address, source };
-            return stopped::bind_failed(error, launch, places, registry, (shown, lock)).await;
+            let error = StartError::Bind {
+                address: settings.bind,
+                source,
+            };
+            return self::stopped::bind_failed(error, launch, places, registry, (shown, lock))
+                .await;
         }
     };
     let address = listener.local_addr().map_err(StartError::LocalAddress)?;
-    let published = Published::new(
-        address.port(),
-        settings.api_key.as_str(),
-        pid,
-        SystemTime::now(),
-    )?;
+    let key_text = settings.api_key.as_str();
+    let published = Published::new(address.port(), key_text, pid, SystemTime::now())?;
     let (stop, progress) = (Stop::new(), Progress::new());
     let (models, system, library, loader, loads, token, downloads, manage) =
-        services(places, settings, secrets, &progress, &start_up_models)?;
-    let view = config_file::view(settings, places, &library.scan_dirs(), secrets);
+        svc::services(places, settings, secrets, &progress, &start_up_models)?;
+    let view = self::config_file::view(settings, places, &library.scan_dirs(), secrets);
     let gate = Arc::new(http::Gate {
         port: address.port(),
         key: settings.api_key.clone(),
-        named_keys: services::named_keys(places),
-        session: services::session(&settings.api_key, secrets)?,
+        named_keys: svc::named_keys(places),
+        session: svc::session(&settings.api_key, secrets)?,
         check_host: address.ip().is_loopback(),
         trust_loopback: settings.trust_loopback,
         progress: progress.clone(),
@@ -406,27 +412,23 @@ async fn serving(
         view: Arc::new(view),
         log_level: level.started(settings.log_level),
         sheets: sheets(places, settings)?,
-        logs: services::logs(places, secrets, &models),
-        monitor: services::monitor(settings, secrets),
-        speed: services::speed(settings, &models, &stop),
-        tunnel: services::tunnel(places),
-        speech: services::speech((settings, places), &profiles, &token),
+        logs: svc::logs(places, secrets, &models),
+        monitor: svc::monitor(settings, secrets),
+        speed: svc::speed(settings, &models, &stop),
+        tunnel: svc::tunnel(places),
+        speech: svc::speech((settings, places), &profiles, &token),
     });
     let app = http::router(Arc::clone(&gate), http::Listener::Main)?;
-    // S-2.28: home-network access, when it is on.
-    let home = home_network::listen(settings.home_network, address, home_network::address).await;
-    let (close, mut server) = home_network::spawn((listener, app), home, &gate)?;
+    let home =
+        self::home_network::listen(settings.home_network, address, self::home_network::address)
+            .await;
+    let (close, mut server) = self::home_network::spawn((listener, app), home, &gate)?;
     discovery::publish(places, &published)?;
-    services::serving_started(&gate, settings);
+    svc::serving_started(&gate, settings);
     tracing::info!("runvil-gateway {VERSION} serving on http://{address}");
-    let (feed, tray) = hand_over(
-        launch,
-        address.port(),
-        settings.api_key.as_str(),
-        places,
-        (&progress, &stop),
-        registry,
-    );
+    let port = address.port();
+    let key = settings.api_key.as_str();
+    let (feed, tray) = hand_over(launch, port, key, places, (&progress, &stop), registry);
     start_up(
         places,
         settings,
@@ -437,14 +439,14 @@ async fn serving(
     let outcome = tokio::select! {
         ended = &mut server => Err(StartError::ServerEnded(format!("{ended:?}"))),
         () = stop.requested() => Ok(()),
-        () = stop::from_console() => Ok(()),
+        () = self::stop::from_console() => Ok(()),
     };
     match (&outcome, &tray) {
         (Ok(()), _) => {
             tracing::info!("shutting down");
             // Ends the event streams, which never end by themselves (C-7.4).
             stop.request();
-            stop::stop_work(&gate, close, Some(&mut server), STOP_GRACE).await;
+            self::stop::stop_work(&gate, close, Some(&mut server), STOP_GRACE).await;
         }
         // The stop's work is done with the error and its reason shown,
         // `gateway.json` and the lock are let go, and the tray keeps them
@@ -452,10 +454,11 @@ async fn serving(
         // streams end and the icon goes as the process exits. Without a
         // tray the Gateway ends at once.
         (Err(error), Some(tray)) => {
-            let work = stop::stop_work(&gate, close, None, STOP_GRACE);
-            let gone = stopped::let_go(places, lock, Some(&gate.llama.job));
-            let another = stopped::taken_elsewhere(&places.instance_lock, tray::LOOK_EVERY);
-            stopped::hold(tray, error, (work, gone), (stop_asked(&stop), another)).await;
+            let work = self::stop::stop_work(&gate, close, None, STOP_GRACE);
+            let gone = self::stopped::let_go(places, lock, Some(&gate.llama.job));
+            let another =
+                self::stopped::taken_elsewhere(&places.instance_lock, self::tray::LOOK_EVERY);
+            self::stopped::hold(tray, error, (work, gone), (stop_asked(&stop), another)).await;
             stop.request();
         }
         (Err(_), None) => {}

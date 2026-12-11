@@ -1,10 +1,8 @@
-use std::net::IpAddr;
-
+use super::ThisComputer;
+use super::admitted;
 use axum::body::Body;
 use axum::http::Request;
-
-use super::{ThisComputer, admitted};
-
+use std::net::IpAddr;
 #[test]
 fn s3_5_this_computer_with_the_right_port_is_admitted() {
     for host in [

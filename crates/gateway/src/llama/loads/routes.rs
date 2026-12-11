@@ -5,8 +5,37 @@
 //! named by its location as its location code, and no paths in a load's
 //! error (S-3.9, S-3.10).
 
-use std::sync::Arc;
-
+use crate::auth::query_value;
+use crate::chat::online::not_local;
+use crate::hf::TOKEN_PARAMETER;
+use crate::hf::Whose;
+use crate::http::Gate;
+use crate::http::body::read_json;
+use crate::http::error::ApiError;
+use crate::http::registry::Access;
+use crate::http::registry::Credential;
+use crate::http::registry::ROUTES;
+use crate::http::registry::Route;
+use crate::http::registry::Scope;
+use crate::http::registry::operation::Answer;
+use crate::http::registry::operation::Content;
+use crate::http::registry::operation::Marks;
+use crate::http::registry::operation::Operation;
+use crate::http::registry::operation::Parameter;
+use crate::http::registry::operation::RequestBody;
+use crate::http::registry::operation::Tag;
+use crate::http::registry::operation::schema;
+use crate::library::hide::hide_paths;
+use crate::llama::loads::LoadRequest;
+use crate::llama::loads::Loads;
+use crate::llama::loads::UnloadRequest;
+use crate::llama::loads::ValidateRequest;
+use crate::llama::loads::Validated;
+use crate::llama::loads::parse;
+use crate::llama::loads::read as read_body;
+use crate::llama::loads::settings;
+use crate::llama::models::LoadProgress;
+use crate::llama::models::State;
 use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::response::Response;
@@ -14,23 +43,7 @@ use futures_util::future::BoxFuture;
 use linkme::distributed_slice;
 use schemars::JsonSchema;
 use serde::Serialize;
-
-use super::Loads;
-use super::body::{LoadRequest, UnloadRequest, parse, read as read_body, settings};
-use super::validate::{ValidateRequest, Validated};
-use crate::auth::query_value;
-use crate::chat::online::not_local;
-use crate::hf::{TOKEN_PARAMETER, Whose};
-use crate::http::Gate;
-use crate::http::body::read_json;
-use crate::http::error::{ApiError, json as answer};
-use crate::http::registry::operation::{
-    Answer, Content, Marks, Operation, Parameter, RequestBody, Tag, schema,
-};
-use crate::http::registry::{Access, Credential, ROUTES, Route, Scope};
-use crate::library::hide::hide_paths;
-use crate::llama::models::{LoadProgress, State};
-
+use std::sync::Arc;
 #[distributed_slice(ROUTES)]
 #[expect(
     unsafe_code,
@@ -159,7 +172,7 @@ static VALIDATE_MODEL: Route = Route {
     pattern: "/admin/validate-model",
     access: Access::KeyOrCookie,
     scope: Scope::Read,
-    handler: super::validate::validate_model,
+    handler: crate::llama::loads::validate_model,
     lists_problems: false,
     doc: Operation {
         id: "validate_model",
@@ -259,7 +272,7 @@ pub(super) fn whose(request: &Request) -> Result<Whose, ApiError> {
 
 /// `value` as a JSON answer with 200.
 pub(super) fn ok(value: &impl Serialize) -> Response {
-    answer(
+    json(
         StatusCode::OK,
         serde_json::to_vec(value).unwrap_or_default(),
     )
@@ -377,6 +390,104 @@ fn load_progress(gate: Arc<Gate>, request: Request) -> BoxFuture<'static, Respon
             Err(error) => error.into_response(),
         }
     })
+}
+
+use crate::http::error::json;
+use crate::llama::loads::idle::Done;
+use crate::llama::loads::idle::RouterLoadRequest;
+#[distributed_slice(ROUTES)]
+#[expect(
+    unsafe_code,
+    reason = "linkme puts the route in the linker section the registry reads"
+)]
+static ROUTER_LOAD: Route = Route {
+    method: "POST",
+    pattern: "/models/load",
+    access: Access::KeyOrCookie,
+    scope: Scope::Admin,
+    handler: router_load,
+    lists_problems: false,
+    doc: Operation {
+        id: "router_load_model",
+        description: "Loads a local model as llama-server's model router does for apps such as Open WebUI, and answers once it is ready with `success` and the model's public name. \
+            It loads exactly as load_model does with only `model` given: other models may be unloaded to make room, its files are downloaded first if needed (with the token in the `X-Runvil-HF-Token` header, never kept), and this can take minutes; every other field is ignored. \
+            To load with settings, use load_model instead; to follow the load, use get_load_progress.",
+        tag: Tag::Serving,
+        marks: Marks::AT_ONCE,
+        path: &[],
+        query: &[],
+        headers: &[TOKEN_PARAMETER],
+        body: Some(RequestBody {
+            schema: schema::<RouterLoadRequest>,
+            example: include_str!("examples/router_load_model-request.json"),
+        }),
+        answers: &[Answer {
+            status: 200,
+            description: "The model is ready.",
+            content: Content::Json {
+                schema: schema::<Done>,
+                example: include_str!("examples/router_load_model.json"),
+            },
+        }],
+    },
+};
+
+#[distributed_slice(ROUTES)]
+#[expect(
+    unsafe_code,
+    reason = "linkme puts the route in the linker section the registry reads"
+)]
+static ROUTER_UNLOAD: Route = Route {
+    method: "POST",
+    pattern: "/models/unload",
+    access: Access::KeyOrCookie,
+    scope: Scope::Admin,
+    handler: router_unload,
+    lists_problems: false,
+    doc: Operation {
+        id: "router_unload_model",
+        description: "Unloads a local model, or cancels its load in progress, as llama-server's model router does, and answers with `success` and the model's public name. \
+            It unloads exactly as unload_model does: without `force` it is refused while the model has a chat in progress; with `force` those chats are cut off; a model not loaded is unloaded at once. \
+            Prefer unload_model, which also says whether a model server was stopped.",
+        tag: Tag::Serving,
+        marks: Marks::DESTRUCTIVE,
+        path: &[],
+        query: &[],
+        headers: &[],
+        body: Some(RequestBody {
+            schema: schema::<UnloadRequest>,
+            example: include_str!("examples/router_unload_model-request.json"),
+        }),
+        answers: &[Answer {
+            status: 200,
+            description: "The model is unloaded.",
+            content: Content::Json {
+                schema: schema::<Done>,
+                example: include_str!("examples/router_unload_model.json"),
+            },
+        }],
+    },
+};
+
+/// `answered` as a JSON answer with 200, or its error.
+fn router_answer(answered: Result<Done, ApiError>) -> Response {
+    match answered {
+        Ok(done) => json(
+            StatusCode::OK,
+            serde_json::to_vec(&done).unwrap_or_default(),
+        ),
+        Err(error) => error.into_response(),
+    }
+}
+
+/// `POST /models/load` (S-4.13).
+fn router_load(gate: Arc<Gate>, request: Request) -> BoxFuture<'static, Response> {
+    Box::pin(async move { router_answer(crate::llama::loads::idle::load(gate, request).await) })
+}
+
+/// `POST /models/unload` (S-4.13).
+fn router_unload(gate: Arc<Gate>, request: Request) -> BoxFuture<'static, Response> {
+    Box::pin(async move { router_answer(crate::llama::loads::idle::unload(gate, request).await) })
 }
 
 #[cfg(test)]

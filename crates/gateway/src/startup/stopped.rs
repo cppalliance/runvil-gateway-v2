@@ -26,22 +26,26 @@
 //! job included. The stay itself has no time limit (D-135); every wait in
 //! it has one.
 
+use crate::discovery;
+use crate::discovery::InstanceLock;
+use crate::llama::manage::Job;
+use crate::llama::manage::JobState;
+use crate::llama::manage::Operation;
+use crate::progress::Progress;
+use crate::startup::StartError;
+use crate::startup::causes;
+use crate::startup::cli::Launch;
+use crate::startup::places::Places;
+use crate::startup::registry::Registry;
+use crate::startup::stop::Stop;
+use crate::startup::tray;
+use crate::startup::tray::LOOK_EVERY;
+use crate::startup::tray::Tray;
 use std::fs::File;
 use std::io;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
-
-use super::cli::Launch;
-use super::places::Places;
-use super::registry::Registry;
-use super::stop::Stop;
-use super::tray::{self, LOOK_EVERY, Tray};
-use super::{StartError, causes};
-use crate::discovery::{self, InstanceLock};
-use crate::llama::manage::job::{Job, JobState, Operation};
-use crate::progress::Progress;
-
 /// The tray's reason line for `error` (S-1.28): one short plain line,
 /// naming no file path or key; the log has the full reason.
 pub(crate) fn reason(error: &StartError) -> String {
@@ -140,7 +144,7 @@ async fn icon_gone(tray: &Tray) {
 /// ([`llama_job_ended`], at most [`LLAMA_JOB_WAIT`]), the instance lock
 /// in `lock` is let go.
 pub(crate) async fn let_go(places: &Places, lock: &mut Option<File>, job: Option<&Job>) {
-    super::finish(places);
+    crate::startup::finish(places);
     if let Some(job) = job {
         llama_job_ended(job, LLAMA_JOB_WAIT).await;
     }
@@ -222,11 +226,11 @@ pub(super) async fn bind_failed(
     }
     let stop = Stop::new();
     let feed = tray::Feed::new(&Progress::new());
-    let gateway = super::tray_gateway(&stop, String::new(), places, registry);
+    let gateway = crate::startup::tray_gateway(&stop, String::new(), places, registry);
     if let Some(tray) = tray::show(launch, &feed, gateway) {
         let gone = let_go(places, lock, None);
         let another = taken_elsewhere(&places.instance_lock, LOOK_EVERY);
-        let asked = super::stop_asked(&stop);
+        let asked = crate::startup::stop_asked(&stop);
         hold(&tray, &error, (async {}, gone), (asked, another)).await;
         *shown = Some(tray);
     }

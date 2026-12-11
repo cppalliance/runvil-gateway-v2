@@ -1,20 +1,31 @@
 //! Every folder here is made inside the test's own folder; drive roots,
 //! the real home folder and other computers are only ever named as text.
 
-use std::fs;
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::time::{Duration, Instant};
-
-use super::{Guard, Judge, Named, Root, entries, judged, too_close, walk};
-use crate::library::browse::drives::{Fake, Place, StandIn, Table, place_of};
-use crate::library::remove::erase::tests::link_folder;
+use super::Guard;
+use super::Judge;
+use super::Named;
+use super::Root;
+use super::entries;
+use super::judged;
+use super::too_close;
+use super::walk;
+use crate::library::browse::Fake;
+use crate::library::browse::Place;
+use crate::library::browse::StandIn;
+use crate::library::browse::Table;
+use crate::library::browse::place_of;
+use crate::library::remove::tests::link_folder;
 use crate::llama::scratch::Scratch;
-
+use std::fs;
+use std::path::Path;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+use std::time::Instant;
 /// `path` as the disk names it.
 fn real(path: &Path) -> PathBuf {
     let real = fs::canonicalize(path).unwrap();
-    crate::library::disk::links::plain(&real).unwrap()
+    crate::library::disk::plain(&real).unwrap()
 }
 
 fn later() -> Instant {

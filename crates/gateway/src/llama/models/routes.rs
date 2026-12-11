@@ -3,25 +3,34 @@
 //! (S-9.6), and llama-server's router list, `GET /models`, also with a
 //! trailing `/` (S-4.13, S-3.2).
 
-use std::sync::Arc;
-
+use crate::auth::decode;
+use crate::http::Gate;
+use crate::http::error::ApiError;
+use crate::http::error::ErrorType;
+use crate::http::error::json;
+use crate::http::registry::Access;
+use crate::http::registry::Params;
+use crate::http::registry::ROUTES;
+use crate::http::registry::Route;
+use crate::http::registry::Scope;
+use crate::http::registry::operation::Answer;
+use crate::http::registry::operation::Content;
+use crate::http::registry::operation::Marks;
+use crate::http::registry::operation::Operation;
+use crate::http::registry::operation::Parameter;
+use crate::http::registry::operation::Tag;
+use crate::http::registry::operation::piece;
+use crate::http::registry::operation::schema;
+use crate::llama::models::One;
+use crate::llama::models::list::AnyListEntry;
+use crate::llama::models::list::List;
+use crate::llama::models::list::RouterList;
 use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::response::Response;
 use futures_util::future::BoxFuture;
 use linkme::distributed_slice;
-
-use super::list::{Entry, List};
-use super::one::One;
-use super::router::RouterList;
-use crate::auth::decode;
-use crate::http::Gate;
-use crate::http::error::{ApiError, ErrorType, json};
-use crate::http::registry::operation::{
-    Answer, Content, Marks, Operation, Parameter, Tag, piece, schema,
-};
-use crate::http::registry::{Access, Params, ROUTES, Route, Scope};
-
+use std::sync::Arc;
 /// The words for one model's path (E-2.2).
 const ID_PATH: &[Parameter] = &[piece(
     "id",
@@ -122,7 +131,7 @@ static ONE_MODEL: Route = Route {
             status: 200,
             description: "The model's entry.",
             content: Content::Json {
-                schema: schema::<Entry<'static>>,
+                schema: schema::<AnyListEntry<'static>>,
                 example: include_str!("examples/get_model.json"),
             },
         }],
@@ -271,16 +280,6 @@ fn one_model(gate: Arc<Gate>, request: Request) -> BoxFuture<'static, Response> 
 pub(super) fn answer(built: Result<Vec<u8>, String>) -> Response {
     match built {
         Ok(body) => json(StatusCode::OK, body),
-        Err(reason) => {
-            let message = format!("listing models failed: {reason}");
-            tracing::error!("{message}");
-            ApiError::new(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                ErrorType::Server,
-                "blocking_task_failed",
-                message,
-            )
-            .into_response()
-        }
+        Err(reason) => ApiError::task_failed("listing models", &reason).into_response(),
     }
 }

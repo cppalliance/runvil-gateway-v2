@@ -12,17 +12,19 @@
 //! address GitHub's API, or `RUNVIL_GITHUB_API_URL` for tests; test builds
 //! never download from off this computer (R-42).
 
-use std::path::{Path, PathBuf};
-
-use reqwest::header::{ACCEPT, USER_AGENT};
-use std::time::Duration;
-
+use crate::llama::fetch::Wanted;
+use crate::llama::github::Asset;
+use crate::llama::github::DEFAULT_API;
+use crate::llama::github::chain;
+use crate::llama::github::outside_client;
+use crate::llama::github::user_agent;
 use reqwest::Client;
+use reqwest::header::ACCEPT;
+use reqwest::header::USER_AGENT;
 use serde::Deserialize;
-
-use crate::llama::fetch::{self, Wanted};
-use crate::llama::github::{Asset, DEFAULT_API, chain, outside_client, user_agent};
-
+use std::path::Path;
+use std::path::PathBuf;
+use std::time::Duration;
 /// Cloudflare's official repository for `cloudflared`.
 pub(crate) const REPO: &str = "cloudflare/cloudflared";
 
@@ -175,7 +177,7 @@ pub(crate) async fn ensure(api: Option<&str>, folder: &Path) -> Result<PathBuf, 
     let record = folder.join(record_name());
     if program.is_file() {
         let recorded = std::fs::read_to_string(&record).ok();
-        let actual = sha256_of(&program).ok();
+        let actual = crate::log::digest::sha256_file(&program).ok();
         if let (Some(recorded), Some(actual)) = (&recorded, &actual)
             && recorded.trim().eq_ignore_ascii_case(actual)
         {
@@ -190,29 +192,6 @@ pub(crate) async fn ensure(api: Option<&str>, folder: &Path) -> Result<PathBuf, 
     let _ = std::fs::remove_file(&record);
     tracing::info!("downloading cloudflared for the public address");
     fetch(api, folder).await
-}
-
-/// The SHA-256 of `file`, lower-case hex.
-fn sha256_of(file: &Path) -> Result<String, String> {
-    use sha2::{Digest as _, Sha256};
-    use std::fmt::Write as _;
-    let mut hasher = Sha256::new();
-    let mut read = std::fs::File::open(file).map_err(|error| error.to_string())?;
-    let mut chunk = vec![0u8; 64 * 1024];
-    loop {
-        let got = std::io::Read::read(&mut read, &mut chunk).map_err(|error| error.to_string())?;
-        if got == 0 {
-            break;
-        }
-        hasher.update(&chunk[..got]);
-    }
-    Ok(hasher
-        .finalize()
-        .iter()
-        .fold(String::new(), |mut text, byte| {
-            let _ = write!(text, "{byte:02x}");
-            text
-        }))
 }
 
 /// Downloads `cloudflared` from GitHub's API at `api` (as [`chosen_api`]
@@ -251,7 +230,7 @@ pub(crate) async fn fetch(api: Option<&str>, folder: &Path) -> Result<PathBuf, S
         asset,
         sha256: &sha256,
     };
-    let result = fetch::download(&client, wanted, &staging, &mut |_, _| {}).await;
+    let result = crate::llama::fetch::download(&client, wanted, &staging, &mut |_, _| {}).await;
     let program = folder.join(program_name());
     let record = folder.join(record_name());
     let placed = result

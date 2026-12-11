@@ -2,20 +2,24 @@
 //! made inside each test's own temporary folder, with a made-up table of
 //! drives ([`Fake`]): no real drive root is listed.
 
+use super::FIXED;
+use super::Fake;
+use super::Folders;
+use super::Listing;
+use super::Refusal;
+use super::Setup;
+pub(crate) use super::allowed_tests::real;
+use super::browse;
+use crate::library::disk::others::OtherApps;
+use crate::library::routes::browse_refused as refused;
+use crate::library::routes::show_hidden;
+use crate::llama::scratch::Scratch;
+use axum::http::StatusCode;
 use std::ffi::OsString;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 use std::sync::Arc;
-
-use axum::http::StatusCode;
-
-use super::allowed::tests::real;
-use super::drives::{FIXED, Fake};
-use super::routes::{refused, show_hidden};
-use super::{Folders, Listing, Refusal, Setup, browse};
-use crate::library::disk::others::OtherApps;
-use crate::llama::scratch::Scratch;
-
 /// A setup whose home is `home`, with no other places.
 fn setup(home: &Path, fake: Fake) -> Setup {
     Setup {
@@ -309,7 +313,7 @@ fn s2_18_s19_22_drives_and_device_forms_refused_before_any_file_call() {
     fake.drives.push((
         'R',
         Some(r"\Device\HarddiskVolume8".to_owned()),
-        super::drives::REMOVABLE,
+        super::REMOVABLE,
         PathBuf::from(r"R:\"),
     ));
     let setup = setup(&home, fake);
@@ -332,7 +336,7 @@ fn s2_18_s19_22_drives_and_device_forms_refused_before_any_file_call() {
 #[test]
 #[cfg(windows)]
 fn s2_18_s2_19_s19_22_links_on_the_way_are_judged_before_they_are_followed() {
-    use crate::library::remove::erase::tests::link_folder;
+    use crate::library::remove::tests::link_folder;
     let scratch = Scratch::new("browse-links");
     let home = scratch.join("home");
     let far = scratch.join("far");

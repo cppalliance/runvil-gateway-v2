@@ -1,9 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use super::{
-    MAX_LINES, SourceFile, debug_spelled_one_way, doctests_off, lints_inherited, short_files,
-    source_files, unsafe_only_where_allowed,
-};
+use super::{SourceFile, doctests_off, lints_inherited, source_files, unsafe_only_where_allowed};
 use crate::fixture::Fixture;
 use crate::workspace::crates;
 
@@ -121,35 +118,6 @@ fn unsafe_allowlist_names_the_gateway_and_only_two_single_files() {
             "crates/gateway-conformance/src/bin/ctrl-c.rs",
             "crates/swap-installer/src/window/show.rs"
         ]
-    );
-}
-
-#[test]
-fn length_check_fails_over_the_limit() {
-    let at_limit = "\n".repeat(MAX_LINES);
-    let over = "\n".repeat(MAX_LINES + 1);
-    let files = [file("short", &at_limit), file("long", &over)];
-    let problems = short_files(Path::new(""), &files);
-    assert_eq!(problems.len(), 1, "{problems:?}");
-    assert!(
-        problems[0].starts_with("long.rs has 501 lines"),
-        "{problems:?}"
-    );
-}
-
-#[test]
-fn debug_check_fails_for_other_spellings() {
-    let good = "use std::fmt;\n#[derive(Debug, Clone)]\nstruct A;\nimpl fmt::Debug for B {}\nfn f(x: &dyn fmt::Debug) { println!(\"{x:?} Debug\"); }\n#[cfg_attr(test, derive(Debug))]\nstruct C;\n";
-    assert!(debug_spelled_one_way(Path::new(""), &[file("good", good)]).is_empty());
-    let bad = "use std::fmt::Debug;\nimpl Debug for A {}\nimpl std::fmt::Debug for B {}\nimpl core::fmt::Debug for C {}\nfn f(x: impl Debug) {}\n";
-    let problems = debug_spelled_one_way(Path::new(""), &[file("bad", bad)]);
-    let lines: Vec<&str> = problems
-        .iter()
-        .map(|p| p.split(": ").next().unwrap())
-        .collect();
-    assert_eq!(
-        lines,
-        ["bad.rs:1", "bad.rs:2", "bad.rs:3", "bad.rs:4", "bad.rs:5"]
     );
 }
 

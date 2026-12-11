@@ -1,6 +1,6 @@
 //! An OpenAI-style chat translated to Google's Gemini format and back
 //! (S-16.18 to S-16.20, S-16.22): the request ([`request`], [`address`]),
-//! the plain reply ([`reply`]) and the stream ([`stream`]).
+//! the plain reply (`reply`) and the stream (`stream`).
 //!
 //! The request (S-16.18): `system` and `developer` turns are joined into
 //! `systemInstruction`; assistant turns become `model` entries with their
@@ -14,17 +14,14 @@
 //! `tool_choice` are carried over in Gemini's terms with the schema
 //! cleaned; every other field (`model` and `stream` included) is left out.
 
-pub(super) mod reply;
-pub(super) mod stream;
-
+use crate::chat::online::translate::given;
+use crate::chat::online::translate::texts;
+use reqwest::Url;
+use serde_json::Map;
+use serde_json::Value;
+use serde_json::json;
 use std::collections::HashMap;
 use std::fmt::Write as _;
-
-use reqwest::Url;
-use serde_json::{Map, Value, json};
-
-use super::shapes::{given, texts};
-
 /// The schema keys Gemini refuses, removed at every depth (S-16.18).
 const REFUSED_KEYS: [&str; 5] = ["$schema", "additionalProperties", "$id", "$defs", "strict"];
 
@@ -263,6 +260,236 @@ fn tool_config(choice: &Value) -> Option<Value> {
     }
 }
 
+use crate::chat::online::translate::usage;
+/// One reply's or event's parts, read (S-16.19).
+#[derive(Debug, Default)]
+pub(in crate::chat::online) struct Parts {
+    /// The text parts without `thought: true`, joined.
+    pub(in crate::chat::online) text: String,
+    /// The text parts with `thought: true`, joined.
+    pub(in crate::chat::online) thought: String,
+    /// Each `functionCall`'s name and its args as compact JSON text.
+    pub(in crate::chat::online) calls: Vec<(Value, String)>,
+}
+
+/// `answer`'s first candidate's parts, read.
+pub(in crate::chat::online) fn reply_parts(answer: &Value) -> Parts {
+    let mut out = Parts::default();
+    for part in candidate(answer)
+        .and_then(|c| c.get("content"))
+        .and_then(|content| content.get("parts"))
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        if let Some(call) = part.get("functionCall") {
+            let args = call.get("args").cloned().unwrap_or_else(|| json!({}));
+            let name = call.get("name").cloned().unwrap_or(Value::Null);
+            out.calls.push((name, args.to_string()));
+        } else if let Some(text) = part.get("text").and_then(Value::as_str) {
+            if part.get("thought") == Some(&Value::Bool(true)) {
+                out.thought.push_str(text);
+            } else {
+                out.text.push_str(text);
+            }
+        }
+    }
+    out
+}
+
+/// `answer`'s first candidate.
+pub(in crate::chat::online) fn candidate(answer: &Value) -> Option<&Value> {
+    answer.get("candidates")?.get(0)
+}
+
+/// The tool call `call_<index>` for `name` with `arguments`.
+pub(in crate::chat::online) fn tool_call(index: usize, name: &Value, arguments: &str) -> Value {
+    json!({
+        "id": format!("call_{index}"),
+        "type": "function",
+        "function": {"name": name, "arguments": arguments},
+    })
+}
+
+/// The OpenAI `usage` for `usageMetadata`, a missing count being 0.
+pub(in crate::chat::online) fn usage_of(metadata: Option<&Value>) -> Value {
+    let count = |name: &str| metadata.and_then(|m| m.get(name)).and_then(Value::as_u64);
+    usage(count("promptTokenCount"), count("candidatesTokenCount"))
+}
+
+/// The chunks' and completion's id for a reply started at `created`.
+pub(in crate::chat::online) fn id(created: u64) -> String {
+    format!("chatcmpl-gemini-{created}")
+}
+
+/// Gemini's reply `answer` as a chat completion for the public model
+/// `model`, made at `created` (Unix seconds).
+pub(in crate::chat::online) fn reply(answer: &Value, model: &str, created: u64) -> Value {
+    let Parts {
+        text,
+        thought,
+        calls,
+    } = reply_parts(answer);
+    let mut message = Map::new();
+    message.insert("role".to_owned(), json!("assistant"));
+    let content = if text.is_empty() && !calls.is_empty() {
+        Value::Null
+    } else {
+        Value::String(text)
+    };
+    message.insert("content".to_owned(), content);
+    if !thought.is_empty() {
+        message.insert("reasoning_content".to_owned(), Value::String(thought));
+    }
+    let finish = if calls.is_empty() {
+        let reason = candidate(answer).and_then(|c| c.get("finishReason"));
+        finish_reason(reason.and_then(Value::as_str))
+    } else {
+        let calls = calls.into_iter().enumerate();
+        let calls = calls.map(|(index, (name, arguments))| tool_call(index, &name, &arguments));
+        message.insert("tool_calls".to_owned(), calls.collect());
+        "tool_calls"
+    };
+    json!({
+        "id": id(created),
+        "object": "chat.completion",
+        "created": created,
+        "model": model,
+        "choices": [{"index": 0, "message": message, "finish_reason": finish}],
+        "usage": usage_of(answer.get("usageMetadata")),
+    })
+}
+
+/// The `finish_reason` for Gemini's `finishReason` (S-16.19).
+pub(in crate::chat::online) fn finish_reason(reason: Option<&str>) -> &'static str {
+    match reason {
+        Some("MAX_TOKENS") => "length",
+        Some("SAFETY" | "RECITATION" | "BLOCKLIST" | "PROHIBITED_CONTENT" | "SPII") => {
+            "content_filter"
+        }
+        _ => "stop",
+    }
+}
+
+use crate::chat::online::translate::DONE;
+use crate::chat::online::translate::Event;
+use crate::chat::online::translate::chunk;
+use crate::chat::online::translate::stream_error;
+use crate::chat::online::translate::usage_chunk;
+
+/// Translates one Gemini stream.
+#[derive(Debug)]
+pub(in crate::chat::online) struct Translator {
+    /// The chunks' `id`.
+    id: String,
+    /// The chunks' `created`.
+    created: u64,
+    /// The public model's name.
+    model: String,
+    /// Whether the usage chunk is sent.
+    usage: bool,
+    /// Whether the first event's role was sent.
+    started: bool,
+    /// The latest `usageMetadata`.
+    metadata: Option<Value>,
+    /// The `finish_reason` kept from `finishReason`.
+    finish: Option<&'static str>,
+    /// The number of tool calls sent so far, the next one's index.
+    calls: usize,
+    /// Whether the stream is over.
+    finished: bool,
+}
+
+impl Translator {
+    /// A stream for the public model `model`, started at `created` (Unix
+    /// seconds); `usage` when the chat asked for the usage chunk.
+    pub(in crate::chat::online) fn new(model: &str, created: u64, usage: bool) -> Self {
+        Self {
+            id: id(created),
+            created,
+            model: model.to_owned(),
+            usage,
+            started: false,
+            metadata: None,
+            finish: None,
+            calls: 0,
+            finished: false,
+        }
+    }
+
+    /// What `event` sends, each an event written out.
+    pub(in crate::chat::online) fn event(&mut self, event: &Event) -> Vec<String> {
+        let data = event
+            .data
+            .as_deref()
+            .and_then(|data| serde_json::from_str::<Value>(data).ok());
+        let Some(data) = data.filter(|_| !self.finished) else {
+            return Vec::new();
+        };
+        if let Some(error) = data.get("error").filter(|e| e.is_object()) {
+            self.finished = true;
+            return vec![stream_error(Some(error))];
+        }
+        let mut out = Vec::new();
+        if !std::mem::replace(&mut self.started, true) {
+            out.push(self.chunk(&json!({"role": "assistant", "content": ""}), None));
+        }
+        let read = reply_parts(&data);
+        if !read.thought.is_empty() {
+            out.push(self.chunk(&json!({"reasoning_content": read.thought}), None));
+        }
+        if !read.text.is_empty() {
+            out.push(self.chunk(&json!({"content": read.text}), None));
+        }
+        for (name, arguments) in read.calls {
+            let mut call = tool_call(self.calls, &name, &arguments);
+            call["index"] = json!(self.calls);
+            self.calls = self.calls.saturating_add(1);
+            out.push(self.chunk(&json!({"tool_calls": [call]}), None));
+        }
+        let reason = candidate(&data).and_then(|c| c.get("finishReason"));
+        if let Some(reason) = reason.and_then(Value::as_str) {
+            self.finish = Some(finish_reason(Some(reason)));
+        }
+        if let Some(metadata) = data.get("usageMetadata") {
+            self.metadata = Some(metadata.clone());
+        }
+        out
+    }
+
+    /// The provider's stream ended: the ending, unless already sent.
+    pub(in crate::chat::online) fn end(&mut self) -> Vec<String> {
+        if std::mem::replace(&mut self.finished, true) {
+            return Vec::new();
+        }
+        let finish = if self.calls > 0 {
+            "tool_calls"
+        } else {
+            self.finish.unwrap_or("stop")
+        };
+        let mut out = vec![self.chunk(&json!({}), Some(finish))];
+        if self.usage
+            && let Some(metadata) = &self.metadata
+        {
+            let usage = usage_of(Some(metadata));
+            out.push(usage_chunk(&self.id, self.created, &self.model, &usage));
+        }
+        out.push(DONE.to_owned());
+        out
+    }
+
+    /// Whether the stream is over (ended, or ended by an error), so nothing
+    /// more from the provider is read.
+    pub(in crate::chat::online) fn finished(&self) -> bool {
+        self.finished
+    }
+
+    /// One chunk with `delta` and `finish`, written out.
+    fn chunk(&self, delta: &Value, finish: Option<&str>) -> String {
+        chunk(&self.id, self.created, &self.model, delta, finish)
+    }
+}
+
 #[cfg(test)]
 #[path = "gemini-tests.rs"]
 mod tests;
@@ -270,3 +497,11 @@ mod tests;
 #[cfg(test)]
 #[path = "gemini-fields-tests.rs"]
 mod fields_tests;
+
+#[cfg(test)]
+#[path = "gemini-reply-tests.rs"]
+mod reply_tests;
+
+#[cfg(test)]
+#[path = "gemini-stream-tests.rs"]
+mod stream_tests;

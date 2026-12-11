@@ -2,19 +2,22 @@
 //! real route table: never refused for want of a key, `version` only for a
 //! caller let in, and never more than the discovery probe reads (C-2.2).
 
-use std::net::SocketAddr;
-use std::sync::Arc;
-
+use super::super::Gate;
+use super::super::Listener;
+use super::super::Served;
+use super::super::respond;
+use super::super::tests::call;
+use super::super::tests::gate;
+use crate::settings::LocalModel;
 use axum::body::Body;
-use axum::extract::{ConnectInfo, Request};
+use axum::extract::ConnectInfo;
+use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::response::Response;
-use serde_json::{Value, json};
-
-use super::super::tests::{call, gate};
-use super::super::{Gate, Listener, Served, respond};
-use crate::settings::LocalModel;
-
+use serde_json::Value;
+use serde_json::json;
+use std::net::SocketAddr;
+use std::sync::Arc;
 /// `GET /health` from `peer` with `headers`.
 fn health(peer: &str, headers: &[(&str, &str)]) -> Request {
     let mut builder = Request::get("/health").header("host", "127.0.0.1:8081");

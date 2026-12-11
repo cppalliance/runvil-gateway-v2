@@ -16,29 +16,32 @@
 //! S-21.14 to S-21.24) keeps recent chats in memory only.
 
 pub(crate) mod cursor;
-mod export;
-mod lines;
+pub(crate) mod digest;
 pub(crate) mod mask;
 pub(crate) mod monitor;
-mod read;
 mod routes;
 pub(crate) mod sources;
 
+use crate::startup::places::Places;
 use std::fmt;
-use std::fs::{self, File, OpenOptions};
-use std::io::{self, Write};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock};
-
+use std::fs;
+use std::fs::File;
+use std::fs::OpenOptions;
+use std::io;
+use std::io::Write;
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::OnceLock;
+use std::sync::PoisonError;
+use std::sync::RwLock;
 use tracing::Subscriber;
 use tracing::level_filters::LevelFilter;
 use tracing_subscriber::Layer as _;
+use tracing_subscriber::Registry;
 use tracing_subscriber::filter::Targets;
 use tracing_subscriber::fmt::MakeWriter;
 use tracing_subscriber::layer::SubscriberExt as _;
-use tracing_subscriber::{Registry, reload};
-
-use crate::startup::places::Places;
-
+use tracing_subscriber::reload;
 /// How many previous runs' logs are kept (S-21.1).
 pub(crate) const KEPT_LOGS: usize = 5;
 
@@ -258,7 +261,7 @@ impl Sink {
                 .strip_suffix('\n')
                 .map_or((line, ""), |body| (body, "\n"));
             let body = body.strip_suffix('\r').unwrap_or(body);
-            out.push_str(&mask::mask(body, &secrets));
+            out.push_str(&self::mask::mask(body, &secrets));
             out.push_str(end);
         }
         let mut to = self.out.lock().unwrap_or_else(PoisonError::into_inner);

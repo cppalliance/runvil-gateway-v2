@@ -1,11 +1,12 @@
 //! The command line's tests (C-3.6, S-1.5, S-1.6, S-1.27), split from
 //! `cli.rs` to keep it under 500 lines.
 
+use super::Asked;
+use super::Install;
+use super::Launch;
+use super::read;
 use std::ffi::OsString;
 use std::process::ExitCode;
-
-use super::{Asked, Install, Launch, read};
-
 fn args(list: &[&str]) -> Vec<OsString> {
     list.iter().map(OsString::from).collect()
 }

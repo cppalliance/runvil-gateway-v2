@@ -1,16 +1,15 @@
 //! The install route's background run (S-13.42): a failed install, the
 //! kept latest release and the progress summary.
 
-use std::fs;
-
-use super::{Asked, FAILED};
+use super::Asked;
+use super::FAILED;
 use crate::llama::find::Source;
 use crate::llama::github::Release;
+use crate::llama::manage::JobState;
 use crate::llama::manage::Manage;
-use crate::llama::manage::job::JobState;
 use crate::llama::scratch::Scratch;
 use crate::progress::Progress;
-
+use std::fs;
 /// A Gateway whose program was found on `PATH`, its llama.cpp folder in
 /// `scratch` holding files that are not its own install, GitHub out of
 /// reach, and a latest release kept.

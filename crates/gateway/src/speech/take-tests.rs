@@ -1,17 +1,23 @@
 //! Tests for per-take isolation, sentence-end hints, echo trims, late
 //! decodes, and final pipeline ownership.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, Weak};
-use std::time::Duration;
-
-use crate::speech::engine::scripted::ScriptedDetector;
-use tokio::sync::{mpsc, oneshot};
-
-use super::final_outcome::{FinalRangeOutcome, SkipReason};
+use super::FinalCommand;
+use super::FinalSegmentOwner;
+use super::Take;
+use super::TakeFailure;
+use super::finalization::FinalRangeOutcome;
+use super::finalization::SkipReason;
+use super::run_final_pipeline;
 use super::window::ShownHypotheses;
-use super::{FinalCommand, FinalSegmentOwner, Take, TakeFailure, run_final_pipeline};
-
+use crate::speech::engine::ScriptedDetector;
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::Weak;
+use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+use tokio::sync::mpsc;
+use tokio::sync::oneshot;
 #[test]
 fn s23_7_final_segment_reservation_is_exact() {
     let pending = Arc::new(AtomicUsize::new(0));

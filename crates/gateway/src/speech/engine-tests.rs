@@ -1,15 +1,17 @@
 //! The speech workers from outside: starting, loading failures and the
 //! start-up limit (S-23.5), passes and their answers (S-23.7).
 
+use super::ScriptedDecoder;
+use super::ScriptedDetector;
+use super::ScriptedModelFactory;
+use super::*;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, mpsc};
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::Ordering;
+use std::sync::mpsc;
 use std::thread::ThreadId;
 use std::time::Duration;
-
-use super::scripted::{ScriptedDecoder, ScriptedDetector, ScriptedModelFactory};
-use super::*;
-
 fn policy() -> EnginePolicy {
     EnginePolicy::new(15, 500, false).unwrap()
 }

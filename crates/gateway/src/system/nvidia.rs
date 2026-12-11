@@ -3,13 +3,12 @@
 //! generation and the driver's CUDA version. The card list of S-12.3
 //! (feature 13) reuses the lookup.
 
+use crate::llama::place::run_with_limit;
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 use std::process::Command;
 use std::time::Duration;
-
-use crate::llama::place::run_with_limit;
-
 /// The program's file name.
 pub(crate) const PROGRAM: &str = if cfg!(windows) {
     "nvidia-smi.exe"

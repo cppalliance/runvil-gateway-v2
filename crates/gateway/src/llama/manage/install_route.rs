@@ -14,21 +14,25 @@
 //! success the program is looked for again (S-13.1); either way the kept
 //! latest release is dropped (S-13.23).
 
-use std::path::PathBuf;
-
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
-
-use super::job::{JobState, Operation, Start, View};
-use super::{Manage, body, conflict};
 use crate::http::error::ApiError;
-use crate::llama::choose::AUTO;
+use crate::llama as size;
+use crate::llama::find as record;
+use crate::llama::find::AUTO;
 use crate::llama::find::Source;
-use crate::llama::install::{self, Request};
-use crate::llama::record;
-use crate::llama::size;
+use crate::llama::install;
+use crate::llama::install::Request;
+use crate::llama::manage as body;
+use crate::llama::manage::JobState;
+use crate::llama::manage::Manage;
+use crate::llama::manage::Operation;
+use crate::llama::manage::Start;
+use crate::llama::manage::View;
+use crate::llama::manage::conflict;
 use crate::progress::Progress;
-
+use schemars::JsonSchema;
+use serde::Deserialize;
+use serde::Serialize;
+use std::path::PathBuf;
 /// The job's message when the install fails (S-13.42).
 pub(crate) const FAILED: &str = "The install failed; the llama.cpp folder was left as it was.";
 
@@ -115,7 +119,7 @@ impl Manage {
         let source = self.source();
         match source {
             Some(Source::ConfigFile | Source::Env) => {
-                let reason = super::unsupported_reason(source).unwrap_or_default();
+                let reason = crate::llama::manage::unsupported_reason(source).unwrap_or_default();
                 return Err(conflict("llama_update_unsupported", reason));
             }
             Some(Source::Own) => {

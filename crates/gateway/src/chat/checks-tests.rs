@@ -1,12 +1,14 @@
 //! S-5.1, S-5.3, S-5.8 to S-5.12: the checks on a chat to a local model
 //! before anything is loaded.
 
-use serde_json::{Map, Value, json};
-
-use super::{before_load, before_switch, tool_or_format};
+use super::before_load;
+use super::before_switch;
+use super::tool_or_format;
 use crate::http::error::ApiError;
-use crate::llama::template::takes_tools;
-
+use crate::llama::template_check::takes_tools;
+use serde_json::Map;
+use serde_json::Value;
+use serde_json::json;
 /// What a refusal was: code, message and `param`.
 type Refused = Option<(String, String, Option<String>)>;
 

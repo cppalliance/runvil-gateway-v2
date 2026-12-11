@@ -17,13 +17,13 @@
 //! registry: an empty stand-in, so speech is included (C-3.11); their
 //! login entries are stage 6.
 
+use crate::settings::Speech;
 use std::collections::BTreeMap;
 use std::io;
 use std::path::Path;
-use std::sync::{Arc, Mutex, PoisonError};
-
-use crate::settings::Speech;
-
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::PoisonError;
 /// The key holding the login entries (C-3.10), under the current user.
 pub(crate) const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 

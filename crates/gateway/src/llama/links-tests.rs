@@ -2,19 +2,28 @@
 //! each test's own temporary folder ([`Scratch`]). On this laptop file
 //! links cannot be made, so links fall back to hard links (same drive).
 
-use std::fs;
-use std::path::{Path, PathBuf};
-
-use serde_json::json;
-
-use super::{
-    Made, NO_LINK_FOLDER, NO_MODEL_LINK, NO_PROJECTOR_LINK, folder, link_name, make, prepare,
-    same_file, tag_folder,
-};
-use crate::library::disk::ollama::tests::{blob, blob_file, layer, manifest, pulled};
-use crate::library::disk::ollama::{Tag, tags};
+use super::Made;
+use super::NO_LINK_FOLDER;
+use super::NO_MODEL_LINK;
+use super::NO_PROJECTOR_LINK;
+use super::folder;
+use super::link_name;
+use super::make;
+use super::prepare;
+use super::same_file;
+use super::tag_folder;
+use crate::library::disk::ollama::Tag;
+use crate::library::disk::ollama::tags;
+use crate::library::disk::ollama::tests::blob;
+use crate::library::disk::ollama::tests::blob_file;
+use crate::library::disk::ollama::tests::layer;
+use crate::library::disk::ollama::tests::manifest;
+use crate::library::disk::ollama::tests::pulled;
 use crate::llama::scratch::Scratch;
-
+use serde_json::json;
+use std::fs;
+use std::path::Path;
+use std::path::PathBuf;
 /// The tags of the Ollama folder `ollama`.
 fn found(ollama: &Path) -> Vec<Tag> {
     tags(ollama, Path::new("unused-links"))
@@ -179,7 +188,7 @@ fn s19_12_a_tag_without_a_projector_loses_only_its_old_projector_link() {
 
 #[test]
 fn s19_12_no_link_possible_gives_the_spec_message() {
-    use crate::library::remove::erase::tests::link_folder;
+    use crate::library::remove::tests::link_folder;
     let scratch = Scratch::new("links-none");
     let ollama = scratch.join("ollama");
     let model = pulled(&ollama, "registry.ollama.ai/library/tiny/latest", b"tiny");
@@ -241,7 +250,7 @@ fn s19_46_a_tag_pulled_again_links_the_new_blob() {
 
 #[test]
 fn s19_12_a_link_or_junction_at_any_level_of_the_gateway_s_folders_is_refused() {
-    use crate::library::remove::erase::tests::link_folder;
+    use crate::library::remove::tests::link_folder;
     let scratch = Scratch::new("links-levels");
     let ollama = scratch.join("ollama");
     let model = pulled(&ollama, "registry.ollama.ai/library/tiny/latest", b"tiny");
@@ -288,7 +297,7 @@ fn s19_12_a_link_or_junction_at_any_level_of_the_gateway_s_folders_is_refused() 
 
 #[test]
 fn s19_12_a_folder_or_junction_at_the_link_s_own_name_is_refused() {
-    use crate::library::remove::erase::tests::link_folder;
+    use crate::library::remove::tests::link_folder;
     let scratch = Scratch::new("links-own-name");
     let ollama = scratch.join("ollama");
     let model = pulled(&ollama, "registry.ollama.ai/library/tiny/latest", b"tiny");

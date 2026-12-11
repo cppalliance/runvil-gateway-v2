@@ -2,16 +2,25 @@
 //! helper (S-15.32, S-15.36, S-15.37), through the real route table. The
 //! model servers are stand-ins on this computer; no model is downloaded.
 
-use std::sync::Arc;
-
-use serde_json::{Value, json};
-
-use crate::chat::fake_server::{Answer, Log, SERVER_KEY, asked, json_reply, model_server, text};
+use crate::chat::fake_server::Answer;
+use crate::chat::fake_server::Log;
+use crate::chat::fake_server::SERVER_KEY;
+use crate::chat::fake_server::asked;
+use crate::chat::fake_server::json_reply;
+use crate::chat::fake_server::model_server;
+use crate::chat::fake_server::text;
 use crate::http::Gate;
-use crate::http::tests::{call, gate};
-use crate::llama::models::{Fields, FileFacts, Listing, ModelKind, Upstream};
-use crate::llama::template::Thinking;
-
+use crate::http::tests::call;
+use crate::http::tests::gate;
+use crate::llama::models::Fields;
+use crate::llama::models::FileFacts;
+use crate::llama::models::Listing;
+use crate::llama::models::ModelKind;
+use crate::llama::models::Upstream;
+use crate::llama::template_check::Thinking;
+use serde_json::Value;
+use serde_json::json;
+use std::sync::Arc;
 const DEFAULT: &str = "unsloth/bge-small-en-v1.5";
 
 /// A gate whose models, library and loads share their states.
@@ -360,9 +369,7 @@ async fn s10_13_a_request_holding_a_replaced_helper_that_would_start_it_again_ge
     let gate = shared();
     let name = gate.loads.add_helper(0);
     gate.loads.apply_embedding(true, &[]);
-    let error = super::helper::loaded(&gate, &clock(), &name)
-        .await
-        .unwrap_err();
+    let error = super::loaded(&gate, &clock(), &name).await.unwrap_err();
     assert_eq!(error.status().as_u16(), 503);
     assert_eq!(error.code(), "model_busy");
     assert_eq!(
@@ -378,7 +385,7 @@ async fn s10_13_a_new_request_waits_for_the_replaced_helper_to_go_then_adds_a_ne
     gate.loads.apply_embedding(true, &[]);
     let waiting = {
         let gate = Arc::clone(&gate);
-        tokio::spawn(async move { super::helper::name(&gate, &clock()).await })
+        tokio::spawn(async move { super::name(&gate, &clock()).await })
     };
     for _ in 0..20 {
         tokio::task::yield_now().await;
@@ -409,7 +416,7 @@ async fn s8_5_s15_37_the_wait_for_a_replaced_helper_ends_at_the_first_word_limit
     gate.loads.apply_embedding(true, &[]);
     // Nothing ever forgets the old helper: the wait ends at the limit,
     // with the answer S-8.5 gives.
-    let error = super::helper::name(&gate, &clock()).await.unwrap_err();
+    let error = super::name(&gate, &clock()).await.unwrap_err();
     assert_eq!(error.status().as_u16(), 504);
     assert_eq!(error.code(), "first_token_timeout");
 }

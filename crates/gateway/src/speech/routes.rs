@@ -8,21 +8,30 @@
 //! may reach 24 MiB, so an append over S-23.10's 15 MiB limit still gets
 //! its error instead of a dropped connection (PLAN-32.md D12).
 
-use std::sync::Arc;
-
-use axum::extract::ws::WebSocketUpgrade;
-use axum::extract::{FromRequestParts, Request};
-use axum::http::StatusCode;
-use axum::response::{IntoResponse, Response};
-use futures_util::future::BoxFuture;
-use linkme::distributed_slice;
-
-use super::realtime::{query, socket};
 use crate::http::Gate;
 use crate::http::error::bare;
-use crate::http::registry::operation::{Answer, Content, Marks, Operation, Parameter, Tag, schema};
-use crate::http::registry::{Access, ROUTES, Route, Scope};
-
+use crate::http::registry::Access;
+use crate::http::registry::ROUTES;
+use crate::http::registry::Route;
+use crate::http::registry::Scope;
+use crate::http::registry::operation::Answer;
+use crate::http::registry::operation::Content;
+use crate::http::registry::operation::Marks;
+use crate::http::registry::operation::Operation;
+use crate::http::registry::operation::Parameter;
+use crate::http::registry::operation::Tag;
+use crate::http::registry::operation::schema;
+use crate::speech::realtime as query;
+use crate::speech::realtime::socket;
+use axum::extract::FromRequestParts;
+use axum::extract::Request;
+use axum::extract::ws::WebSocketUpgrade;
+use axum::http::StatusCode;
+use axum::response::IntoResponse;
+use axum::response::Response;
+use futures_util::future::BoxFuture;
+use linkme::distributed_slice;
+use std::sync::Arc;
 #[distributed_slice(ROUTES)]
 #[expect(
     unsafe_code,

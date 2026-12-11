@@ -1,5 +1,5 @@
 //! Getting the speech files (S-23.4): the speech runtime's builds
-//! ([`builds`]) and which one this computer gets ([`choice`]); the runtime
+//! (`builds`) and which one this computer gets (`choice`); the runtime
 //! zip, the voice-activity model and the speech models. Nothing goes into
 //! the Hugging Face cache.
 //!
@@ -19,20 +19,15 @@
 //! - **A speech model on this computer** is used where it is, checked
 //!   against its pin when it has one.
 
-pub(crate) mod builds;
-pub(crate) mod choice;
-
-use std::fs;
-use std::path::{Path, PathBuf};
-
-use reqwest::Url;
-
 use crate::download::hub::Hub;
-use crate::download::{link, list};
+use crate::download::link;
+use crate::download::list;
 use crate::llama::unpack::unpack;
-use crate::settings::speech::SpeechModel;
-use builds::{Build, RELEASE};
-
+use crate::settings::SpeechModel;
+use reqwest::Url;
+use std::fs;
+use std::path::Path;
+use std::path::PathBuf;
 /// The voice-activity model (S-23.4).
 pub(crate) const VOICE_ACTIVITY: &str =
     "https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v6.2.0.bin";
@@ -196,6 +191,297 @@ pub(crate) fn unpacked(folder: &Path, library: &str, pin: &str) -> Option<PathBu
     (marked && there).then_some(library)
 }
 
+/// The whisper.cpp release.
+pub(crate) const RELEASE: &str = "b4938";
+
+/// One build of the speech runtime.
+#[derive(Debug)]
+pub(crate) struct Build {
+    /// `<build>` in its address, such as `windows-x86_64`.
+    pub(crate) name: &'static str,
+    /// The zip's SHA-256 pin.
+    pub(crate) sha256: &'static str,
+    /// The library file in the zip that the Gateway opens.
+    pub(crate) library: &'static str,
+}
+
+impl Build {
+    /// Where the zip is fetched from (S-23.4).
+    pub(crate) fn address(&self) -> String {
+        format!(
+            "https://github.com/cppalliance/runvil-gateway/releases/download/whisper-lib-{RELEASE}/whisper-{RELEASE}-{}.zip",
+            self.name
+        )
+    }
+}
+
+/// Windows x86-64, on the processor.
+pub(crate) const WINDOWS: Build = Build {
+    name: "windows-x86_64",
+    sha256: "7d4b402495dd8ce1574abcdde3fb37823155571efc3f056caaf3c2b4220de42f",
+    library: "whisper.dll",
+};
+
+/// Windows x86-64, on an NVIDIA card.
+pub(crate) const WINDOWS_CUDA: Build = Build {
+    name: "windows-x86_64-cuda",
+    sha256: "b2683fe38fd28d80fdb42d123c3e03d480786095b4a0affa0542ae1ce88ac752",
+    library: "whisper.dll",
+};
+
+/// macOS on Apple processors.
+pub(crate) const MACOS_ARM: Build = Build {
+    name: "macos-aarch64-metal",
+    sha256: "3afe9e7b5754af9bb0231e6b817f2a3dc164e8d72f7e5dab11aaab529cd0e37f",
+    library: "libwhisper.dylib",
+};
+
+/// macOS on Intel processors.
+pub(crate) const MACOS_X86: Build = Build {
+    name: "macos-x86_64",
+    sha256: "7dc019031785d1d9d5da3e0235cfd4e161b9b28dee842ef743d9a11965af081a",
+    library: "libwhisper.dylib",
+};
+
+/// Linux x86-64, on the processor.
+pub(crate) const LINUX: Build = Build {
+    name: "linux-x86_64",
+    sha256: "1f29906b27587b5ed3412bdcaaa335cd2058e2291c496a73c03a8977e387d427",
+    library: "libwhisper.so",
+};
+
+/// Linux x86-64, on an NVIDIA card.
+pub(crate) const LINUX_CUDA: Build = Build {
+    name: "linux-x86_64-cuda",
+    sha256: "d08cfcdfc72ee373745b19a71da8fd67d32fa42ac8d63cfb4a28034937eafa97",
+    library: "libwhisper.so",
+};
+
+/// Linux on ARM processors.
+pub(crate) const LINUX_ARM: Build = Build {
+    name: "linux-aarch64",
+    sha256: "30033c694a77dc5a82a73a99f846461af38820efc558fd0e2c0665c43fbeee1f",
+    library: "libwhisper.so",
+};
+
+use crate::settings::Backend;
+use crate::system::hardware::LIMITS;
+use crate::system::nvidia;
+use crate::system::nvidia::Card;
+/// The processor features every x86-64 build needs (S-23.4).
+const FEATURES: [&str; 6] = ["SSE4.2", "AVX", "AVX2", "BMI2", "FMA", "F16C"];
+
+/// The card kinds (compute capabilities) the Windows CUDA build runs on.
+const WINDOWS_KINDS: [&str; 4] = ["8.6", "8.9", "12.0", "12.1"];
+
+/// Where Linux's C++ runtime library usually is; the first one found
+/// counts.
+const CXX_RUNTIMES: [&str; 4] = [
+    "/usr/lib/x86_64-linux-gnu/libstdc++.so.6",
+    "/lib/x86_64-linux-gnu/libstdc++.so.6",
+    "/usr/lib64/libstdc++.so.6",
+    "/usr/lib/libstdc++.so.6",
+];
+
+/// The symbol version GCC 12's C++ runtime brought, which every newer one
+/// keeps.
+const GCC12_MARK: &[u8] = b"GLIBCXX_3.4.30";
+
+/// What `auto` looks at on Windows x86-64 and Linux x86-64.
+#[derive(Debug, Default)]
+pub(crate) struct Look {
+    /// The cards `nvidia-smi` lists, in its order.
+    pub(crate) cards: Vec<Card>,
+    /// Each MIG slice's `MIG-` identifier with its card's `GPU-` identifier.
+    pub(crate) slices: Vec<(String, String)>,
+    /// `CUDA_VISIBLE_DEVICES`, when set.
+    pub(crate) visible: Option<String>,
+    /// Linux: whether the system's C++ runtime comes from GCC 12 or newer.
+    pub(crate) gcc12: bool,
+}
+
+/// The build this computer gets for `backend`, or why there is none it
+/// can run. `nvidia-smi` is found through `places` (S-12.3).
+pub(crate) fn chosen(backend: Backend, places: &nvidia::Places) -> Result<&'static Build, String> {
+    choose(
+        std::env::consts::OS,
+        std::env::consts::ARCH,
+        backend,
+        || look(places),
+        has_feature,
+    )
+}
+
+/// The build for system `os` and processor `arch` (as Rust names them) and
+/// `backend`; `look` is asked only for `auto` on Windows or Linux x86-64,
+/// and `has` says whether the processor has a feature of [`FEATURES`].
+pub(crate) fn choose(
+    os: &str,
+    arch: &str,
+    backend: Backend,
+    look: impl FnOnce() -> Look,
+    has: impl Fn(&str) -> bool,
+) -> Result<&'static Build, String> {
+    let build = match (os, arch) {
+        ("windows", "x86_64") => pick(true, backend, look),
+        ("linux", "x86_64") => pick(false, backend, look),
+        ("macos", "aarch64") => &MACOS_ARM,
+        ("macos", "x86_64") => &MACOS_X86,
+        ("linux", "aarch64") => &LINUX_ARM,
+        _ => {
+            return Err(format!(
+                "There is no build of the speech runtime for this system ({os} {arch})."
+            ));
+        }
+    };
+    if arch == "x86_64" {
+        let missing: Vec<&str> = FEATURES
+            .into_iter()
+            .filter(|feature| !has(feature))
+            .collect();
+        if !missing.is_empty() {
+            return Err(format!(
+                "The speech runtime build {} needs processor features this computer does not have: {}.",
+                build.name,
+                missing.join(", ")
+            ));
+        }
+    }
+    Ok(build)
+}
+
+/// Windows's (`windows`) or Linux's x86-64 build for `backend`.
+fn pick(windows: bool, backend: Backend, look: impl FnOnce() -> Look) -> &'static Build {
+    let (cpu, cuda) = if windows {
+        (&WINDOWS, &WINDOWS_CUDA)
+    } else {
+        (&LINUX, &LINUX_CUDA)
+    };
+    match backend {
+        Backend::Cuda => cuda,
+        Backend::Auto if cuda_suits(windows, &look()) => cuda,
+        Backend::Cpu | Backend::Auto => cpu,
+    }
+}
+
+/// Whether `auto` takes the CUDA build: a card is visible and every
+/// visible card suits it (PLAN-32.md, D9).
+fn cuda_suits(windows: bool, look: &Look) -> bool {
+    let driver = if windows { 580 } else { 570 };
+    let cards = visible(look);
+    !cards.is_empty()
+        && (windows || look.gcc12)
+        && cards.iter().all(|card| {
+            card.driver.is_some_and(|major| major >= driver)
+                && (!windows || WINDOWS_KINDS.contains(&card.kind.as_str()))
+        })
+}
+
+/// The cards `CUDA_VISIBLE_DEVICES` leaves visible: all when it is not
+/// set; else each card an entry names by number, by its `GPU-` identifier
+/// or a start of it that only that card has, or by one of its `MIG-`
+/// slices. As CUDA itself reads the list, the first entry that names no
+/// card ends it, so an empty value, `-1` or a value naming no listed card
+/// hides every card.
+fn visible(look: &Look) -> Vec<&Card> {
+    let Some(value) = &look.visible else {
+        return look.cards.iter().collect();
+    };
+    value
+        .split(',')
+        .map_while(|entry| {
+            if !entry.is_empty() && entry.bytes().all(|b| b.is_ascii_digit()) {
+                entry
+                    .parse()
+                    .ok()
+                    .and_then(|number: usize| look.cards.get(number))
+            } else if entry.starts_with("GPU-") {
+                let mut named = look
+                    .cards
+                    .iter()
+                    .filter(|card| card.uuid.starts_with(entry));
+                named.next().filter(|_| named.next().is_none())
+            } else if entry.starts_with("MIG-") {
+                let (_, uuid) = look.slices.iter().find(|(slice, _)| slice == entry)?;
+                look.cards.iter().find(|card| card.uuid == *uuid)
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
+/// This computer's cards, `CUDA_VISIBLE_DEVICES` and C++ runtime. Each
+/// question to `nvidia-smi` is allowed S-12.2's 10 seconds; the MIG slices
+/// are asked for only when `CUDA_VISIBLE_DEVICES` names one.
+fn look(places: &nvidia::Places) -> Look {
+    let visible =
+        std::env::var_os("CUDA_VISIBLE_DEVICES").map(|value| value.to_string_lossy().into_owned());
+    let program = nvidia::program(places);
+    let ask = |args: &[&str]| {
+        program
+            .as_deref()
+            .and_then(|program| nvidia::ask(program, args, LIMITS.nvidia))
+            .unwrap_or_default()
+    };
+    let cards = nvidia::cards(&ask(&nvidia::CARDS));
+    let slices = if visible
+        .as_deref()
+        .is_some_and(|value| value.contains("MIG-"))
+    {
+        nvidia::slices(&ask(&nvidia::SLICES))
+    } else {
+        Vec::new()
+    };
+    let gcc12 = cfg!(target_os = "linux")
+        && CXX_RUNTIMES
+            .iter()
+            .find_map(|path| std::fs::read(path).ok())
+            .is_some_and(|bytes| gcc12_runtime(&bytes));
+    Look {
+        cards,
+        slices,
+        visible,
+        gcc12,
+    }
+}
+
+/// Whether a C++ runtime library's `bytes` come from GCC 12 or newer.
+fn gcc12_runtime(bytes: &[u8]) -> bool {
+    bytes
+        .windows(GCC12_MARK.len())
+        .any(|part| part == GCC12_MARK)
+}
+
+/// Whether this processor has `feature`, one of [`FEATURES`].
+fn has_feature(feature: &str) -> bool {
+    #[cfg(target_arch = "x86_64")]
+    {
+        match feature {
+            "SSE4.2" => std::arch::is_x86_feature_detected!("sse4.2"),
+            "AVX" => std::arch::is_x86_feature_detected!("avx"),
+            "AVX2" => std::arch::is_x86_feature_detected!("avx2"),
+            "BMI2" => std::arch::is_x86_feature_detected!("bmi2"),
+            "FMA" => std::arch::is_x86_feature_detected!("fma"),
+            "F16C" => std::arch::is_x86_feature_detected!("f16c"),
+            _ => false,
+        }
+    }
+    #[cfg(not(target_arch = "x86_64"))]
+    {
+        let _ = feature;
+        false
+    }
+}
+
 #[cfg(test)]
 #[path = "files-tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "files-builds-tests.rs"]
+mod builds_tests;
+
+#[cfg(test)]
+#[path = "files-choice-tests.rs"]
+mod choice_tests;

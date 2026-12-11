@@ -1,11 +1,10 @@
+use super::automatic_install_refusal;
+use super::find::RECORD_FILE;
+use super::place::Folders;
+use super::place::Repair;
+use super::scratch::Scratch;
 use std::fs;
 use std::path::Path;
-
-use super::automatic_install_refusal;
-use crate::llama::place::{Folders, Repair};
-use crate::llama::record::RECORD_FILE;
-use crate::llama::scratch::Scratch;
-
 const RECORD: &str = r#"{"tag":"b1","backend":"vulkan","asset":"a.zip","sha256":"00","size_bytes":1,"binary":"llama-server.exe","installed_at":"2026-11-18T08:00:00Z"}"#;
 
 fn folders(root: &Path) -> Folders {
@@ -73,19 +72,19 @@ fn s13_2_s13_41_a_record_naming_another_backend_is_not_the_gateways_own() {
     )
     .unwrap();
     fs::write(folders.install.join("llama-server.exe"), b"x").unwrap();
-    assert!(super::record::read(&folders.install).is_none());
+    assert!(super::find::read(&folders.install).is_none());
     let refusal = automatic_install_refusal(&folders, &Repair::Nothing).unwrap();
     assert!(
         refusal.contains("holds files that are not the Gateway's own llama.cpp install"),
         "{refusal}"
     );
-    for backend in super::record::BACKENDS {
+    for backend in super::find::BACKENDS {
         fs::write(
             folders.install.join(RECORD_FILE),
             RECORD.replace("vulkan", backend),
         )
         .unwrap();
-        assert!(super::record::read(&folders.install).is_some(), "{backend}");
+        assert!(super::find::read(&folders.install).is_some(), "{backend}");
     }
 }
 

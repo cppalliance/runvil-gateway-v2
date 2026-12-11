@@ -1,11 +1,15 @@
+use super::Mover;
+use super::SystemRename;
+use super::create_new;
+use super::replace;
+use super::replace_with;
+use super::temp_beside;
+use crate::llama::scratch::Scratch;
 use std::cell::Cell;
 use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
-
-use super::{Mover, SystemRename, create_new, replace, replace_with, temp_beside};
-use crate::llama::scratch::Scratch;
-
+use std::path::Path;
+use std::path::PathBuf;
 /// The names in `folder`, sorted.
 fn names(folder: &Path) -> Vec<String> {
     let mut names: Vec<String> = fs::read_dir(folder)

@@ -63,18 +63,16 @@ Paths are under `crates/gateway/src`. Every writer replaces whole-then-rename
 
 | File | Writes | Lock that keeps writes one at a time |
 |---|---|---|
-| `settings/apply/write.rs` | The settings file, and the saved-secrets file (with its `.previous`), at apply | The settings edits lock (`Edits`, `settings/lock.rs`, via `view.edits().run`) |
+| `settings/apply.rs` | The settings file, and the saved-secrets file (with its `.previous`), at apply | The settings edits lock (`Edits`, `settings/live.rs`, via `view.edits().run`) |
 | `settings/stage/files.rs` | The staged files beside the settings file (base record, staged text) | The same edits lock |
-| `settings/store/next.rs` | The saved-secrets file and its staged `.next` and `.previous` copies | The same edits lock (start-up recovery runs before serving) |
-| `settings/store.rs` | The saved-secrets file (`save`), and the key file's temporary file | Start-up only (own key), before serving |
-| `settings/store/key_file.rs` | The secrets key file, created once (`link_new`, never replaced) | Creation fails if the file exists |
+| `settings/store.rs` | The saved-secrets file (`save`), its staged `.next` and `.previous` copies, and the secrets key file (`link_new`, never replaced) | Start-up / edits lock |
 | `settings/first_run.rs` | The settings file on first run, created only if absent | Start-up, before serving; never replaces |
 | `startup/config_file.rs` | `gateway.state.toml` on first run, created only if absent | Start-up, before serving; never replaces |
 | `settings/profiles.rs` | Writes or deletes `gateway.state.toml` (the profile selection; a switch to no profile deletes it), by `Selection::switch` | `Selection`'s own `writing` mutex |
-| `settings/change_log/file.rs` | The settings change log | `ChangeLog`'s state mutex |
-| `auth/named_keys/file.rs` | The named keys file | `NamedKeys::writing()` mutex |
+| `settings/change_log.rs` | The settings change log | `ChangeLog`'s state mutex |
+| `auth/named_keys.rs` | The named keys file | `NamedKeys::writing()` mutex |
 | `download/sheet.rs` | The local copy of the cloud model sheet | One download at a time (`running`) |
-| `llama/server/template_file.rs` | A model's chat template file, before it loads | A process-wide owner registry in the same file (one lock). Each start of a model numbers itself and becomes the file's owner as it writes; a stop or let-go deletes the file only while it is still the owner. A slow stop of an old server therefore never deletes the file a newer start of the same model wrote, in either order (fixed in 23.2) |
+| `llama/server.rs` | A model's chat template file, before it loads | A process-wide owner registry in the same file (one lock). Each start of a model numbers itself and becomes the file's owner as it writes; a stop or let-go deletes the file only while it is still the owner. A slow stop of an old server therefore never deletes the file a newer start of the same model wrote, in either order (fixed in 23.2) |
 
 ## Apply and switching profiles
 

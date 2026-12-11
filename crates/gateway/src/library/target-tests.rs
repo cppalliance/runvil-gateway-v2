@@ -1,14 +1,16 @@
-use std::path::Path;
-use std::sync::Arc;
-
-use super::{Named, Source, Target};
+use super::Named;
+use super::Source;
+use super::Target;
 use crate::library::Library;
 use crate::library::found::tests::download;
-use crate::library::gguf::tests::{Builder, qwen3};
+use crate::library::gguf::tests::Builder;
+use crate::library::gguf::tests::qwen3;
 use crate::llama::models::Models;
 use crate::llama::scratch::Scratch;
-use crate::settings::{LocalModel, Written};
-
+use crate::settings::LocalModel;
+use crate::settings::Written;
+use std::path::Path;
+use std::sync::Arc;
 fn entry(name: &str, source: &str) -> LocalModel {
     LocalModel {
         name: name.to_owned(),

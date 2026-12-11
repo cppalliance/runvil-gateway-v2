@@ -18,8 +18,13 @@
 //! Gateway (`startup::detached`, C-3.9); model servers never ask. Linux
 //! and macOS (S-1.23) are stage 6; there a model server is only started.
 
-use std::process::{Child, Command};
+#[cfg(test)]
+#[cfg(windows)]
+#[path = "job-tests.rs"]
+mod tests;
 
+use std::process::Child;
+use std::process::Command;
 /// Why a model server could not be started tied to the Gateway.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum SpawnError {
@@ -81,6 +86,10 @@ pub(crate) struct Tree {
 
 impl Tree {
     /// Ends every process in the tree now.
+    #[cfg_attr(
+        not(windows),
+        expect(clippy::unused_self, reason = "matches the Windows job-tree method")
+    )]
     pub(crate) fn end(&self) {
         #[cfg(windows)]
         windows::end_tree(self.job);
@@ -136,6 +145,13 @@ fn join() {
 /// Places `child` in the Gateway's job object, made at first use, so it ends
 /// with the Gateway (S-1.22); one already in it (started while the Gateway
 /// is in it) is left there. On failure, the reason.
+#[cfg_attr(
+    not(windows),
+    expect(
+        clippy::unnecessary_wraps,
+        reason = "matches the fallible Windows job-object placement"
+    )
+)]
 fn tie(child: &Child) -> Result<(), String> {
     #[cfg(windows)]
     {
@@ -149,6 +165,13 @@ fn tie(child: &Child) -> Result<(), String> {
 }
 
 /// Lets the suspended `child` run.
+#[cfg_attr(
+    not(windows),
+    expect(
+        clippy::unnecessary_wraps,
+        reason = "matches the fallible Windows thread resume"
+    )
+)]
 fn resume(child: &Child) -> Result<(), String> {
     #[cfg(windows)]
     {
@@ -417,8 +440,3 @@ mod windows {
         Ok(limits.BasicLimitInformation.LimitFlags)
     }
 }
-
-#[cfg(test)]
-#[cfg(windows)]
-#[path = "job-tests.rs"]
-mod tests;

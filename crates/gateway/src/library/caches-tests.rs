@@ -2,22 +2,22 @@
 //! variables are a stand-in too, pip and npm are never asked, and the drive
 //! table is a made-up one (only the temporary folder's drive).
 
-use std::ffi::OsString;
-use std::fs;
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::time::Duration;
-
-use serde_json::Value;
-
-use super::rows::{Os, Own};
-use super::{Setup, ask};
+use super as ask;
+use super::Setup;
+use super::measure::Os;
+use super::measure::Own;
 use crate::library::Library;
+use crate::library::browse::Fake;
 use crate::library::browse::Folders;
-use crate::library::browse::drives::Fake;
 use crate::llama::models::Models;
 use crate::llama::scratch::Scratch;
-
+use serde_json::Value;
+use std::ffi::OsString;
+use std::fs;
+use std::path::Path;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
 /// Every key, in order.
 const KEYS: [&str; 19] = [
     "uv",
@@ -365,7 +365,7 @@ async fn s19_35_system_disk_bytes_are_the_hugging_face_bytes_on_the_system_drive
     let scratch = Scratch::new("s19_35_system_disk_bytes");
     let h = home(&scratch);
     write(&h.join(r".cache\huggingface\hub\models--a--b\blobs\x"), 20);
-    let letter = crate::library::browse::drives::drive_letter(scratch.path()).unwrap();
+    let letter = crate::library::browse::drive_letter(scratch.path()).unwrap();
     let here = library(
         &scratch,
         &[("SystemDrive", PathBuf::from(format!("{letter}:")))],
@@ -387,7 +387,7 @@ async fn s19_35_system_disk_bytes_are_the_hugging_face_bytes_on_the_system_drive
 
 #[tokio::test]
 async fn s19_35_a_link_root_counts_once_by_where_it_leads_and_only_to_a_folder() {
-    use crate::library::remove::erase::tests::link_folder;
+    use crate::library::remove::tests::link_folder;
     let scratch = Scratch::new("s19_35_a_link_root");
     let npm = scratch.join("npm");
     write(&npm.join(r"_npx\a"), 4);

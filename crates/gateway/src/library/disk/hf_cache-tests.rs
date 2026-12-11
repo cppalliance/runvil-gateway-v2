@@ -1,13 +1,16 @@
 //! The stand-in Hugging Face caches here are made inside each test's own
 //! temporary folder ([`Scratch`]); the real cache is never named.
 
-use std::fs;
-use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
-
-use super::{CacheVersion, ENTRIES, readable, versions};
+use super::CacheVersion;
+use super::ENTRIES;
+use super::readable;
+use super::versions;
 use crate::llama::scratch::Scratch;
-
+use std::fs;
+use std::path::Path;
+use std::path::PathBuf;
+use std::time::Duration;
+use std::time::SystemTime;
 /// Writes `files` (path in the snapshot, bytes) into
 /// `<cache>/<folder>/snapshots/<snapshot>`; that snapshot folder.
 pub(crate) fn snapshot(
@@ -255,7 +258,7 @@ fn s19_6_s2_18_s2_19_a_network_private_system_or_credential_cache_is_never_read(
 
 #[test]
 fn s19_6_a_folder_link_inside_the_cache_is_never_entered() {
-    use crate::library::remove::erase::tests::link_folder;
+    use crate::library::remove::tests::link_folder;
     let scratch = Scratch::new("hf-cache-folder-links");
     let cache = scratch.join("hub");
     let elsewhere = scratch.join("elsewhere");
@@ -370,7 +373,7 @@ fn s17_18_a_cache_blob_name_is_a_copy_identity() {
 #[test]
 fn s17_18_s19_6_a_folder_link_on_the_way_to_a_cache_copy_is_never_followed() {
     use super::cache_copy;
-    use crate::library::remove::erase::tests::link_folder;
+    use crate::library::remove::tests::link_folder;
     let scratch = Scratch::new("hf-cache-copy-links");
     let cache = scratch.join("hub");
     let elsewhere = scratch.join("elsewhere");

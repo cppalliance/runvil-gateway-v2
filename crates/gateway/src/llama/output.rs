@@ -13,16 +13,21 @@
 //! each on a thread of its own, so a model server that writes a lot never
 //! blocks.
 
-use std::collections::VecDeque;
-use std::fs::{self, File};
-use std::io::{BufRead as _, BufReader, Read, Write as _};
-use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
-use std::thread;
-
 use crate::log::Secrets;
 use crate::log::mask::mask;
-
+use std::collections::VecDeque;
+use std::fs;
+use std::fs::File;
+use std::io::BufRead as _;
+use std::io::BufReader;
+use std::io::Read;
+use std::io::Write as _;
+use std::path::Path;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::PoisonError;
+use std::thread;
 /// How many lines are kept in memory (S-1.12).
 const KEPT: usize = 200;
 

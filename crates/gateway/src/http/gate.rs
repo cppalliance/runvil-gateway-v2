@@ -2,12 +2,10 @@
 //! each area's service; that is state, not a list of routes (PLAN-MVP2.md,
 //! milestone 4.1), so it is the one file of `http` that names other areas.
 
-use std::sync::Arc;
-
 use crate::progress::Progress;
 use crate::settings::ApiKey;
 use crate::startup::stop::Stop;
-
+use std::sync::Arc;
 /// What every request is checked against, and what the routes answer
 /// from.
 #[derive(Debug)]

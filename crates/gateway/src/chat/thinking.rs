@@ -5,12 +5,13 @@
 //! The checks that refuse a bad `reasoning_effort` or `thinking` (S-6.12)
 //! are not built yet: a value they would refuse is ignored here.
 
-use std::sync::{Mutex, PoisonError};
-
-use serde_json::{Map, Value};
-
-use crate::llama::template::{Kind, LEVELS, Template};
-
+use crate::llama::template_check::Kind;
+use crate::llama::template_check::LEVELS;
+use crate::llama::template_check::Template;
+use serde_json::Map;
+use serde_json::Value;
+use std::sync::Mutex;
+use std::sync::PoisonError;
 /// The efforts a request may ask for (S-6.12).
 const EFFORTS: [&str; 7] = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
 

@@ -1,16 +1,16 @@
 //! The checks that look at several keys or entries at once (S-2.4, S-2.5):
 //! names used twice, profiles, connections and the models naming them,
 //! aliases, speech models in profiles, and a few rules inside one entry
-//! (with the `sha256` pins', [`super::pins`]).
+//! (with the `sha256` pins', `super::pins`).
 //! They run on the document once [`super::schema`] has removed the values
 //! of the wrong kind.
 
+use crate::settings::problem::Kept;
+use crate::settings::problem::Place;
+use crate::settings::problem::Problems;
 use std::collections::BTreeSet;
-
-use toml::{Table, Value};
-
-use super::problem::{Kept, Place, Problems};
-
+use toml::Table;
+use toml::Value;
 /// Adds a problem to `problems` for each rule `document` breaks, each
 /// entry named at its place as sent (`kept`).
 pub(super) fn check(document: &Table, kept: &Kept, problems: &mut Problems) {
@@ -19,7 +19,7 @@ pub(super) fn check(document: &Table, kept: &Kept, problems: &mut Problems) {
     endpoints(document, kept, problems);
     aliases(document, kept, problems);
     local_models(document, kept, problems);
-    super::pins::check(document, kept, problems);
+    crate::settings::model::check_pins(document, kept, problems);
     web_search(document, problems);
 }
 

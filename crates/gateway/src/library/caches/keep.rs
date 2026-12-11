@@ -34,19 +34,25 @@
 //! Every path from text is judged (`may_touch`: another computer, a device,
 //! a drive with no device, links on the way) before it is resolved.
 
-use std::collections::HashSet;
-use std::path::{Path, PathBuf};
-
-use super::rows::Own;
 use crate::download::pick::parse_source;
+use crate::library::Known;
+use crate::library::caches::measure::Own;
 use crate::library::disk::Sources;
-use crate::library::disk::links::{json_object, read_judged};
-use crate::library::known::Known;
-use crate::library::remove::erase::{compared, is_inside, located, resolved};
-use crate::library::remove::kept::{Kept, Owner};
-use crate::llama::fallback::leftovers::{is_copy_name, owner};
-use crate::llama::models::{Models, State};
-
+use crate::library::disk::json_object;
+use crate::library::disk::read_judged;
+use crate::library::remove::Kept;
+use crate::library::remove::Owner;
+use crate::library::remove::compared;
+use crate::library::remove::is_inside;
+use crate::library::remove::located;
+use crate::library::remove::resolved;
+use crate::llama::fallback::is_copy_name;
+use crate::llama::fallback::owner;
+use crate::llama::models::Models;
+use crate::llama::models::State;
+use std::collections::HashSet;
+use std::path::Path;
+use std::path::PathBuf;
 /// The most remembered download folders read (S-18.24).
 const REMEMBERED: usize = 64;
 
@@ -298,7 +304,7 @@ fn in_use(inputs: &Inputs<'_>) -> (Vec<PathBuf>, Vec<PathBuf>) {
             }
             let path = entry.path();
             let used = match owner(&path) {
-                Some(pid) => crate::llama::identity::is_running(pid),
+                Some(pid) => crate::llama::children::is_running(pid),
                 None => starting,
             };
             if used {
@@ -429,7 +435,7 @@ pub(crate) fn keeper(inputs: &Inputs<'_>) -> Keeper {
     let remembered = remembered.unwrap_or_default();
     let earlier = earlier.unwrap_or_default();
     // Each kept place also as the walk meets it: links on its way kept.
-    let written = crate::library::remove::kept::written(&sources);
+    let written = crate::library::remove::written(&sources);
     forms.extend(
         written
             .iter()

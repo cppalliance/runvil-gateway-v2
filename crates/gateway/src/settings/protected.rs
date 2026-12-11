@@ -18,9 +18,11 @@
 //!
 //! Every check here reads text only; nothing is looked at on disk.
 
-use std::ffi::{OsStr, OsString};
-use std::path::{Component, Path, PathBuf};
-
+use std::ffi::OsStr;
+use std::ffi::OsString;
+use std::path::Component;
+use std::path::Path;
+use std::path::PathBuf;
 /// Other apps' private folders (R-55, R-68).
 const PRIVATE_FOLDERS: &[&str] = &[".unsloth"];
 

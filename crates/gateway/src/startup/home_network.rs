@@ -11,16 +11,17 @@
 //! `addresses` other computers can use (`GET /admin/config`), come with the
 //! settings routes (S-2.9).
 
-use std::net::{Ipv4Addr, SocketAddr};
-use std::sync::Arc;
-
+use crate::http;
+use crate::http::Gate;
+use crate::http::Listener;
+use crate::http::registry::TableError;
 use axum::Router;
+use std::net::Ipv4Addr;
+use std::net::SocketAddr;
+use std::sync::Arc;
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
-
-use crate::http::{self, Gate, Listener, registry::TableError};
-
 /// Where the home-network listener listens for `port`: every IPv4 address
 /// of this computer.
 pub(crate) fn address(port: u16) -> SocketAddr {
@@ -70,7 +71,7 @@ async fn serve(
     closing: impl Future<Output = ()> + Send,
 ) {
     if let Some(listener) = listener {
-        super::connections::serve(listener, app, closing).await;
+        crate::startup::connections::serve(listener, app, closing).await;
     }
 }
 
@@ -90,7 +91,7 @@ pub(crate) fn spawn(
         let _ = closing.wait_for(|closed| *closed).await;
     };
     let (listener, app) = main;
-    let main = super::connections::serve(listener, app, signal(closing.clone()));
+    let main = crate::startup::connections::serve(listener, app, signal(closing.clone()));
     let home = serve(home, home_app, signal(closing));
     let server = tokio::spawn(async move {
         tokio::join!(main, home);

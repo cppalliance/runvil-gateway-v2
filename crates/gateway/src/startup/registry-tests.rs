@@ -1,12 +1,17 @@
+use super::INSTALL_STT;
+use super::INSTALLER_KEY;
+use super::RUN_KEY;
+use super::RUN_VALUE;
+use super::Registry;
+use super::StandIn;
+use super::Value;
+use super::installer_speech;
+use super::launches_at_login;
+use super::login_entry;
+use super::set_launch_at_login;
+use crate::settings::Speech;
 use std::io;
 use std::path::Path;
-
-use super::{
-    INSTALL_STT, INSTALLER_KEY, RUN_KEY, RUN_VALUE, Registry, StandIn, Value, installer_speech,
-    launches_at_login, login_entry, set_launch_at_login,
-};
-use crate::settings::Speech;
-
 const PROGRAM: &str = r"C:\Program Files\Runvil\runvil-gateway.exe";
 
 #[test]

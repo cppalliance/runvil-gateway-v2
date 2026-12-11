@@ -1,14 +1,14 @@
 //! The model's `extra_args` and `env` in a load's options (S-11.3,
 //! S-11.23): a split of `options-tests.rs`, which would pass 500 lines.
 
+use super::LoadOptions;
+use super::of;
+use crate::llama::help::Help;
+use crate::llama::server::arguments;
+use crate::settings::Hold;
+use crate::settings::LocalModel;
 use std::ffi::OsString;
 use std::path::Path;
-
-use super::{LoadOptions, of};
-use crate::llama::help::Help;
-use crate::llama::server::command::arguments;
-use crate::settings::{Hold, LocalModel};
-
 /// A help in llama-server's layout listing the options the load uses,
 /// `--kv-unified` among them.
 const HELP: &str = "\
@@ -393,7 +393,7 @@ env = { RGW_SECRET = \"sk-do-not-print-1234\" }
 fn s11_23_a_launchs_debug_output_never_shows_env_values() {
     use std::time::Duration;
 
-    use crate::llama::options::LoadOptions;
+    use super::LoadOptions;
     use crate::llama::server::{Launch, Limits};
     let options = LoadOptions {
         env: vec![(
@@ -403,7 +403,7 @@ fn s11_23_a_launchs_debug_output_never_shows_env_values() {
         ..LoadOptions::default()
     };
     let (ports, progress) = (
-        crate::llama::port::Ports::default(),
+        crate::llama::server::Ports::default(),
         crate::progress::Progress::new(),
     );
     let task = progress.begin("Starting m");

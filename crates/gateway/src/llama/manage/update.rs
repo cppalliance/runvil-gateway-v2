@@ -16,20 +16,26 @@
 //! way loads are allowed again and the kept latest release is dropped
 //! (S-13.23).
 
-use std::path::PathBuf;
-
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
-
-use super::install_route::{CONFIRM_LARGE, STILL_LOOKING};
-use super::job::{JobState, Operation, Start, View};
-use super::{Manage, body, conflict, unsupported_reason};
 use crate::http::error::ApiError;
-use crate::llama::install::{self, Request};
+use crate::llama::find as record;
+use crate::llama::install;
+use crate::llama::install::Request;
 use crate::llama::loads::Loads;
-use crate::llama::record;
+use crate::llama::manage as body;
+use crate::llama::manage::JobState;
+use crate::llama::manage::Manage;
+use crate::llama::manage::Operation;
+use crate::llama::manage::Start;
+use crate::llama::manage::View;
+use crate::llama::manage::conflict;
+use crate::llama::manage::install_route::CONFIRM_LARGE;
+use crate::llama::manage::install_route::STILL_LOOKING;
+use crate::llama::manage::unsupported_reason;
 use crate::progress::Progress;
-
+use schemars::JsonSchema;
+use serde::Deserialize;
+use serde::Serialize;
+use std::path::PathBuf;
 /// The refusal while a llama.cpp job runs (S-13.25).
 pub(crate) const RUNNING: &str = "llama.cpp is already being updated";
 

@@ -1,11 +1,18 @@
+use super::Judged;
+use super::MESSAGE_START;
+use super::System;
+use super::check;
+use super::judge;
+use super::lexical;
+use crate::startup::places::HOME_VARIABLE;
+use crate::startup::places::Place;
+use crate::startup::places::Placed;
+use crate::startup::places::Places;
 use std::fs;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
-
-use super::judge::{Judged, judge, lexical};
-use super::{MESSAGE_START, System, check};
-use crate::startup::places::{HOME_VARIABLE, Place, Placed, Places};
-
+use std::path::Path;
+use std::path::PathBuf;
+use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::Ordering;
 /// A folder for one test, inside the computer's temporary folder, named
 /// from the test, the process id and a counter (R-40); removed at the end.
 struct Scratch(PathBuf);
@@ -403,7 +410,7 @@ fn a_failing_test_keeps_its_own_panic_message() {
 fn r41_3_s2_18_a_place_on_another_computer_s_drive_is_never_looked_at() {
     use std::sync::Arc;
 
-    use crate::library::browse::drives::{Fake, StandIn};
+    use crate::library::browse::{Fake, StandIn};
     // The real home written in its 8.3 form would be looked at on disk to
     // name it; put on another computer's drive by the stand-in table, it is
     // not looked at (Windows would contact that computer), and the place is

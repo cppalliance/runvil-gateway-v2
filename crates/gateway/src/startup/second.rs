@@ -15,13 +15,14 @@
 //! limit (C-2.3). It never takes `gateway.json.lock` (C-3.4). (PLAN.md, the
 //! conductor's sprint-1 choice.)
 
+use crate::discovery;
+use crate::discovery::InstanceLock;
+use crate::discovery::Live;
 use std::fs::File;
 use std::io;
 use std::path::Path;
-use std::time::{Duration, Instant};
-
-use crate::discovery::{self, InstanceLock, Live};
-
+use std::time::Duration;
+use std::time::Instant;
 /// How often the lock and `gateway.json` are looked at (Workshop's poll,
 /// C-3.4).
 pub(crate) const POLL: Duration = Duration::from_millis(25);

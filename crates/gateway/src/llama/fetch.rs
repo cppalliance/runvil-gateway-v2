@@ -7,16 +7,20 @@
 //! downloaded once more; still different, it is refused and the download
 //! folder removed. The download never carries the GitHub token.
 
-use std::fs::{self, File};
-use std::io::Write as _;
-use std::path::{Path, PathBuf};
-
+use crate::llama::github::Asset;
+use crate::llama::github::chain;
+use crate::llama::github::user_agent;
+use reqwest::Client;
+use reqwest::RequestBuilder;
+use reqwest::StatusCode;
 use reqwest::header::USER_AGENT;
-use reqwest::{Client, RequestBuilder, StatusCode};
-use sha2::{Digest as _, Sha256};
-
-use super::github::{Asset, chain, user_agent};
-
+use sha2::Digest as _;
+use sha2::Sha256;
+use std::fs;
+use std::fs::File;
+use std::io::Write as _;
+use std::path::Path;
+use std::path::PathBuf;
 /// One build file to download.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Wanted<'a> {
@@ -130,16 +134,7 @@ async fn fetch_once(
         progress(received, total);
     }
     out.sync_all().map_err(|error| failed(error.to_string()))?;
-    Ok(hex(&hasher.finalize()))
-}
-
-/// `bytes` as lower-case hex.
-fn hex(bytes: &[u8]) -> String {
-    use std::fmt::Write as _;
-    bytes.iter().fold(String::new(), |mut text, byte| {
-        let _ = write!(text, "{byte:02x}");
-        text
-    })
+    Ok(crate::log::digest::hex_encode(&hasher.finalize()))
 }
 
 #[cfg(test)]

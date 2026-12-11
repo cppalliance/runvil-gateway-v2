@@ -1,16 +1,17 @@
 //! Tests for take state finalization, failures, and snapshot consistency.
 
+use super::TakeFailure;
+use super::TakeState;
+use crate::speech::engine::EnginePolicy;
+use crate::speech::engine::TranscribeError;
+use crate::speech::segment::ForcedBoundary;
+use crate::speech::take::finalization::FinalRangeOutcome;
+use crate::speech::take::finalization::SkipReason;
+use crate::speech::take::window::AcceptedHypothesis;
+use crate::speech::take::window::ShownHypotheses;
 use std::sync::Arc;
 use std::sync::mpsc;
 use std::time::Duration;
-
-use crate::speech::engine::{EnginePolicy, TranscribeError};
-
-use super::{TakeFailure, TakeState};
-use crate::speech::segment::ForcedBoundary;
-use crate::speech::take::final_outcome::{FinalRangeOutcome, SkipReason};
-use crate::speech::take::window::{AcceptedHypothesis, ShownHypotheses};
-
 #[path = "state/live_prefix-tests.rs"]
 mod live_prefix;
 #[path = "state/rewrite-tests.rs"]

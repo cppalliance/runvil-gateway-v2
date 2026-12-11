@@ -1,25 +1,30 @@
 //! The stand-in Hugging Face caches here are made inside each test's own
 //! temporary folder ([`Scratch`]); the real cache is never named.
 
-use std::fs;
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::time::SystemTime;
-
-use serde_json::{Value, json};
-
+use super::cached;
 use super::hf_cache::tests::snapshot;
 use super::hf_cache::versions;
-use super::{cached, listed};
+use super::listed;
 use crate::library::Library;
+use crate::library::download as downloaded;
+use crate::library::found;
+use crate::library::found::Version;
 use crate::library::found::tests::download;
-use crate::library::found::{self, Version};
-use crate::library::known::download as downloaded;
-use crate::llama::models::{Fields, Listing, Models, State, Upstream};
+use crate::llama::models::Fields;
+use crate::llama::models::Listing;
+use crate::llama::models::Models;
+use crate::llama::models::State;
+use crate::llama::models::Upstream;
 use crate::llama::scratch::Scratch;
-use crate::llama::template::Thinking;
+use crate::llama::template_check::Thinking;
 use crate::settings::LocalModel;
-
+use serde_json::Value;
+use serde_json::json;
+use std::fs;
+use std::path::Path;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::SystemTime;
 fn entry(name: &str, source: &str) -> LocalModel {
     LocalModel {
         name: name.to_owned(),

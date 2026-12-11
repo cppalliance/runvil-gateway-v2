@@ -4,12 +4,10 @@
 //! and a handful of defaults, ranges, choices, required keys and
 //! `x-applies` values copied from the spec's tables.
 
-use std::collections::BTreeSet;
-
-use serde_json::{Value, json};
-
 use super::value;
-
+use serde_json::Value;
+use serde_json::json;
+use std::collections::BTreeSet;
 /// The built schema.
 fn made() -> Value {
     value().unwrap()

@@ -1,12 +1,16 @@
-use serde_json::{Value, json};
-
-use super::{schema, value};
+use super::schema;
+use super::value;
 use crate::docs::openapi::document;
 use crate::http::registry::ROUTES;
-use crate::settings::keys::{NAMES, shape};
-use crate::settings::schema::{Key, Rule, Shape, VERSION};
+use crate::settings::keys::NAMES;
+use crate::settings::keys::shape;
+use crate::settings::schema::Key;
+use crate::settings::schema::Rule;
+use crate::settings::schema::Shape;
+use crate::settings::schema::VERSION;
 use crate::settings::view::entries::SETTINGS;
-
+use serde_json::Value;
+use serde_json::json;
 /// The keys of E-3.1 that `GET /admin/config` does not list yet.
 const LATER: &[&str] = &["server.mcp_server"];
 

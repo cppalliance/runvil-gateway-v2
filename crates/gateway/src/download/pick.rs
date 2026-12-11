@@ -5,9 +5,8 @@
 //! model (S-15.29). The projector a download would bring is
 //! [`projector`]; downloads fetch it from milestone 6.2 on.
 
-use super::label::is_quant;
-use super::list::RepoFile;
-
+use crate::download::label::is_quant;
+use crate::download::list::RepoFile;
 /// A `source` of the shape `org/repo:QUANT` (S-18.2).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct HfSource {
@@ -141,7 +140,7 @@ pub(crate) fn is_calibration(path: &str) -> bool {
     let before_end = stem
         .strip_suffix("imatrix")
         .and_then(|before| before.strip_suffix(separators));
-    at_start || before_end.is_some_and(|before| !super::label::has_quant(before))
+    at_start || before_end.is_some_and(|before| !crate::download::label::has_quant(before))
 }
 
 /// Whether `path` is a model file (S-17.16): a GGUF file with a safe path

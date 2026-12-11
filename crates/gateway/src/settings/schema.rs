@@ -10,11 +10,12 @@
 //! rest can still be read and every problem is reported at once. A key that
 //! is accepted with no effect gives a note for the log (S-2.5).
 
-use toml::{Table, Value};
-
-use super::keys;
-use super::problem::{Kept, Place, Problems};
-
+use crate::settings::keys;
+use crate::settings::problem::Kept;
+use crate::settings::problem::Place;
+use crate::settings::problem::Problems;
+use toml::Table;
+use toml::Value;
 /// What a key's value must be.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Rule {

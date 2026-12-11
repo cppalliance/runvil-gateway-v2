@@ -1,6 +1,6 @@
 //! Asking Hugging Face for a search or a model page and passing its answer
 //! back (S-17.13, S-17.14), with the pieces the model card shares
-//! ([`super::readme`]): its JSON body unchanged, with its status and
+//! (`super::readme`): its JSON body unchanged, with its status and
 //! its own `Content-Type`, plus `X-Content-Type-Options: nosniff` and
 //! S-3.13's other browser protections, so a browser never reads it as
 //! anything else. The whole
@@ -9,21 +9,26 @@
 //! upstream errors (C-11.2), with up to 2,000 characters of its answer in
 //! the message.
 
-use std::time::Duration;
-
+use crate::download::hub;
+use crate::download::hub::Hub;
+use crate::download::hub::read_at_most;
+use crate::http::error::ApiError;
+use crate::http::error::ErrorType;
+use crate::web::CONTENT_SECURITY_POLICY;
+use crate::web::PERMISSIONS_POLICY;
 use axum::body::Body;
-use axum::http::header::{
-    CACHE_CONTROL, CONTENT_LENGTH, CONTENT_TYPE, REFERRER_POLICY, X_CONTENT_TYPE_OPTIONS,
-    X_FRAME_OPTIONS,
-};
-use axum::http::{HeaderName, HeaderValue, StatusCode};
+use axum::http::HeaderName;
+use axum::http::HeaderValue;
+use axum::http::StatusCode;
+use axum::http::header::CACHE_CONTROL;
+use axum::http::header::CONTENT_LENGTH;
+use axum::http::header::CONTENT_TYPE;
+use axum::http::header::REFERRER_POLICY;
+use axum::http::header::X_CONTENT_TYPE_OPTIONS;
+use axum::http::header::X_FRAME_OPTIONS;
 use axum::response::Response;
 use serde::de::IgnoredAny;
-
-use crate::download::hub::{self, Hub, read_at_most};
-use crate::http::error::{ApiError, ErrorType};
-use crate::web::{CONTENT_SECURITY_POLICY, PERMISSIONS_POLICY};
-
+use std::time::Duration;
 /// The largest answer passed back.
 pub(super) const MAX_BODY: usize = 32 * 1024 * 1024;
 

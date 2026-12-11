@@ -13,17 +13,19 @@
 //! entries of each folder, and [`DEPTH`] folders down inside a repo's
 //! folder. Everything outside the models folder is never read.
 
-use std::collections::HashSet;
-use std::fs;
-use std::path::{Path, PathBuf};
-
-use super::disk::hf_cache::cache_copy;
-use super::disk::links::{is_real_folder, plain_below};
 use crate::download::list::RepoFile;
 use crate::download::pick;
-use crate::download::record::{Record, RecordFile, inside};
-use crate::hf::versions::grouped;
-
+use crate::download::record::Record;
+use crate::download::record::RecordFile;
+use crate::download::record::inside;
+use crate::hf::search::grouped;
+use crate::library::disk::hf_cache::cache_copy;
+use crate::library::disk::is_real_folder;
+use crate::library::disk::plain_below;
+use std::collections::HashSet;
+use std::fs;
+use std::path::Path;
+use std::path::PathBuf;
 /// The most entries of one folder looked at.
 const ENTRIES: usize = 2_000;
 
@@ -74,7 +76,7 @@ fn entries(folder: &Path) -> Vec<String> {
     let mut names: Vec<String> = read
         .flatten()
         .filter_map(|entry| entry.file_name().into_string().ok())
-        .filter(|name| !super::browse::is_metadata(name))
+        .filter(|name| !crate::library::browse::is_metadata(name))
         .collect();
     names.sort_unstable();
     names.truncate(ENTRIES);

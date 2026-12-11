@@ -2,9 +2,10 @@
 //! and checked to be gone (R-40).
 
 use std::fs;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
-
+use std::path::Path;
+use std::path::PathBuf;
+use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::Ordering;
 /// One test's folder.
 pub(crate) struct Scratch(PathBuf);
 

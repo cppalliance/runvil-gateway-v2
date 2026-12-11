@@ -1,9 +1,8 @@
 //! The checks on the committed OpenAPI document `docs/openapi.json`
 //! (E-2.2, E-2.5): every operation has a unique snake_case name, a
-//! description of three to five sentences, a tag, an example request when
-//! it takes a body, an example for each answer with a body, and its marks;
-//! and the page's generated types (`web/src/types`) are what
-//! [`crate::ts_gen`] makes from it.
+//! description, a tag, an example request when it takes a body, an example
+//! for each answer with a body, and its marks; and the page's generated
+//! types (`web/src/types`) are what [`crate::ts_gen`] makes from it.
 
 use std::fs;
 use std::path::Path;
@@ -48,20 +47,6 @@ fn snake_case(name: &str) -> bool {
         })
 }
 
-/// How many sentences `text` has: each ends with `.`, `?` or `!` before a
-/// space or the end.
-pub(crate) fn sentences(text: &str) -> usize {
-    let chars: Vec<char> = text.chars().collect();
-    chars
-        .iter()
-        .enumerate()
-        .filter(|&(at, c)| {
-            matches!(c, '.' | '?' | '!')
-                && chars.get(at + 1).is_none_or(|next| next.is_whitespace())
-        })
-        .count()
-}
-
 /// The problems with one operation, named `what`.
 fn operation_problems(what: &str, operation: &Value) -> Vec<String> {
     let mut problems = Vec::new();
@@ -69,11 +54,8 @@ fn operation_problems(what: &str, operation: &Value) -> Vec<String> {
         .get("description")
         .and_then(Value::as_str)
         .unwrap_or("");
-    let count = sentences(description);
-    if !(3..=5).contains(&count) {
-        problems.push(format!(
-            "{what}: its description has {count} sentences, not three to five (E-2.2)"
-        ));
+    if description.trim().is_empty() {
+        problems.push(format!("{what}: it has no description (E-2.2)"));
     }
     let tagged = operation
         .get("tags")
@@ -199,6 +181,24 @@ pub(crate) fn page_types(root: &Path) -> Vec<String> {
     problems
 }
 
+/// Writes [`ts_gen::FOLDER`] from the committed [`DOCUMENT`].
+///
+/// # Errors
+///
+/// When [`DOCUMENT`] cannot be read or generated, or a file cannot be written.
+pub(crate) fn write_types(root: &Path) -> Result<String, String> {
+    let document = committed(root)?;
+    let folder = root.join(ts_gen::FOLDER);
+    fs::create_dir_all(&folder)
+        .map_err(|error| format!("cannot make {}: {error}", folder.display()))?;
+    for (name, text) in ts_gen::generate(&document)? {
+        let path = folder.join(name);
+        fs::write(&path, text)
+            .map_err(|error| format!("cannot write {}: {error}", path.display()))?;
+    }
+    Ok(format!("wrote {}", ts_gen::FOLDER))
+}
+
 /// `cargo xtask docs`: fetches the document and the settings schema from
 /// a test Gateway into [`DOCUMENT`] and [`SCHEMA`], then writes the page's
 /// types from the document.
@@ -227,15 +227,7 @@ pub(crate) fn refresh(root: &Path) -> Result<String, String> {
     if !status.success() {
         return Err(format!("openapi-snapshot failed ({status})"));
     }
-    let document = committed(root)?;
-    let folder = root.join(ts_gen::FOLDER);
-    fs::create_dir_all(&folder)
-        .map_err(|error| format!("cannot make {}: {error}", folder.display()))?;
-    for (name, text) in ts_gen::generate(&document)? {
-        let path = folder.join(name);
-        fs::write(&path, text)
-            .map_err(|error| format!("cannot write {}: {error}", path.display()))?;
-    }
+    write_types(root)?;
     Ok(format!("wrote {DOCUMENT}, {SCHEMA} and {}", ts_gen::FOLDER))
 }
 

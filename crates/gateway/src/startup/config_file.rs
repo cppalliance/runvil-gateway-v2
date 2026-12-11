@@ -19,18 +19,18 @@
 //! each place passed over ([`passed_over_lines`]), never anything in it.
 //! [`read_settings`] reads the file and writes the first-run files.
 
-use std::ffi::OsString;
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
-
-use super::StartError;
-use super::places::Places;
-use super::registry::{self, Registry};
 use crate::log::Secrets;
 use crate::settings;
 use crate::settings::profiles::Selection;
 use crate::settings::protected::is_private;
-
+use crate::startup::StartError;
+use crate::startup::places::Places;
+use crate::startup::registry;
+use crate::startup::registry::Registry;
+use std::ffi::OsString;
+use std::path::Path;
+use std::path::PathBuf;
+use std::sync::Arc;
 /// The settings file's name everywhere but `--config` and the variable.
 pub(crate) const FILE_NAME: &str = "gateway.toml";
 
@@ -208,7 +208,7 @@ pub(crate) fn read_settings(
     let store = settings::store::Store::new(places.secrets_file(), places.key_file());
     // An apply cut short by a stop is finished or undone before the file
     // is read (S-2.9, S-1.1 step 4).
-    settings::apply::recover::at_start(path, &store);
+    settings::apply::at_start(path, &store);
     let dot_env = settings::dot_env::read(&settings::dot_env::beside(path));
     // The saved keys (S-2.13), hidden from the log as soon as read (S-3.15);
     // those that must be entered again are named (S-2.14).
@@ -248,8 +248,8 @@ pub(crate) fn read_settings(
         .with_folders(&settings.folders.placed(&places.home, settings_folder))
         .with_template_files(settings.template_files(&places.home));
     #[cfg(debug_assertions)]
-    super::safeguard::System::current()
-        .and_then(|system| super::safeguard::check(&places.all(), &system))
+    crate::startup::safeguard::System::current()
+        .and_then(|system| crate::startup::safeguard::check(&places.all(), &system))
         .map_err(|refusal| StartError::Safeguard(refusal.to_string()))?;
     overlaps(&places, path)?;
     Ok((settings, places))
@@ -304,8 +304,8 @@ pub(crate) fn places_without_serving(places: &Places) -> Result<Places, String> 
             .with_folders(&settings.folders.placed(&places.home, settings_folder))
     };
     #[cfg(debug_assertions)]
-    super::safeguard::System::current()
-        .and_then(|system| super::safeguard::check(&with_folders.all(), &system))
+    crate::startup::safeguard::System::current()
+        .and_then(|system| crate::startup::safeguard::check(&with_folders.all(), &system))
         .map_err(|refusal| refusal.to_string())?;
     overlaps(&with_folders, path).map_err(|error| error.to_string())?;
     Ok(with_folders)
@@ -391,7 +391,8 @@ pub(crate) fn view(
     );
     // The places before any settings, for S-2.20's check of a staged edit.
     let mut bare = places.clone();
-    bare.hf_cache = super::places::default_hf_cache(&places.home, &|name| std::env::var_os(name));
+    bare.hf_cache =
+        crate::startup::places::default_hf_cache(&places.home, &|name| std::env::var_os(name));
     let view = settings::view::View::new(&places.settings_file)
         .with_report(report, report_places)
         .with_staging(settings::view::Staging {

@@ -1,13 +1,18 @@
-use std::fs;
-use std::path::PathBuf;
-
-use super::{
-    INCOMPLETE, StagePoint, base_file, next_file, read_next, revert, revert_stopping, staged_edit,
-    staged_from, write, write_stopping,
-};
+use super::INCOMPLETE;
+use super::StagePoint;
+use super::base_file;
+use super::next_file;
+use super::read_next;
+use super::revert;
+use super::revert_stopping;
+use super::staged_edit;
+use super::staged_from;
+use super::write;
+use super::write_stopping;
 use crate::llama::scratch::Scratch;
 use crate::settings::store::Store;
-
+use std::fs;
+use std::path::PathBuf;
 /// A temporary folder with a settings file holding `DISK`.
 struct Folder {
     _scratch: Scratch,

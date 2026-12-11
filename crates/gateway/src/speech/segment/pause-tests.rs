@@ -1,7 +1,6 @@
 //! Tests for forced strides cut where speech resumed after a late pause.
 
 use super::*;
-
 fn forced(outcome: Option<SegmentOutcome>) -> ForcedBoundary {
     let Some(SegmentOutcome::Forced(boundary)) = outcome else {
         panic!("a forced boundary closes: {outcome:?}");

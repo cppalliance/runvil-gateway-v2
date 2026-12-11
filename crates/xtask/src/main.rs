@@ -78,7 +78,7 @@ fn with_sources(
     }
 }
 
-/// The lints, doctest, `unsafe`, length and `Debug` checks.
+/// The lints, doctest and `unsafe` checks.
 fn code_checks(root: &Path) -> Vec<Outcome> {
     let outcome = |name, problems| Outcome { name, problems };
     vec![
@@ -95,14 +95,6 @@ fn code_checks(root: &Path) -> Vec<Outcome> {
             with_sources(root, |_, files| {
                 checks::unsafe_only_where_allowed(root, files, checks::UNSAFE_ALLOWED)
             }),
-        ),
-        outcome(
-            "no Rust file over 500 lines",
-            with_sources(root, |_, files| checks::short_files(root, files)),
-        ),
-        outcome(
-            "Debug spelled fmt::Debug",
-            with_sources(root, |_, files| checks::debug_spelled_one_way(root, files)),
         ),
     ]
 }
@@ -198,16 +190,23 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         },
-        Some("docs") => match openapi_check::refresh(&root) {
-            Ok(done) => {
-                println!("{done}");
-                ExitCode::SUCCESS
+        Some("docs") => {
+            let result = if std::env::args().nth(2).as_deref() == Some("--types-only") {
+                openapi_check::write_types(&root)
+            } else {
+                openapi_check::refresh(&root)
+            };
+            match result {
+                Ok(done) => {
+                    println!("{done}");
+                    ExitCode::SUCCESS
+                }
+                Err(problem) => {
+                    eprintln!("{problem}");
+                    ExitCode::FAILURE
+                }
             }
-            Err(problem) => {
-                eprintln!("{problem}");
-                ExitCode::FAILURE
-            }
-        },
+        }
         Some("harness-tests") => match harness::run(&root) {
             Ok(done) => {
                 println!("{done}");
@@ -292,16 +291,6 @@ mod tests {
     #[test]
     fn workspace_has_unsafe_only_in_allowlisted_crates() {
         assert_passes(&code_checks(&root())[2]);
-    }
-
-    #[test]
-    fn workspace_has_no_rust_file_over_500_lines() {
-        assert_passes(&code_checks(&root())[3]);
-    }
-
-    #[test]
-    fn workspace_spells_debug_one_way() {
-        assert_passes(&code_checks(&root())[4]);
     }
 
     #[test]

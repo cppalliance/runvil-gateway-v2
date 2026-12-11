@@ -4,29 +4,44 @@
 //! (S-3.4), with the key or the sign-in cookie (S-3.6). Programs holding
 //! the key see no paths (S-3.9, S-3.10).
 
-use std::path::{Component, Path, PathBuf};
-use std::sync::Arc;
-
+use crate::download::pick::parse_source;
+use crate::downloads::Asked;
+use crate::downloads::Row;
+use crate::hf::TOKEN_PARAMETER;
+use crate::hf::Whose;
+use crate::http::Gate;
+use crate::http::body::read_json;
+use crate::http::error::ApiError;
+use crate::http::error::ErrorType;
+use crate::http::error::json as answer;
+use crate::http::registry::Access;
+use crate::http::registry::Credential;
+use crate::http::registry::Params;
+use crate::http::registry::ROUTES;
+use crate::http::registry::Route;
+use crate::http::registry::Scope;
+use crate::http::registry::operation::Answer;
+use crate::http::registry::operation::Content;
+use crate::http::registry::operation::Marks;
+use crate::http::registry::operation::Operation;
+use crate::http::registry::operation::Parameter;
+use crate::http::registry::operation::RequestBody;
+use crate::http::registry::operation::Tag;
+use crate::http::registry::operation::piece;
+use crate::http::registry::operation::schema;
 use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::response::Response;
 use futures_util::future::BoxFuture;
 use linkme::distributed_slice;
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
+use serde::Serialize;
 use serde_json::Value;
-
-use super::{Asked, Row};
-use crate::download::pick::parse_source;
-use crate::hf::{TOKEN_PARAMETER, Whose};
-use crate::http::Gate;
-use crate::http::body::read_json;
-use crate::http::error::{ApiError, ErrorType, json as answer};
-use crate::http::registry::operation::{
-    Answer, Content, Marks, Operation, Parameter, RequestBody, Tag, piece, schema,
-};
-use crate::http::registry::{Access, Credential, Params, ROUTES, Route, Scope};
-
+use std::path::Component;
+use std::path::Path;
+use std::path::PathBuf;
+use std::sync::Arc;
 /// The words for one download's path (E-2.2).
 const ID_PATH: &[Parameter] = &[piece(
     "id",

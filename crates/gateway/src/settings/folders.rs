@@ -9,15 +9,16 @@
 //! folder (S-2.19), judged after `.` and `..` are worked out. A relative
 //! `[local]` folder is read from the settings file's folder; a relative
 //! `[hf] cache_dir` is refused, as S-2.17 says (OVERNIGHT-DECISIONS.md 84).
-//! A scan folder is checked by [`super::scan_dirs`]; a relative one is
+//! A scan folder is checked by `super::scan_dirs`; a relative one is
 //! read from the settings file's folder too (OVERNIGHT-DECISIONS.md 229).
 
-use std::path::{Path, PathBuf};
-
-use super::problem::{Place, Problems};
-use super::protected::{self, folded};
+use crate::settings::problem::Place;
+use crate::settings::problem::Problems;
+use crate::settings::protected;
+use crate::settings::protected::folded;
 use crate::startup::places::Placed;
-
+use std::path::Path;
+use std::path::PathBuf;
 /// The one folder setting that must be an absolute path (S-2.17).
 const HF_CACHE: &str = "hf.cache_dir";
 
@@ -49,10 +50,13 @@ impl Folders {
         let mut check = |setting: &str, value: Option<String>| {
             let value = value.filter(|text| !text.trim().is_empty())?;
             let mut add = |problem: String| problems.at(Place::setting(setting), problem);
-            if super::is_network_path(&value) {
-                add(super::network_path_problem(setting, Path::new(&value)));
+            if crate::settings::is_network_path(&value) {
+                add(crate::settings::network_path_problem(
+                    setting,
+                    Path::new(&value),
+                ));
             } else if setting != HF_CACHE
-                && crate::library::browse::drives::without_device(Path::new(value.trim()))
+                && crate::library::browse::without_device(Path::new(value.trim()))
             {
                 // The Gateway writes into these folders: on a drive letter
                 // with no device now (a network drive not connected) it
@@ -69,7 +73,7 @@ impl Folders {
         let cache_dir = check("local.cache_dir", cache_dir);
         let model_storage_dir = check("local.model_storage_dir", model_storage_dir);
         let hf_cache = check(HF_CACHE, hf_cache);
-        let (scan_dirs, scan_subfolders) = super::scan_dirs::with_subfolders(scan_dirs, problems)
+        let (scan_dirs, scan_subfolders) = self::with_subfolders(scan_dirs, problems)
             .into_iter()
             .unzip();
         Self {
@@ -121,6 +125,259 @@ fn is_absolute(text: &str) -> bool {
         || text.starts_with("~/")
         || text.starts_with("~\\")
         || Path::new(text).is_absolute()
+}
+
+/// Whether the path written `text` names another computer or a device
+/// (S-2.18): on Windows, after surrounding spaces, two `\` or `/` in any
+/// mix, or `\??\`; or a drive letter that Windows' own table of drives
+/// says is another computer's, such as a mapped network drive
+/// (`crate::library::browse::drives`). Judged from the text and that
+/// table alone, so nothing is contacted.
+pub(crate) fn is_network_path(text: &str) -> bool {
+    let text = text.trim();
+    cfg!(windows)
+        && (text.starts_with(r"\??\")
+            || text
+                .get(..2)
+                .is_some_and(|start| start.chars().all(|c| c == '\\' || c == '/'))
+            || crate::library::browse::on_another_computer(Path::new(text)))
+}
+
+/// S-2.18's refusal of the network or device path `path` named by `setting`.
+pub(crate) fn network_path_problem(setting: &str, path: &Path) -> String {
+    format!(
+        "{setting} ({}) is a network or device path; only files and folders on this computer's drives may be named (Windows would contact the computer it names)",
+        path.display()
+    )
+}
+
+/// The most bytes read from `.env` or the settings file, at start-up and
+/// for the settings routes: 1 MiB.
+pub(crate) const READ_CAP: usize = 1 << 20;
+
+/// Whether `path` must never be touched: it names another computer or a
+/// device (S-2.18), or its drive letter has no device now (a network drive
+/// not connected, which Windows would reconnect and sign in to).
+pub(crate) fn untouchable(path: &Path) -> bool {
+    is_network_path(&path.to_string_lossy()) || crate::library::browse::without_device(path)
+}
+
+/// The text of the file at `path`, read only when it may be touched
+/// ([`untouchable`]) and holds at most [`READ_CAP`] bytes; else why not.
+pub(crate) fn read_capped(path: &Path) -> std::io::Result<String> {
+    use std::io::{Error, ErrorKind, Read as _};
+    if untouchable(path) {
+        return Err(Error::new(
+            ErrorKind::PermissionDenied,
+            "a network or device path, or a drive with no device now, is never read",
+        ));
+    }
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)?
+        .take(u64::try_from(READ_CAP).unwrap_or(u64::MAX) + 1)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() > READ_CAP {
+        return Err(Error::new(
+            ErrorKind::InvalidData,
+            "the file is larger than 1 MiB",
+        ));
+    }
+    String::from_utf8(bytes).map_err(|_| Error::new(ErrorKind::InvalidData, "not UTF-8 text"))
+}
+
+/// S-2.18 for the settings file `path`, judged before anything at it or
+/// beside it is touched: on another computer or a device the start stops
+/// with S-2.18's message, inside another app's private folder with
+/// S-2.19's (judged from the text); on a drive letter with no device now (a network
+/// drive not connected) there is no file there, and nothing is touched.
+pub(crate) fn settings_file_place(path: &Path) -> Result<(), crate::settings::SettingsError> {
+    if is_network_path(&path.to_string_lossy()) {
+        return Err(crate::settings::SettingsError::Refused(
+            network_path_problem("the settings file", path),
+        ));
+    }
+    if crate::settings::protected::is_private(path) {
+        return Err(crate::settings::SettingsError::Refused(
+            crate::settings::protected::private_problem(
+                "the settings file",
+                &path.display().to_string(),
+            ),
+        ));
+    }
+    if crate::library::browse::without_device(path) {
+        return Err(crate::settings::SettingsError::Read {
+            path: path.to_path_buf(),
+            source: std::io::Error::new(std::io::ErrorKind::NotFound, "Path does not exist"),
+        });
+    }
+    Ok(())
+}
+
+use std::path::Component;
+/// The setting's name in messages.
+const SETTING: &str = "local.scan_dirs";
+
+/// S-19.16 step 1.
+const EMPTY: &str = "Path cannot be empty";
+
+/// S-19.16 step 2.
+pub(crate) const NETWORK: &str = "A network or device path can't be a scan folder: only folders on this computer's drives may be named (Windows would contact the computer it names).";
+
+/// S-19.16 step 7.
+const ROOT: &str = "The filesystem root cannot be registered";
+
+/// S-19.16 step 8.
+const CREDENTIAL: &str = "Credential or configuration directories are not allowed";
+
+/// [`with_subfolders`] without the switches, for the tests.
+#[cfg(test)]
+pub(super) fn checked(
+    value: Option<&toml::Value>,
+    problems: &mut crate::settings::problem::Problems,
+) -> Vec<String> {
+    with_subfolders(value, problems)
+        .into_iter()
+        .map(|(text, _)| text)
+        .collect()
+}
+
+/// The folders `[local] scan_dirs` lists (`value`, already checked for
+/// shape), without surrounding spaces, adding a problem for each one
+/// refused, which is left out; each with its `subfolders` switch (S-2.23; off
+/// unless a table says `subfolders = true`).
+pub(super) fn with_subfolders(
+    value: Option<&toml::Value>,
+    problems: &mut crate::settings::problem::Problems,
+) -> Vec<(String, bool)> {
+    listed(value, &mut |index, text, message| {
+        problems.at(
+            crate::settings::problem::Place::setting(SETTING).at(index),
+            format!("{SETTING} ({text}): {message}"),
+        );
+    })
+    .into_iter()
+    .map(|(_, text, subfolders)| (text, subfolders))
+    .collect()
+}
+
+/// The folders `[local] scan_dirs` lists (`value`) that S-19.16's text
+/// steps accept, without surrounding spaces, each with its place in the
+/// list and its `subfolders` switch (for the staged steps on disk).
+pub(super) fn accepted(value: Option<&toml::Value>) -> Vec<(usize, String, bool)> {
+    listed(value, &mut |_, _, _| {})
+}
+
+/// [`accepted`], giving each folder refused to `refused` with its place in
+/// the list, its text and the refusal's message.
+fn listed(
+    value: Option<&toml::Value>,
+    refused: &mut dyn FnMut(usize, &str, String),
+) -> Vec<(usize, String, bool)> {
+    let items = value
+        .and_then(toml::Value::as_array)
+        .map_or(&[][..], Vec::as_slice);
+    let mut folders = Vec::new();
+    for (index, item) in items.iter().enumerate() {
+        let (text, subfolders) = match item {
+            toml::Value::Table(table) => (
+                table.get("path").and_then(toml::Value::as_str),
+                table
+                    .get("subfolders")
+                    .and_then(toml::Value::as_bool)
+                    .unwrap_or(false),
+            ),
+            other => (other.as_str(), false),
+        };
+        let Some(text) = text.map(str::trim) else {
+            continue;
+        };
+        match text_refusal(text) {
+            Some(message) => refused(index, text, message),
+            None => folders.push((index, text.to_owned(), subfolders)),
+        }
+    }
+    folders
+}
+
+/// Why the `local.scan_dirs` folder written `text` (without surrounding
+/// spaces) is refused by S-19.16's text steps, if it is. Step 3's message is
+/// S-2.19's without its leading `local.scan_dirs (<folder>)`, which the
+/// problem already starts with (OVERNIGHT-DECISIONS.md 227 and 346).
+fn text_refusal(text: &str) -> Option<String> {
+    early_reason(text).or_else(|| late_refusal(text))
+}
+
+/// A refusal by S-19.16's steps 1 to 3.
+enum Early {
+    /// Step 1 or 2, with its message.
+    Message(&'static str),
+    /// Step 3: inside another app's private folder.
+    Private,
+}
+
+/// S-19.16's steps 1 to 3 on the text `text`.
+fn early(text: &str) -> Option<Early> {
+    if text.is_empty() {
+        Some(Early::Message(EMPTY))
+    } else if crate::settings::is_network_path(text) {
+        Some(Early::Message(NETWORK))
+    } else if protected::is_private(Path::new(text)) {
+        Some(Early::Private)
+    } else {
+        None
+    }
+}
+
+/// S-19.16's steps 1 to 3 on the text `text`; step 3's message is S-2.19's,
+/// naming the folder's `setting` (`--scan-dir`, S-1.5).
+pub(crate) fn early_refusal(setting: &str, text: &str) -> Option<String> {
+    early(text).map(|refusal| match refusal {
+        Early::Message(message) => message.to_owned(),
+        Early::Private => protected::private_problem(setting, text),
+    })
+}
+
+/// S-19.16's steps 1 to 3 on the text `text` of a `[local] scan_dirs`
+/// folder: step 3's message is S-2.19's without its leading
+/// `local.scan_dirs (<folder>)`, which the problem starts with.
+pub(crate) fn early_reason(text: &str) -> Option<String> {
+    early(text).map(|refusal| match refusal {
+        Early::Message(message) => message.to_owned(),
+        Early::Private => protected::PRIVATE_REASON.to_owned(),
+    })
+}
+
+/// S-19.16's steps 7 and 8 on the text `text`, which come after the disk
+/// steps 5 and 6 for a folder that is looked at on disk.
+pub(crate) fn late_refusal(text: &str) -> Option<String> {
+    let path = Path::new(text);
+    if is_root(text) {
+        Some(ROOT.to_owned())
+    } else if protected::credential_folder(path) {
+        Some(CREDENTIAL.to_owned())
+    } else {
+        None
+    }
+}
+
+/// Where the scan folder written `text` leads: a leading `~` read as `home`
+/// (S-19.16 step 4), a relative folder read from `base`, `.` and `..`
+/// worked out from the text.
+pub(crate) fn placed(text: &str, home: &Path, base: &Path) -> std::path::PathBuf {
+    folded(&base.join(self::expand(text, home)))
+}
+
+/// Whether `text` names a bare drive or `/`: once `.` and `..` are worked
+/// out, a drive or root and no folder. A leading `~` is the home folder,
+/// never a root.
+fn is_root(text: &str) -> bool {
+    if text.starts_with('~') {
+        return false;
+    }
+    let path = folded(Path::new(text));
+    let mut parts = path.components().peekable();
+    parts.peek().is_some()
+        && parts.all(|part| matches!(part, Component::Prefix(_) | Component::RootDir))
 }
 
 #[cfg(test)]
@@ -259,3 +516,11 @@ mod tests {
         assert!(problems[1].starts_with("hf.cache_dir (//server/hub) is a network"));
     }
 }
+
+#[cfg(test)]
+#[path = "folders-network-tests.rs"]
+mod network_tests;
+
+#[cfg(test)]
+#[path = "folders-scan_dirs-tests.rs"]
+mod scan_dirs_tests;

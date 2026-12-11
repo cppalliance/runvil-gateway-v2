@@ -2,19 +2,19 @@
 //! and the background start-up work (S-1.1 steps 6 to 8). Split from
 //! [`super`] to keep each file under 500 lines.
 
-use std::sync::Arc;
-use std::time::{Duration, SystemTime};
-
-use super::StartError;
-use super::places::Places;
-use super::tray::StartedMark;
 use crate::download;
-use crate::library::disk::scan::{FolderSource, ScanDir};
+use crate::library::disk::scan::FolderSource;
+use crate::library::disk::scan::ScanDir;
 use crate::llama;
 use crate::log::Secrets;
 use crate::progress::Progress;
 use crate::settings;
-
+use crate::startup::StartError;
+use crate::startup::places::Places;
+use crate::startup::tray::StartedMark;
+use std::sync::Arc;
+use std::time::Duration;
+use std::time::SystemTime;
 /// The library of the settings' models and the models found on disk (the
 /// models folder, the Hugging Face cache and the default cache when another
 /// is set, LM Studio's, Ollama's and Hermes' folders, S-9.7, S-19.1,
@@ -53,7 +53,7 @@ fn library(
                 .with_jobs(jobs.clone())
                 .with_folders(crate::library::browse::Folders {
                     home: places.home.clone(),
-                    drives: Arc::new(crate::library::browse::drives::System),
+                    drives: Arc::new(crate::library::browse::System),
                     // Test builds list no drive root (PLAN-22.md question 2).
                     list_drives: cfg!(not(debug_assertions)),
                 })
@@ -78,7 +78,8 @@ fn library(
 /// process's variables, `PATH` for pip and npm (S-19.48), the home and
 /// temporary folders, the Hugging Face cache and the program's folders.
 fn caches(places: &Places, settings: &settings::Settings) -> crate::library::caches::Setup {
-    use crate::library::caches::{Setup, ask, rows};
+    use crate::library::caches::Setup;
+    use crate::library::caches::measure as rows;
     Setup {
         home: places.home.clone(),
         temp: std::env::temp_dir(),
@@ -94,9 +95,9 @@ fn caches(places: &Places, settings: &settings::Settings) -> crate::library::cac
         },
         var: Arc::new(|name: &str| std::env::var_os(name)),
         // pip and npm run in the temporary folder, never the working folder.
-        ask: ask::system(
+        ask: crate::library::caches::system(
             std::env::var_os("PATH"),
-            Arc::new(crate::library::browse::drives::System),
+            Arc::new(crate::library::browse::System),
             std::env::temp_dir(),
         ),
         os: rows::Os::current(),
@@ -106,7 +107,7 @@ fn caches(places: &Places, settings: &settings::Settings) -> crate::library::cac
 /// The scan folders (S-19.15): `[local] scan_dirs` with their `subfolders`
 /// switch, then each `--scan-dir` folder S-19.16's steps accept (S-1.5),
 /// kept for the whole run (the library lists one the file names too only
-/// once, [`crate::library::disk::scan_live`]); a refused one is logged as
+/// once, `crate::library::disk::scan_live`); a refused one is logged as
 /// `--scan-dir folder skipped: <reason>` (S-1.5's words) and start-up goes
 /// on. The system's variables are read through `var`.
 fn scan_dirs(
@@ -115,7 +116,7 @@ fn scan_dirs(
     var: &dyn Fn(&str) -> Option<std::ffi::OsString>,
 ) -> Vec<ScanDir> {
     let folders = &settings.folders;
-    let mut dirs = crate::library::disk::scan_live::in_file(
+    let mut dirs = crate::library::disk::scan::in_file(
         &folders.scan_dirs,
         &folders.scan_subfolders,
         &places.scan_dirs,
@@ -236,7 +237,7 @@ fn loader(
     Arc::new(llama::load::Loader {
         logs_dir: places.logs_dir.clone(),
         secrets: secrets.clone(),
-        ports: llama::port::Ports::default(),
+        ports: llama::server::Ports::default(),
         limits: std::sync::Mutex::new(llama::server::Limits {
             stall: Duration::from_secs(settings.load_stall_seconds),
             max: Duration::from_secs(settings.load_max_seconds),
@@ -437,9 +438,7 @@ fn hf_token(settings: &settings::Settings, secrets: &Secrets) -> Option<String> 
 /// (S-19.32).
 #[cfg(debug_assertions)]
 fn test_opener(library: crate::library::Library, places: &Places) -> crate::library::Library {
-    library.with_opener(crate::library::reveal::opener::Opener::Record(
-        places.revealed(),
-    ))
+    library.with_opener(crate::library::reveal::Opener::Record(places.revealed()))
 }
 
 /// Release builds start the file manager (S-19.32): `library` as it is.

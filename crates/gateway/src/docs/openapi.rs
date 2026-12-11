@@ -3,15 +3,18 @@
 //! every computer; its keys come in a fixed order and it is written with
 //! two-space indents, so the committed copy can be compared byte for byte.
 
-use schemars::SchemaGenerator;
-use schemars::generate::SchemaSettings;
-use serde_json::{Map, Value, json};
-
 use crate::auth::COOKIE_NAME;
 use crate::http::error::envelope_schema;
-use crate::http::registry::operation::{Content, Operation, Parameter};
-use crate::http::registry::{Access, Route};
-
+use crate::http::registry::Access;
+use crate::http::registry::Route;
+use crate::http::registry::operation::Content;
+use crate::http::registry::operation::Operation;
+use crate::http::registry::operation::Parameter;
+use schemars::SchemaGenerator;
+use schemars::generate::SchemaSettings;
+use serde_json::Map;
+use serde_json::Value;
+use serde_json::json;
 /// The document's own shape, for its description: any JSON object.
 pub(crate) type Document = Map<String, Value>;
 

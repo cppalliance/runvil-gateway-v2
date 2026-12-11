@@ -1,6 +1,6 @@
-//! Other apps' folders, only ever read: LM Studio's ([`super::lmstudio`],
+//! Other apps' folders, only ever read: LM Studio's (`super::lmstudio`,
 //! S-19.10), Ollama's ([`super::ollama`], S-19.11) and Hermes'
-//! ([`super::hermes`], S-19.13), in that order, and their library rows
+//! (`super::hermes`, S-19.13), in that order, and their library rows
 //! (S-19.14).
 //!
 //! S-19.1: a folder whose text names another computer or a device
@@ -11,16 +11,18 @@
 //! gives, spelled as listed ([`existing`]). The Gateway's own folder of
 //! links to Ollama's files is never walked (R-56).
 
-use std::collections::HashSet;
-use std::path::{Path, PathBuf};
-
-use super::super::known::{Known, file_title};
-use super::folder::FolderModel;
-use super::links::followable;
-use super::ollama::OllamaModel;
-use super::{hermes, lmstudio, ollama};
+use self as hermes;
+use self as lmstudio;
+use crate::library::Known;
+use crate::library::disk::FolderModel;
+use crate::library::disk::followable;
+use crate::library::disk::ollama;
+use crate::library::disk::ollama::OllamaModel;
+use crate::library::file_title;
 use crate::settings::protected::never_walked;
-
+use std::collections::HashSet;
+use std::path::Path;
+use std::path::PathBuf;
 /// Other apps' folders, as the home folder and the environment place them.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct OtherApps {
@@ -133,12 +135,165 @@ pub(super) fn found(apps: &OtherApps) -> Vec<Known> {
     found.extend(
         existing(&apps.hermes, links)
             .iter()
-            .flat_map(|folder| hermes::models(folder))
+            .flat_map(|folder| hermes::hermes_models(folder))
             .map(|model| by_path(&model, "hermes")),
     );
     found
 }
 
+use crate::download::pick::is_model_file;
+use crate::library::disk::entries;
+use crate::library::disk::files;
+/// The most entries looked at in each Hermes folder (OVERNIGHT-DECISIONS.md
+/// 346, the owner's answer to 261).
+pub(crate) const HERMES_ENTRIES: usize = 2_000;
+
+/// The model in the Hermes folder `folder`, in name order.
+pub(crate) fn hermes_models(folder: &Path) -> Vec<FolderModel> {
+    let mut budget = HERMES_ENTRIES;
+    let names = files(&entries(folder, &mut budget));
+    let size = |path: &Path| std::fs::metadata(path).map_or(0, |meta| meta.len());
+    names
+        .iter()
+        .filter(|name| is_model_file(name))
+        .filter_map(|name| {
+            let parts = match split(name) {
+                None => Vec::new(),
+                Some((prefix, 1, total)) => (2..=total)
+                    .map(|wanted| {
+                        names
+                            .iter()
+                            .find(|other| split(other) == Some((prefix, wanted, total)))
+                            .cloned()
+                    })
+                    .collect::<Option<Vec<String>>>()?,
+                Some(_) => return None,
+            };
+            let file = folder.join(name);
+            let parts: Vec<_> = parts.iter().map(|part| folder.join(part)).collect();
+            let size = std::iter::once(&file)
+                .chain(&parts)
+                .fold(0u64, |sum, path| sum.saturating_add(size(path)));
+            Some(FolderModel {
+                file,
+                parts,
+                projector: None,
+                size,
+            })
+        })
+        .collect()
+}
+
+/// A split file name `<prefix>-NNNNN-of-NNNNN.gguf` (five digits each;
+/// `-of-` and `.gguf` in any letter case): its prefix, part number and
+/// count. A count of 0 is no split.
+fn split(name: &str) -> Option<(&str, u32, u32)> {
+    let digits = |text: &str| text.len() == 5 && text.bytes().all(|byte| byte.is_ascii_digit());
+    let ending_at = name.len().checked_sub(5)?;
+    let stem = name.get(..ending_at)?;
+    if !name.get(ending_at..)?.eq_ignore_ascii_case(".gguf") {
+        return None;
+    }
+    // Checked slices: a name may hold letters of several bytes.
+    let at = |from_end: usize| stem.len().checked_sub(from_end);
+    let count = stem.get(at(5)?..)?;
+    let of = stem.get(at(9)?..at(5)?)?;
+    let part = stem.get(at(14)?..at(9)?)?;
+    let prefix = stem.get(..at(14)?)?.strip_suffix('-')?;
+    let valid = of.eq_ignore_ascii_case("-of-") && digits(part) && digits(count);
+    let total: u32 = count.parse().ok().filter(|total| valid && *total > 0)?;
+    Some((prefix, part.parse().ok()?, total))
+}
+
+/// The title of the Hermes model file named `name`: without `.gguf` and
+/// without a split suffix.
+pub(crate) fn title(name: &str) -> String {
+    let without = crate::library::file_title(name);
+    match split(&format!("{without}.gguf")) {
+        Some((prefix, ..)) => prefix.to_owned(),
+        None => without,
+    }
+}
+
+use crate::library::disk::Kind;
+use crate::library::disk::json_object;
+use crate::library::disk::models as picked;
+use crate::library::disk::read_judged;
+/// The most entries looked at in each folder of an LM Studio folder, each
+/// folder on its own (OVERNIGHT-DECISIONS.md 358).
+pub(crate) const ENTRIES: usize = 2_000;
+
+/// The most bytes of LM Studio's settings file read.
+const SETTINGS_BYTES: u64 = 4 * 1024 * 1024;
+
+/// The `downloadsFolder` that LM Studio's settings file `settings` names,
+/// when it is text (and, in test builds, the test safeguard passes it).
+pub(crate) fn downloads_folder(settings: &Path) -> Option<PathBuf> {
+    let object = read_judged(settings, SETTINGS_BYTES).and_then(|bytes| json_object(&bytes))?;
+    let folder = PathBuf::from(object.get("downloadsFolder")?.as_str()?);
+    // A relative folder is never read from the working folder.
+    (folder.is_absolute() && safeguard_passes(&folder)).then_some(folder)
+}
+
+/// Whether the test safeguard passes `folder` (R-41.3): inside the
+/// temporary folder. Release builds have no safeguard.
+#[cfg(debug_assertions)]
+fn safeguard_passes(folder: &Path) -> bool {
+    use crate::startup::places::Place;
+    use crate::startup::safeguard::{System, check};
+    let place = Place {
+        name: "LM Studio downloads folder",
+        path: folder.to_path_buf(),
+    };
+    match System::current().and_then(|system| check(&[place], &system)) {
+        Ok(()) => true,
+        Err(refusal) => {
+            tracing::warn!("{refusal}; it is not read");
+            false
+        }
+    }
+}
+
+/// Whether the test safeguard passes `folder`: release builds have none.
+#[cfg(not(debug_assertions))]
+fn safeguard_passes(_folder: &Path) -> bool {
+    true
+}
+
+/// The models in the LM Studio folder `folder`, in S-19.10's order, never
+/// entering the Gateway's own link folder `links`.
+pub(crate) fn models(folder: &Path, links: &Path) -> Vec<FolderModel> {
+    let mut found = Vec::new();
+    walk(folder, links, 0, &mut found);
+    found
+}
+
+/// The models in `folder`, `depth` folders below an LM Studio folder, and
+/// in its folders down to two below, into `found`; at most [`ENTRIES`]
+/// entries looked at in each folder.
+fn walk(folder: &Path, links: &Path, depth: usize, found: &mut Vec<FolderModel>) {
+    let mut budget = ENTRIES;
+    let listed = entries(folder, &mut budget);
+    found.extend(picked(folder, &files(&listed), usize::MAX));
+    if depth >= 2 {
+        return;
+    }
+    for (name, kind) in &listed {
+        let inner = folder.join(name);
+        if *kind == Kind::Folder && !never_walked(&inner, links) {
+            walk(&inner, links, depth + 1, found);
+        }
+    }
+}
+
 #[cfg(test)]
 #[path = "others-tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "others-hermes-tests.rs"]
+mod hermes_tests;
+
+#[cfg(test)]
+#[path = "others-lmstudio-tests.rs"]
+mod lmstudio_tests;

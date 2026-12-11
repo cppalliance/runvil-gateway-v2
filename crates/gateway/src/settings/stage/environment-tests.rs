@@ -3,11 +3,11 @@
 //! cache_dir` while a variable decides it; the value on disk sent back is
 //! accepted.
 
-use serde_json::json;
-
 use super::Refusal;
-use super::tests::{BASE, Home, base};
-
+use super::tests::BASE;
+use super::tests::Home;
+use super::tests::base;
+use serde_json::json;
 const RUST_LOG: [(&str, &str); 1] = [("RUST_LOG", "debug")];
 
 #[test]

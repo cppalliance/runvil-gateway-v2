@@ -1,10 +1,11 @@
 //! Adversarial tests for projected-prefix reconciliation of weak forced overlaps.
 
-use std::sync::Arc;
-
-use super::{FinalRangeOutcome, ForcedBoundary, ShownHypotheses, TakeState};
 use crate::speech::take::TakeFailure;
-
+use crate::speech::take::state::FinalRangeOutcome;
+use crate::speech::take::state::ForcedBoundary;
+use crate::speech::take::state::ShownHypotheses;
+use crate::speech::take::state::TakeState;
+use std::sync::Arc;
 fn completion(
     first_range: std::ops::Range<u64>,
     overlap: std::ops::Range<u64>,

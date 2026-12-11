@@ -1,12 +1,12 @@
 //! Saving the Hugging Face token (S-17.8): `GET`, `PUT` and `DELETE
-//! /admin/hf/token`, signed up in [`routes`].
+//! /admin/hf/token`, signed up in `routes`.
 //!
 //! - `GET` says whether a token is in use and where it comes from (S-2.2),
 //!   never the token: its `status` and `hint` (S-2.12), its `source`
 //!   (`file`, `environment`, `stored`, or null when there is none) and the
 //!   saved key's own status (`stored`, S-2.14), with the revision (E-1.1).
 //! - `PUT` and `DELETE` stage the change like any setting, through the one
-//!   staging write ([`crate::settings::stage::routes::write`]): on top of
+//!   staging write (`crate::settings::stage::routes::write`): on top of
 //!   the staged edit when there is one, with the revision (E-1.2), the dry
 //!   run (E-1.4), every check of `PUT /admin/config`, who staged it
 //!   (E-1.15) and the change log (E-1.19). `PUT` stages `[hf] token` as a
@@ -18,19 +18,19 @@
 //!   effect until the apply, then from the next request to Hugging Face
 //!   (S-2.25).
 
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
-
 use crate::http::error::ApiError;
-use crate::settings::stage::dry_run::DryRunAnswer;
-use crate::settings::store::{self, HF_TOKEN};
+use crate::settings::stage::DryRunAnswer;
+use crate::settings::store;
+use crate::settings::store::HF_TOKEN;
+use crate::settings::view::Staging;
+use crate::settings::view::Status;
+use crate::settings::view::View;
 use crate::settings::view::entries::Source;
-use crate::settings::view::secrets::Status;
-use crate::settings::view::{Staging, View};
-
-mod routes;
-
+use schemars::JsonSchema;
+use serde::Deserialize;
+use serde::Serialize;
+use serde_json::Map;
+use serde_json::Value;
 /// The longest token, in characters, once trimmed (S-17.8).
 const MAX_CHARS: usize = 512;
 
@@ -54,7 +54,7 @@ pub(crate) struct TokenRequest {
 #[schemars(rename = "HfToken")]
 pub(crate) struct TokenAnswer {
     /// The settings' revision (E-1.1), also in `ETag`.
-    revision: String,
+    pub(in crate::hf) revision: String,
     /// The token in use: set, missing, or reenter (S-2.12).
     status: Status,
     /// The token in use's hint, never the token (S-2.12); null when there
@@ -73,9 +73,9 @@ pub(crate) struct TokenAnswer {
 #[schemars(rename = "HfTokenStaged")]
 pub(crate) struct TokenStaged {
     /// Each staged file written.
-    staged: Vec<String>,
+    pub(in crate::hf) staged: Vec<String>,
     /// The settings' revision after this write (E-1.1).
-    revision: String,
+    pub(in crate::hf) revision: String,
 }
 
 /// A write's answers, for the OpenAPI document only.
@@ -101,7 +101,7 @@ pub(crate) enum TokenResult {
 /// 400 `malformed_request` when the body is not a JSON object with a text
 /// `token`, or what is left is empty or longer than 512 characters. The
 /// text sent is never part of the message.
-fn sent_token(bytes: &[u8]) -> Result<String, ApiError> {
+pub(in crate::hf) fn sent_token(bytes: &[u8]) -> Result<String, ApiError> {
     let object: Map<String, Value> = match serde_json::from_slice(bytes) {
         Ok(Value::Object(object)) => object,
         _ => {
@@ -126,7 +126,7 @@ fn sent_token(bytes: &[u8]) -> Result<String, ApiError> {
 /// The token's state as it reads now (S-17.8): the revision first, then
 /// the `hf.token` entry and the saved key's own status. Why, when the
 /// settings have no entry for it.
-fn answer(view: &View, staging: &Staging) -> Result<TokenAnswer, String> {
+pub(in crate::hf) fn answer(view: &View, staging: &Staging) -> Result<TokenAnswer, String> {
     let revision = view.revision();
     let settings = view.report().settings(&|name| std::env::var_os(name));
     let entry = settings

@@ -1,14 +1,22 @@
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
-
-use axum::Router;
-use axum::extract::{Request, State};
-use axum::response::IntoResponse;
-
-use super::{Metrics, Note, Reading, Speed, Tracker, read_metrics, slots_decoded, speed_line};
+use super::Metrics;
+use super::Note;
+use super::Reading;
+use super::Speed;
+use super::Tracker;
+use super::read_metrics;
+use super::slots_decoded;
+use super::speed_line;
 use crate::startup::stop::Stop;
-
+use axum::Router;
+use axum::extract::Request;
+use axum::extract::State;
+use axum::response::IntoResponse;
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::atomic::AtomicU64;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+use std::time::Instant;
 /// `/metrics` as llama-server writes it, with labels on one line.
 const METRICS: &str = "\
 # HELP llamacpp:prompt_tokens_total Number of prompt tokens processed.
@@ -348,7 +356,7 @@ async fn s21_25_readings_not_recorded_by_monitor() {
 
 #[tokio::test]
 async fn s2_23_stats_interval_seconds_read_and_changed_at_once_by_an_apply() {
-    use crate::settings::apply::effects::take_effect;
+    use crate::settings::apply::take_effect;
     use crate::settings::live::Live;
     let read = |text: &str| crate::settings::parse(std::path::Path::new("g.toml"), text).unwrap();
     let head = "config-version = 0\n[server]\napi_key = \"the-key\"\n";

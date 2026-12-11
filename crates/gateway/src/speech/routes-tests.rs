@@ -1,15 +1,14 @@
-use std::net::SocketAddr;
-use std::sync::Arc;
-
-use axum::body::Body;
-use axum::extract::{ConnectInfo, Request};
-use axum::http::StatusCode;
-use axum::response::Response;
-
 use super::super::Speech;
 use crate::http::Gate;
-use crate::http::tests::{call, gate};
-
+use crate::http::tests::call;
+use crate::http::tests::gate;
+use axum::body::Body;
+use axum::extract::ConnectInfo;
+use axum::extract::Request;
+use axum::http::StatusCode;
+use axum::response::Response;
+use std::net::SocketAddr;
+use std::sync::Arc;
 /// `GET <target>` from a program on this computer, with `headers`.
 fn asking(target: &str, headers: &[(&str, &str)]) -> Request {
     let mut builder = Request::get(target).header("host", "127.0.0.1:8081");

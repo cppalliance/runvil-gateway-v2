@@ -17,24 +17,32 @@
 //! download and staging folders, which before then may be another
 //! install's (OVERNIGHT-DECISIONS.md 182).
 
+use crate::llama as size;
+use crate::llama as remember;
+use crate::llama::Environment;
+use crate::llama::fetch;
+use crate::llama::fetch::Wanted;
+use crate::llama::find as record;
+use crate::llama::find::Platform;
+use crate::llama::find::Record;
+use crate::llama::github::Asset;
+use crate::llama::github::GitHub;
+use crate::llama::manage::Hold;
+use crate::llama::manage::Job;
+use crate::llama::place;
+use crate::llama::place::Folders;
+use crate::llama::unavailable_text;
+use crate::llama::unpack::unpack;
+use crate::llama::unpack::unpack_beside;
+use crate::progress::Progress;
+use crate::progress::Task;
+use crate::system::hardware;
+use crate::system::hardware::Hardware;
 use std::fs;
-use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
-
-use super::Environment;
-use super::choose::Platform;
-use super::fetch::{self, Wanted};
-use super::github::{Asset, GitHub};
-use super::manage::hold::Hold;
-use super::manage::job::{self, Job};
-use super::place::{self, Folders};
-use super::record::{self, Record};
-use super::remember::{self, unavailable_text};
-use super::size;
-use super::unpack::{unpack, unpack_beside};
-use crate::progress::{Progress, Task};
-use crate::system::hardware::{self, Hardware};
-
+use std::path::Path;
+use std::path::PathBuf;
+use std::time::Duration;
+use std::time::SystemTime;
 /// The folder, inside the download folder, that NVIDIA's libraries file
 /// goes into.
 const RUNTIME_FOLDER: &str = "cudart";
@@ -177,7 +185,7 @@ fn step(job: Option<&Job>, phase: &str, message: String, progress: f64) {
 }
 
 /// Says which build of release `tag` goes where (S-13.16).
-fn announce(plan: &Plan<'_>, tag: &str, picked: &super::pick::Picked<'_>) {
+fn announce(plan: &Plan<'_>, tag: &str, picked: &crate::llama::find::Picked<'_>) {
     let chosen = format!(
         "llama.cpp {tag} ({} build, {}, {} MB) into {}",
         picked.backend,
@@ -218,11 +226,11 @@ fn repair_first(folders: &Folders) -> Result<(), String> {
     match place::repair(folders) {
         place::Repair::Nothing => Ok(()),
         place::Repair::Restored => {
-            super::restored(folders);
+            crate::llama::restored(folders);
             Ok(())
         }
         place::Repair::Failed(reason) => {
-            super::not_restored(folders, &reason);
+            crate::llama::not_restored(folders, &reason);
             Err(format!(
                 "an earlier llama.cpp install in {} could not be put back ({reason}); not installing",
                 folders.rollback.display()
@@ -316,16 +324,16 @@ async fn steps(plan: &Plan<'_>, downloading: &mut bool) -> Result<PathBuf, Strin
         task.say(phase_text(tag, name));
         step(plan.request.job, short, name.to_owned(), progress);
     };
-    phase("unpacking", "unpacking", job::UNPACKING);
+    phase("unpacking", "unpacking", crate::llama::manage::UNPACKING);
     unpack(&archive, &folders.staging)?;
     let program = place::program_in(&folders.staging).ok_or("the build has no llama-server")?;
     if let Some(runtime_archive) = runtime_archive {
-        // Beside the program, in its own folder (S-13.17).
         let beside = program.parent().unwrap_or(&folders.staging);
         unpack_beside(&runtime_archive, beside)?;
     }
     let _ = fs::remove_dir_all(&folders.download);
-    phase("trying the new llama-server", "trying", job::TRYING);
+    let (trying, placing) = (crate::llama::manage::TRYING, crate::llama::manage::PLACING);
+    phase("trying the new llama-server", "trying", trying);
     place::try_version(&program, plan.version_limit)?;
     let relative = program
         .strip_prefix(&folders.staging)
@@ -345,7 +353,7 @@ async fn steps(plan: &Plan<'_>, downloading: &mut bool) -> Result<PathBuf, Strin
         runtime_sha256,
     };
     write_record(&folders.staging, &record)?;
-    phase("switching to the new build", "switching", job::PLACING);
+    phase("switching to the new build", "switching", placing);
     place::put_in_place(folders)?;
     let installed = folders.install.join(relative);
     tracing::info!("installed llama.cpp {tag} ({backend})");
@@ -368,7 +376,7 @@ async fn download(
     let mut logged = percent(done, total) / 10;
     let mut on_progress = |now: u64, _: u64| {
         let percent = percent(done + now, total);
-        let fraction = job::downloading(done + now, total);
+        let fraction = crate::llama::manage::downloading(done + now, total);
         step(plan.request.job, "downloading", message.clone(), fraction);
         task.say(downloading_text(tag, backend, percent));
         if percent / 10 > logged {

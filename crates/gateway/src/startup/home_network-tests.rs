@@ -3,14 +3,15 @@
 //! listener is bound at `127.0.0.1` here, and what makes it the
 //! home-network listener is which router serves it.
 
+use super::address;
+use super::listen;
+use super::router;
+use super::serve;
 use std::net::SocketAddr;
 use std::sync::Arc;
-
-use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+use tokio::io::AsyncReadExt as _;
+use tokio::io::AsyncWriteExt as _;
 use tokio::net::TcpStream;
-
-use super::{address, listen, router, serve};
-
 const MAIN: &str = "127.0.0.1:8081";
 
 fn at(text: &str) -> SocketAddr {

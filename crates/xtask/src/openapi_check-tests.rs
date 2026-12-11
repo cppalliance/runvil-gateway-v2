@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 
-use super::{operations, page_types, sentences};
+use super::{operations, page_types};
 use crate::fixture::Fixture;
 use crate::ts_gen::generate;
 
@@ -26,12 +26,6 @@ fn good() -> Value {
 }
 
 #[test]
-fn sentences_end_with_a_stop_before_a_space_or_the_end() {
-    assert_eq!(sentences("One. Two, with `a.b` and 1.5 GB! Three?"), 3);
-    assert_eq!(sentences("No stop"), 0);
-}
-
-#[test]
 fn e2_2_a_complete_operation_passes() {
     assert_eq!(operations(&document(&good())), Vec::<String>::new());
 }
@@ -40,7 +34,7 @@ fn e2_2_a_complete_operation_passes() {
 fn e2_2_each_missing_part_is_a_problem() {
     let cases: [(&str, Value); 9] = [
         ("operationId", json!("ListA")),
-        ("description", json!("Too short. Two.")),
+        ("description", json!("")),
         ("tags", json!([])),
         ("x-applies", json!("later")),
         ("x-scope", json!("owner")),

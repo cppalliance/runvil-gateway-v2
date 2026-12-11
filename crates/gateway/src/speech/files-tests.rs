@@ -1,12 +1,14 @@
+use super::hub_file;
+use super::model;
+use super::unpack_checked;
+use super::unpacked;
+use crate::download::hub::Hub;
+use crate::llama::scratch::Scratch;
+use crate::settings::Role;
+use crate::settings::SpeechModel;
 use std::fs;
 use std::io::Write as _;
 use std::path::Path;
-
-use super::{hub_file, model, unpack_checked, unpacked};
-use crate::download::hub::Hub;
-use crate::llama::scratch::Scratch;
-use crate::settings::speech::{Role, SpeechModel};
-
 /// Writes a zip at `path` holding `entries` (name, bytes).
 fn write_zip(path: &Path, entries: &[(&str, &[u8])]) {
     let mut writer = zip::ZipWriter::new(fs::File::create(path).unwrap());

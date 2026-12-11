@@ -20,22 +20,26 @@
 //! is in another app's private folder, a system folder or a credential
 //! folder (S-2.19), is never read ([`readable`], checked when the library
 //! is made). A link, the cache folder itself included, is judged from its
-//! target's text before it is followed ([`super::links`]).
+//! target's text before it is followed (`super::links`).
 
+use crate::download::list::RepoFile;
+use crate::download::pick;
+use crate::download::pick::is_safe_path;
+use crate::download::record::inside;
+use crate::hf::search::grouped;
+use crate::hf::search::repo_part;
+use crate::library::disk::followable;
+use crate::library::disk::is_real_folder;
+use crate::library::disk::plain_below;
+use crate::settings::is_network_path;
+use crate::settings::protected::credential_folder;
+use crate::settings::protected::is_private;
+use crate::settings::protected::system_folder;
 use std::ffi::OsString;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 use std::time::SystemTime;
-
-use super::links::{followable, is_real_folder, plain_below};
-use crate::download::list::RepoFile;
-use crate::download::pick::{self, is_safe_path};
-use crate::download::record::inside;
-use crate::hf::names::repo_part;
-use crate::hf::versions::grouped;
-use crate::settings::is_network_path;
-use crate::settings::protected::{credential_folder, is_private, system_folder};
-
 /// The most entries of the cache folder looked at (S-19.6), and of each
 /// folder inside a snapshot.
 pub(crate) const ENTRIES: usize = 2_000;

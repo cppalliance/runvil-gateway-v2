@@ -1,22 +1,38 @@
-use std::io;
-use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant, SystemTime};
-
-use tokio::sync::Notify;
-
-use super::{Ended, LLAMA_JOB_WAIT, hold, let_go, llama_job_ended, reason, taken_elsewhere};
-use crate::discovery::{self, InstanceLock, Published};
-use crate::llama::manage::job::{Job, Operation, Start};
+use super::Ended;
+use super::LLAMA_JOB_WAIT;
+use super::hold;
+use super::let_go;
+use super::llama_job_ended;
+use super::reason;
+use super::taken_elsewhere;
+use crate::discovery;
+use crate::discovery::InstanceLock;
+use crate::discovery::Published;
+use crate::llama::manage::Job;
+use crate::llama::manage::Operation;
+use crate::llama::manage::Start;
 use crate::llama::scratch::Scratch;
 use crate::progress::Progress;
 use crate::startup::StartError;
-use crate::startup::places::{HOME_VARIABLE, Places};
+use crate::startup::places::HOME_VARIABLE;
+use crate::startup::places::Places;
 use crate::startup::registry::StandIn;
 use crate::startup::stop::Stop;
-use crate::startup::tray::{Choice, Feed, Gateway, Tray, react};
-
+use crate::startup::tray::Choice;
+use crate::startup::tray::Feed;
+use crate::startup::tray::Gateway;
+use crate::startup::tray::Tray;
+use crate::startup::tray::react;
+use std::io;
+use std::net::SocketAddr;
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+use std::time::Instant;
+use std::time::SystemTime;
+use tokio::sync::Notify;
 fn bind_error(address: &str, kind: io::ErrorKind) -> StartError {
     StartError::Bind {
         address: address.parse::<SocketAddr>().unwrap(),

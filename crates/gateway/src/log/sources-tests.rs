@@ -1,16 +1,16 @@
 //! S-21.3 to S-21.5: which logs are listed, their ids and the default.
 
+use super::Family;
+use super::Logs;
+use crate::log::Secrets;
+use crate::log::tests::Scratch;
+use sha2::Digest as _;
+use sha2::Sha256;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::{Duration, SystemTime};
-
-use sha2::{Digest as _, Sha256};
-
-use super::{Family, Logs};
-use crate::log::Secrets;
-use crate::log::tests::Scratch;
-
+use std::time::Duration;
+use std::time::SystemTime;
 /// Logs in `dir`, the model servers writing `writing`.
 pub(crate) fn logs(dir: PathBuf, writing: Vec<PathBuf>) -> Logs {
     Logs::new(dir, Secrets::default(), Arc::new(move || writing.clone()))

@@ -13,18 +13,20 @@
 //! (OVERNIGHT-DECISIONS.md 146). On loopback, where the `Host` check refuses
 //! every other name, nothing changes; the outside tests check that.
 
-use std::net::SocketAddr;
-use std::sync::Arc;
-
+use super::Listener;
+use super::Served;
+use super::host::Arrived;
+use super::respond;
+use super::tests::gate;
+use super::tests::real_table;
+use super::tests::served;
 use axum::body::Body;
-use axum::extract::{ConnectInfo, Request};
+use axum::extract::ConnectInfo;
+use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::response::Response;
-
-use super::host::Arrived;
-use super::tests::{gate, real_table, served};
-use super::{Listener, Served, respond};
-
+use std::net::SocketAddr;
+use std::sync::Arc;
 /// A program on this computer.
 const HERE: &str = "127.0.0.1:5000";
 /// The address the main listener was reached at.

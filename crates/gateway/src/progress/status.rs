@@ -7,14 +7,14 @@
 //! feature 13), and an entry's `recommended_sampling` (S-6.11) and
 //! `max_context` (S-12).
 
+use crate::http::Gate;
+use crate::library::hide::hide_paths;
+use crate::library::hide::public_name;
+use crate::progress::Summary;
+use crate::progress::routes::Row;
+use crate::progress::routes::endpoints;
 use schemars::JsonSchema;
 use serde::Serialize;
-
-use super::Summary;
-use super::routes::{Row, endpoints};
-use crate::http::Gate;
-use crate::library::hide::{hide_paths, public_name};
-
 /// `GET /admin/status`'s body: the contract's minimum (C-7.2), the
 /// fields of S-10.24, `speech` (S-23.6) and `version` (S-4.14).
 #[derive(Serialize, JsonSchema)]

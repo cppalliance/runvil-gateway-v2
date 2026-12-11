@@ -2,16 +2,14 @@
 //! a key from this computer (C-10.2, S-3.2), the sign-in link and its
 //! cookie (C-8.3, S-3.3), and the routes kept to this computer (C-10.4).
 
-use std::net::SocketAddr;
-
-use axum::body::Body;
-use axum::extract::{ConnectInfo, Request};
-use axum::http::StatusCode;
-use axum::response::Response;
-
 use super::respond;
 use super::tests::served;
-
+use axum::body::Body;
+use axum::extract::ConnectInfo;
+use axum::extract::Request;
+use axum::http::StatusCode;
+use axum::response::Response;
+use std::net::SocketAddr;
 const COOKIE_NAME: &str = "runvil-gateway-session";
 
 /// A `GET` of `path` from `peer` with `headers`, naming this computer.

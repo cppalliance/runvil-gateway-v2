@@ -1,7 +1,11 @@
+use super::CONTENT_SECURITY_POLICY;
+use super::FILES;
+use super::INDEX;
+use super::PERMISSIONS_POLICY;
+use super::answer;
+use super::find;
+use super::found;
 use axum::http::StatusCode;
-
-use super::{CONTENT_SECURITY_POLICY, FILES, INDEX, PERMISSIONS_POLICY, answer, find, found};
-
 #[test]
 fn the_built_page_is_packed_in_sorted_with_content_types() {
     let names: Vec<_> = FILES.iter().map(|file| file.name).collect();

@@ -1,9 +1,8 @@
 //! S-11.20's chat template check.
 
-use std::time::{Duration, Instant};
-
 use super::check;
-
+use std::time::Duration;
+use std::time::Instant;
 /// What llama.cpp's engine supports, as S-11.20 says it.
 const SUPPORTED: &str = "llama-server's template engine doesn't support it (only set, if, for, macro, call, filter, break, continue, and generation).";
 

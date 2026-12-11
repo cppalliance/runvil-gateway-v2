@@ -1,9 +1,7 @@
+use super::arguments;
+use super::read_props;
 use std::ffi::OsString;
 use std::path::Path;
-
-use super::command::arguments;
-use super::props::read_props;
-
 fn texts(args: &[OsString]) -> Vec<String> {
     args.iter()
         .map(|arg| arg.to_string_lossy().into_owned())
@@ -83,7 +81,7 @@ fn s1_20_a_model_server_let_go_of_without_stopping_is_ended() {
     use std::time::Duration;
 
     use super::Server;
-    use super::stopping::Stopping;
+    use super::Stopping;
     use crate::llama::output::Output;
 
     let mut child = Command::new("ping")
@@ -101,7 +99,7 @@ fn s1_20_a_model_server_let_go_of_without_stopping_is_ended() {
         stopping: Stopping::default(),
         recorded: None,
         copy: None,
-        template: super::template_file::TemplateFile::default(),
+        template: super::TemplateFile::default(),
     };
     drop(server);
     // Its output ends at once: the process was ended.
@@ -121,10 +119,10 @@ fn server_of(child: std::process::Child) -> super::Server {
         name: "m".to_owned(),
         child: std::sync::Mutex::new(child),
         output: crate::llama::output::Output::default(),
-        stopping: super::stopping::Stopping::default(),
+        stopping: super::Stopping::default(),
         recorded: None,
         copy: None,
-        template: super::template_file::TemplateFile::default(),
+        template: super::TemplateFile::default(),
     }
 }
 
@@ -135,7 +133,7 @@ fn s1_20_s1_24_a_second_stop_waits_for_the_stop_under_way_to_end() {
     use std::sync::{Arc, mpsc};
     use std::time::Duration;
 
-    use super::stopping::{Gate, Stopping};
+    use super::{Gate, Stopping};
     use crate::llama::children::{Entry, Record};
     use crate::llama::scratch::Scratch;
 
@@ -189,7 +187,7 @@ fn s1_20_s1_24_a_second_stop_waits_for_the_stop_under_way_to_end() {
 fn s1_20_a_second_stop_waits_no_longer_than_its_limit() {
     use std::time::{Duration, Instant};
 
-    use super::stopping::Stopping;
+    use super::Stopping;
 
     // A first stop that never ends: the second caller gives up at its limit.
     let stopping = Stopping::default();
@@ -285,9 +283,9 @@ fn s1_20_stopping_one_that_already_exited_or_stopping_twice_does_nothing_more() 
 fn s10_23_s10_22_s1_11_memory_loaded_shows_as_the_bytes_and_the_percent_below_the_total() {
     use std::time::Duration;
 
+    use super::Ports;
     use super::{Launch, Limits, loaded};
     use crate::llama::models::{Models, State};
-    use crate::llama::port::Ports;
     use crate::progress::{Progress, Summary};
 
     let models = Models::new(["m".to_owned()], 0);
@@ -398,12 +396,12 @@ fn s1_20_s1_24_the_stop_sequence_waits_for_a_model_server_start_under_way() {
     use std::sync::{Arc, mpsc};
     use std::time::Duration;
 
-    use super::stopping::Gate;
+    use super::Gate;
+    use super::Ports;
     use super::{Launch, Limits, STOPPING, start};
     use crate::llama::children::Record;
     use crate::llama::models::{Models, State};
     use crate::llama::options::LoadOptions;
-    use crate::llama::port::Ports;
     use crate::llama::scratch::Scratch;
     use crate::progress::Progress;
 

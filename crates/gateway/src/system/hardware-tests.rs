@@ -1,15 +1,18 @@
+use super::LIMITS;
+use super::Tools;
+use super::amd_targets;
+use super::gfx_targets;
+use super::names_mean;
+use super::nvidia_cards;
+use super::vendor_ids;
+use super::vendors_mean;
+use crate::llama::scratch::Scratch;
+use crate::system::nvidia;
 use std::ffi::OsString;
 use std::fs;
 use std::time::Duration;
 #[cfg(windows)]
 use std::time::Instant;
-
-use super::{
-    LIMITS, Tools, amd_targets, gfx_targets, names_mean, nvidia_cards, vendor_ids, vendors_mean,
-};
-use crate::llama::scratch::Scratch;
-use crate::system::nvidia;
-
 fn names(list: &[&str]) -> Vec<String> {
     list.iter().map(|name| (*name).to_owned()).collect()
 }

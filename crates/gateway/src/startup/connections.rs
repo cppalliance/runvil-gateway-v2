@@ -21,10 +21,6 @@
 //! new connection is taken, open ones finish the request in hand and close,
 //! and [`serve`] returns once every one has.
 
-use std::io;
-use std::net::SocketAddr;
-use std::time::Duration;
-
 use crate::http::host::Arrived;
 use axum::Router;
 use axum::extract::ConnectInfo;
@@ -32,11 +28,15 @@ use axum::http::Request;
 use hyper::body::Incoming;
 use hyper::server::conn::http1;
 use hyper::service::Service as _;
-use hyper_util::rt::{TokioIo, TokioTimer};
+use hyper_util::rt::TokioIo;
+use hyper_util::rt::TokioTimer;
 use hyper_util::service::TowerToHyperService;
-use tokio::net::{TcpListener, TcpStream};
+use std::io;
+use std::net::SocketAddr;
+use std::time::Duration;
+use tokio::net::TcpListener;
+use tokio::net::TcpStream;
 use tokio::sync::watch;
-
 /// How long a client may take to send a request's headers.
 pub(crate) const HEAD_LIMIT: Duration = Duration::from_secs(120);
 

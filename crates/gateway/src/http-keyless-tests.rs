@@ -6,18 +6,19 @@
 //! no test listens on an address other computers could reach, which could
 //! make Windows ask about its firewall.
 
-use std::net::SocketAddr;
-use std::sync::Arc;
-
+use super::Listener;
+use super::Served;
+use super::registry::Access;
+use super::respond;
+use super::tests::gate;
+use super::tests::real_table;
 use axum::body::Body;
-use axum::extract::{ConnectInfo, Request};
+use axum::extract::ConnectInfo;
+use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::response::Response;
-
-use super::registry::Access;
-use super::tests::{gate, real_table};
-use super::{Listener, Served, respond};
-
+use std::net::SocketAddr;
+use std::sync::Arc;
 const HERE: &str = "127.0.0.1:5000";
 const ELSEWHERE: &str = "192.168.1.20:5000";
 const KEY: (&str, &str) = ("authorization", "Bearer the-key");

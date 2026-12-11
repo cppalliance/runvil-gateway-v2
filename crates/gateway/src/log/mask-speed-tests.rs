@@ -3,10 +3,9 @@
 //! log exported. The bounds are for test builds, which run many times
 //! slower than the release build.
 
-use std::time::{Duration, Instant};
-
 use super::mask;
-
+use std::time::Duration;
+use std::time::Instant;
 /// How long hiding keys in one 1 MiB line may take in a test build.
 const LINE_LIMIT: Duration = Duration::from_secs(5);
 
@@ -55,8 +54,8 @@ fn s21_8_hiding_keys_in_lines_made_to_look_ahead_is_quick() {
 
 #[test]
 fn s21_10_exporting_an_8_mib_log_is_quick() {
-    use crate::log::export::build;
     use crate::log::sources::Limits;
+    use crate::log::sources::build;
     use crate::log::sources::tests::logs;
     use crate::log::tests::Scratch;
     let scratch = Scratch::new("s21_10_8_mib_quick");

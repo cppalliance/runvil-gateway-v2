@@ -6,20 +6,28 @@
 //! instead (S-2.12). A text value holding a `${NAME}` reference is shown as
 //! written, since `.env`'s values are secrets (S-2.12); `$$` is one `$`.
 
+use crate::library::disk::scan::ScanDir;
+use crate::settings::store;
+use crate::settings::store::Saved;
+use crate::settings::view as hf_cache;
+use crate::settings::view::Status;
+use crate::settings::view::entries::Applies;
+use crate::settings::view::entries::Builtin;
+use crate::settings::view::entries::Entry;
+use crate::settings::view::entries::SETTINGS;
+use crate::settings::view::entries::Setting;
+use crate::settings::view::entries::Source;
+use crate::settings::view::hidden;
+use crate::settings::view::hint;
+use crate::settings::view::json;
+use crate::settings::view::label;
+use crate::settings::view::text;
+use serde_json::Value;
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::Path;
-
-use serde_json::Value;
-use toml::{Table, Value as Toml};
-
-use super::config::{hidden, json, label};
-use super::entries::{Applies, Builtin, Entry, SETTINGS, Setting, Source};
-use super::hf_cache::{self, text};
-use super::secrets::{Status, hint};
-use crate::library::disk::scan::ScanDir;
-use crate::settings::store::{self, Saved};
-
+use toml::Table;
+use toml::Value as Toml;
 /// What the settings in effect are worked out from, at start-up.
 pub(crate) struct Start<'a> {
     /// The settings file as written.
@@ -99,7 +107,7 @@ pub(crate) struct Report {
     /// The settings with a key saved from the Settings page.
     saved: Vec<String>,
     /// The Hugging Face cache's places.
-    cache: Option<hf_cache::Places>,
+    cache: Option<hf_cache::HfCachePlaces>,
 }
 
 impl Report {
@@ -126,7 +134,7 @@ impl Report {
         Self {
             entries,
             saved: start.saved.settings(),
-            cache: Some(hf_cache::Places::at_start(
+            cache: Some(hf_cache::HfCachePlaces::at_start(
                 start.hf_cache,
                 start.home,
                 from_file,
@@ -197,7 +205,7 @@ fn in_effect(value: &Toml) -> Value {
         if text.contains("${") {
             text.to_owned()
         } else {
-            crate::settings::expand::resolve(text, &|_| None).unwrap_or_else(|_| text.to_owned())
+            crate::settings::dot_env::resolve(text, &|_| None).unwrap_or_else(|_| text.to_owned())
         }
     })
 }
@@ -299,7 +307,7 @@ fn plain(start: &Start<'_>, setting: &Setting) -> Entry {
 /// S-2.15).
 fn secret(start: &Start<'_>, name: &str, setting: &Setting, file: Option<&Toml>) -> Entry {
     let file = file.and_then(Toml::as_str).and_then(|value| {
-        crate::settings::expand::resolve(value, start.var)
+        crate::settings::dot_env::resolve(value, start.var)
             .ok()
             .filter(|value| !value.trim().is_empty())
     });

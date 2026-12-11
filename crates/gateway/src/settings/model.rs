@@ -2,11 +2,9 @@
 //! S-11.1), read once [`super::schema`] has checked its values (S-6.21,
 //! S-11.2).
 
-use std::fmt;
-
 use serde::Deserialize;
 use serde::de::IgnoredAny;
-
+use std::fmt;
 /// The values `[[local_model]] thinking` may take (S-6.21), as
 /// [`super::keys`] checks them.
 pub(crate) const THINKING_VALUES: [&str; 3] = ["never", "always", "switchable"];
@@ -27,7 +25,7 @@ pub(crate) struct LocalModel {
     pub(crate) source: String,
     /// `sha256`, the pin an `https` link's file or a file on this computer
     /// is checked against (S-18.37); `None` when left out. Checked as
-    /// [`super::pins`] says, and read without surrounding spaces (D-144),
+    /// `super::pins` says, and read without surrounding spaces (D-144),
     /// so every check of the file compares the trimmed pin.
     #[serde(default, deserialize_with = "trimmed")]
     pub(crate) sha256: Option<String>,
@@ -369,6 +367,371 @@ where
     Ok(text.map(|text| text.trim().to_owned()))
 }
 
+use crate::llama::extra_args;
+use crate::llama::template_check;
+use crate::settings::problem::Kept;
+use crate::settings::problem::Problems;
+use toml::Table;
+use toml::Value;
+/// The `[[local_model]]` entries of `document` that have a name, each with
+/// its place in the list and its name.
+fn entries(document: &Table) -> impl Iterator<Item = (usize, &str, &Table)> {
+    document
+        .get("local_model")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .enumerate()
+        .filter_map(|(index, entry)| {
+            let entry = entry.as_table()?;
+            Some((index, entry.get("name")?.as_str()?, entry))
+        })
+}
+
+/// The first entry named `name` in `document`.
+fn named<'a>(document: &'a Table, name: &str) -> Option<&'a Table> {
+    entries(document)
+        .find(|(_, found, _)| *found == name)
+        .map(|(_, _, entry)| entry)
+}
+
+/// Whether the staged `entry`'s `key` differs from the entry of the same
+/// name on disk (missing there counts as different).
+fn changed(entry: &Table, on_disk: Option<&Table>, key: &str) -> bool {
+    on_disk.and_then(|disk| disk.get(key)) != entry.get(key)
+}
+
+/// Adds S-2.4's problems of the `extra_args` and `chat_template` of the
+/// entries of `document`, compared with `on_disk` (`None` at start-up),
+/// each entry named at its place as sent (`kept`).
+pub(super) fn check(
+    document: &Table,
+    on_disk: Option<&Table>,
+    kept: &Kept,
+    problems: &mut Problems,
+) {
+    for (index, name, entry) in entries(document) {
+        let at = |key: &str| kept.item("local_model", index).then(key);
+        let disk_entry = on_disk.map(|disk| named(disk, name));
+        if let Some(list) = edits_text_list(entry.get("extra_args")) {
+            let checked = match disk_entry {
+                Some(disk) if changed(entry, disk, "extra_args") => extra_args::check(&list),
+                _ => extra_args::check_files(&list),
+            };
+            if let Err(problem) = checked {
+                problems.at(
+                    at("extra_args"),
+                    format!("local_model \"{name}\": {problem}"),
+                );
+            }
+        }
+        if let Some(disk) = disk_entry
+            && changed(entry, disk, "chat_template")
+            && let Some(template) = set_template(entry.get("chat_template"))
+            && let Err(problem) = template_check::check(template)
+        {
+            problems.at(
+                at("chat_template"),
+                format!("local_model \"{name}\": Chat template can't be used: {problem}"),
+            );
+        }
+    }
+}
+
+/// `value` as a list of text, when it is one.
+fn edits_text_list(value: Option<&Value>) -> Option<Vec<String>> {
+    value?
+        .as_array()?
+        .iter()
+        .map(|item| item.as_str().map(str::to_owned))
+        .collect()
+}
+
+/// A `chat_template` that is set and may be parsed: text that is not blank
+/// and not over S-11.18's limit (that is refused by its size alone).
+fn set_template(value: Option<&Value>) -> Option<&str> {
+    value.and_then(Value::as_str).filter(|text| {
+        !text.trim().is_empty() && text.len() <= crate::settings::values::TEMPLATE_LIMIT
+    })
+}
+
+/// An `env` as compared: left out or empty is none.
+fn env_of(entry: Option<&Table>) -> Option<&Value> {
+    entry
+        .and_then(|entry| entry.get("env"))
+        .filter(|env| env.as_table().is_none_or(|table| !table.is_empty()))
+}
+
+/// The place in the list and name of each model whose `env` the staged
+/// `document` adds, changes or removes, compared with `on_disk` (S-11.24),
+/// in the staged entries' order: each setting `local_model.<name>.env`.
+pub(crate) fn env_changes(document: &Table, on_disk: &Table) -> Vec<(usize, String)> {
+    entries(document)
+        .filter(|(_, name, entry)| env_of(Some(entry)) != env_of(named(on_disk, name)))
+        .map(|(index, name, _)| (index, name.to_owned()))
+        .collect()
+}
+
+use crate::settings::Settings;
+use crate::settings::is_network_path;
+use crate::settings::network_path_problem;
+use crate::settings::protected;
+use std::path::Path;
+use std::path::PathBuf;
+/// The start of the existing Gateway's names for its bundled templates.
+const BUILTIN: &str = "builtin:";
+
+/// What an entry's `chat_template_file` says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TemplateFile<'a> {
+    /// Left out, blank, or not text (a problem of S-2.4 already).
+    NotSet,
+    /// A `builtin:` name: accepted, with no effect.
+    Builtin,
+    /// A path, exactly as written.
+    Path(&'a str),
+}
+
+impl LocalModel {
+    /// The entry's `chat_template_file` (S-11.19).
+    pub(crate) fn template_file(&self) -> TemplateFile<'_> {
+        match &self.chat_template_file {
+            Some(Written::Text(text)) if text.trim().is_empty() => TemplateFile::NotSet,
+            Some(Written::Text(text)) if text.trim_start().starts_with(BUILTIN) => {
+                TemplateFile::Builtin
+            }
+            Some(Written::Text(text)) => TemplateFile::Path(text),
+            Some(Written::NotText) | None => TemplateFile::NotSet,
+        }
+    }
+}
+
+impl Settings {
+    /// The template files the entries name, each as the model server is
+    /// given it ([`template_path`]; it reads a relative one from the
+    /// working folder), for the test safeguard (R-41.3).
+    pub(crate) fn template_files(&self, home: &Path) -> Vec<PathBuf> {
+        self.local_models
+            .iter()
+            .filter_map(|model| match model.template_file() {
+                TemplateFile::Path(path) => Some(template_path(path, home)),
+                TemplateFile::NotSet | TemplateFile::Builtin => None,
+            })
+            .collect()
+    }
+}
+
+/// The template file written `path` as the model server is given it
+/// (S-11.19, DECISIONS.md D-143): exactly as written, except that a leading
+/// `~` (alone, or before a `/` or `\`) is the home folder `home`.
+pub(crate) fn template_path(path: &str, home: &Path) -> PathBuf {
+    match path.strip_prefix('~') {
+        Some("") => home.to_path_buf(),
+        Some(rest) if rest.starts_with(['/', '\\']) => {
+            home.join(rest.trim_start_matches(['/', '\\']))
+        }
+        _ => PathBuf::from(path),
+    }
+}
+
+/// The forms of `path` judged from its text at start-up: exactly as
+/// written, and without surrounding spaces, as S-2.18 reads a path. A
+/// refusal of either refuses it.
+fn judged(path: &str) -> impl Iterator<Item = &Path> {
+    let trimmed = path.trim();
+    std::iter::once(Path::new(path)).chain((trimmed != path).then(|| Path::new(trimmed)))
+}
+
+/// The forms of `path` judged before a load, a leading `~` read as `home`
+/// ([`template_path`]): as the model server is given it, and without
+/// surrounding spaces, as S-2.18 reads a path. A refusal of either refuses
+/// it.
+fn judged_at(path: &str, home: &Path) -> Vec<PathBuf> {
+    let given = template_path(path, home);
+    let trimmed = template_path(path.trim(), home);
+    if trimmed == given {
+        vec![given]
+    } else {
+        vec![given, trimmed]
+    }
+}
+
+/// How the problems of model `name` name the setting.
+fn setting(name: &str) -> String {
+    format!("model \"{name}\": chat_template_file")
+}
+
+/// The refusal of the template file `path` of model `name` from its text
+/// alone (S-2.18, S-2.19), if any.
+fn refused_by_text(name: &str, path: &str) -> Option<String> {
+    if is_network_path(path) {
+        Some(network_path_problem(&setting(name), Path::new(path)))
+    } else if judged(path).any(protected::is_private) {
+        Some(protected::private_problem(&setting(name), path))
+    } else {
+        None
+    }
+}
+
+/// Adds S-2.4's problems of the entries `models`' template files, and
+/// S-2.5's note for each `builtin:` one; `kept` gives where each of
+/// `models` was in the list as sent.
+pub(super) fn check_model_paths(
+    models: &[LocalModel],
+    kept: &crate::settings::problem::Kept,
+    problems: &mut crate::settings::problem::Problems,
+    notes: &mut Vec<String>,
+) {
+    for (index, model) in models.iter().enumerate() {
+        match model.template_file() {
+            TemplateFile::NotSet => {}
+            TemplateFile::Builtin => notes.push(format!(
+                "local_model \"{}\".chat_template_file is accepted but has no effect in this Gateway",
+                model.name
+            )),
+            TemplateFile::Path(path) => {
+                if let Some(problem) = refused_by_text(&model.name, path) {
+                    let at = kept.item("local_model", index);
+                    problems.at(at.then("chat_template_file"), problem);
+                }
+            }
+        }
+    }
+}
+
+/// Why a load of `model` may not hand its template file to the model server
+/// now, if it names one: its text names another computer or a device (a
+/// drive mapped since start-up included) or another app's private folder; its
+/// drive letter has no device now; or a link on the way may not be followed
+/// (the private-folder refusal, as OVERNIGHT-DECISIONS.md 276 and 300).
+/// Its text is judged as at start-up, then each form of the path with a
+/// leading `~` read as `home` ([`judged_at`]). Every part of the path, the
+/// file's own name last, is looked at with `symlink_metadata` only, so a
+/// file that is itself a link is caught too; nothing is opened, read or
+/// written.
+pub(crate) fn refused_now(model: &LocalModel, home: &Path) -> Option<String> {
+    let TemplateFile::Path(path) = model.template_file() else {
+        return None;
+    };
+    let name = &model.name;
+    if let Some(refusal) = refused_by_text(name, path) {
+        return Some(refusal);
+    }
+    let forms = judged_at(path, home);
+    if forms
+        .iter()
+        .any(|form| is_network_path(&form.to_string_lossy()))
+    {
+        return Some(network_path_problem(&setting(name), Path::new(path)));
+    }
+    if forms.iter().any(|form| protected::is_private(form)) {
+        return Some(protected::private_problem(&setting(name), path));
+    }
+    if forms
+        .iter()
+        .any(|form| crate::library::browse::without_device(form))
+    {
+        return Some(format!("{} ({path}): Path does not exist", setting(name)));
+    }
+    if !forms
+        .iter()
+        .all(|form| crate::library::disk::followable(form))
+    {
+        return Some(protected::private_problem(&setting(name), path));
+    }
+    None
+}
+
+use crate::download::link::is_link;
+use crate::settings::problem::Place;
+/// The tables inside an entry that may hold a `source` and a pin.
+const TABLES: [&str; 2] = ["multimodal_projector", "speculative"];
+
+/// Adds a problem to `problems` for each pin rule `document` breaks, each
+/// entry named at its place as sent (`kept`).
+pub(super) fn check_pins(document: &Table, kept: &Kept, problems: &mut Problems) {
+    let entries = document
+        .get("local_model")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .enumerate()
+        .filter_map(|(index, entry)| Some((index, entry.as_table()?)));
+    for (index, entry) in entries {
+        let name = entry
+            .get("name")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let prefix = format!("local_model \"{name}\": ");
+        let at: Place = kept.item("local_model", index);
+        table(entry, (&prefix, &at), problems);
+        for inner in TABLES {
+            if let Some(found) = entry.get(inner).and_then(Value::as_table) {
+                let place = at.clone().then(inner);
+                table(found, (&format!("{prefix}{inner}: "), &place), problems);
+            }
+        }
+    }
+}
+
+/// The problems of the `source` and `sha256` of `table` (found at
+/// `place`), each after `prefix`.
+fn table(table: &Table, (prefix, place): (&str, &Place), problems: &mut Problems) {
+    let source_at = || place.clone().then("source");
+    let pin_at = || place.clone().then("sha256");
+    let source = table.get("source").and_then(Value::as_str);
+    // Surrounding spaces are ignored, as the existing format accepts them
+    // (D-144).
+    let pin = table.get("sha256").and_then(Value::as_str).map(str::trim);
+    if let Some(source) = source {
+        let https = source
+            .get(..8)
+            .is_some_and(|head| head.eq_ignore_ascii_case("https://"));
+        if is_link(source) && !https {
+            problems.at(source_at(), format!(
+                "{prefix}{source} is plain http; only https links with a sha256 pin may be downloaded"
+            ));
+        } else if https && pin.is_none() {
+            problems.at(
+                source_at(),
+                format!("{prefix}an https source needs a sha256 pin"),
+            );
+        }
+    }
+    if let Some(pin) = pin {
+        if pin.len() != 64 || !pin.chars().all(|c| c.is_ascii_hexdigit()) {
+            problems.at(
+                pin_at(),
+                format!("{prefix}sha256 must be 64 hexadecimal digits"),
+            );
+        }
+        if source.is_some_and(is_repo) {
+            problems.at(pin_at(), format!(
+                "{prefix}sha256 pins a link or a file; an org/repo:QUANT source is checked against Hugging Face's own checksums"
+            ));
+        }
+    }
+}
+
+/// Whether `source` names a Hugging Face model rather than a link, a file
+/// on this computer (S-9.8's locations and `.gguf` files) or the
+/// projector's `"auto"`.
+fn is_repo(source: &str) -> bool {
+    !crate::download::is_path_or_link(source) && source != "auto"
+}
+
 #[cfg(test)]
 #[path = "model-tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "model-model_edits-tests.rs"]
+mod model_edits_tests;
+
+#[cfg(test)]
+#[path = "model-model_paths-tests.rs"]
+mod model_paths_tests;
+
+#[cfg(test)]
+#[path = "model-pins-tests.rs"]
+mod pins_tests;

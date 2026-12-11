@@ -8,14 +8,17 @@
 //! computer's processor build (`whisper-b4938-<build>.zip`). The zip is
 //! unpacked into the test's own temporary folder, removed afterwards.
 
-use std::ffi::CStr;
-use std::path::PathBuf;
-
 use super::WhisperLibrary;
 use crate::llama::scratch::Scratch;
 use crate::llama::unpack::unpack;
-use crate::speech::files::builds::{Build, LINUX, LINUX_ARM, MACOS_ARM, MACOS_X86, WINDOWS};
-
+use crate::speech::files::Build;
+use crate::speech::files::LINUX;
+use crate::speech::files::LINUX_ARM;
+use crate::speech::files::MACOS_ARM;
+use crate::speech::files::MACOS_X86;
+use crate::speech::files::WINDOWS;
+use std::ffi::CStr;
+use std::path::PathBuf;
 /// This computer's processor build.
 fn cpu_build() -> &'static Build {
     match (std::env::consts::OS, std::env::consts::ARCH) {

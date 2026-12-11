@@ -14,17 +14,12 @@
 //! it is renamed into place) are worked out here too, so the safeguard's
 //! check of their folder covers them.
 
+use crate::startup::config_file;
+use crate::startup::config_file::Candidates;
 use std::ffi::OsString;
 use std::fmt;
-use std::path::{Path, PathBuf};
-
-use super::config_file::{self, Candidates};
-
-mod files;
-pub(crate) mod others;
-
-pub(crate) use others::Others;
-
+use std::path::Path;
+use std::path::PathBuf;
 /// The parts of `path` as compared for S-2.20: `.` and `..` worked out
 /// from the text, in lower case on Windows.
 fn compared_parts(path: &Path) -> Vec<String> {
@@ -106,7 +101,7 @@ pub(crate) struct Places {
     /// folder the Gateway was started in.
     pub(crate) working_dir: PathBuf,
     /// The folders the cache variables name (S-19.33), only ever read:
-    /// each one set, in [`crate::library::caches::rows::VARIABLES`]' order.
+    /// each one set, in `crate::library::caches::rows::VARIABLES`' order.
     pub(crate) cache_folders: Vec<PathBuf>,
     /// The chat template files the entries name (S-11.19), as written:
     /// only the model servers read them; none until
@@ -203,7 +198,7 @@ impl Places {
             others,
             scan_dir_args: Vec::new(),
             working_dir: PathBuf::new(),
-            cache_folders: crate::library::caches::rows::VARIABLES
+            cache_folders: crate::library::caches::measure::VARIABLES
                 .iter()
                 .filter_map(|name| {
                     var(name)
@@ -237,7 +232,7 @@ impl Places {
     /// before any file call.
     pub(crate) fn command_line_scan_dirs(&self) -> Vec<(String, Result<PathBuf, String>)> {
         use crate::library::disk::scan::COMMAND_LINE;
-        use crate::settings::scan_dirs::{early_refusal, placed};
+        use crate::settings::folders::{early_refusal, placed};
         self.scan_dir_args
             .iter()
             .map(|text| {
@@ -391,7 +386,7 @@ impl Places {
         all.extend(
             self.command_line_scan_dirs()
                 .into_iter()
-                .filter(|(text, _)| crate::settings::scan_dirs::late_refusal(text).is_none())
+                .filter(|(text, _)| crate::settings::folders::late_refusal(text).is_none())
                 .filter_map(|(_, leads)| leads.ok())
                 .map(|path| place("scan folder named with --scan-dir", &path)),
         );
@@ -410,6 +405,253 @@ impl Places {
     }
 }
 
+impl Places {
+    /// `gateway.log.<n>`, the log of the `n`-th previous run (S-21.1), in
+    /// the logs folder.
+    pub(crate) fn rotated_log(&self, n: usize) -> PathBuf {
+        self.logs_dir.join(format!("gateway.log.{n}"))
+    }
+
+    /// `gateway.json.<pid>-<counter>.rv-tmp`, a new discovery file before it
+    /// is renamed into place (C-1.3), in the run folder.
+    pub(crate) fn discovery_temp(&self, pid: u32, counter: u64) -> PathBuf {
+        self.run_dir
+            .join(format!("gateway.json.{pid}-{counter}.rv-tmp"))
+    }
+
+    /// `<settings file>.<pid>.rv-tmp`, a first-run file (the settings or the
+    /// saved profile selection) before it is linked into place, beside it.
+    pub(crate) fn first_run_temp(path: &Path, pid: u32) -> PathBuf {
+        let mut name = path.file_name().map_or_else(OsString::new, OsString::from);
+        name.push(format!(".{pid}.rv-tmp"));
+        path.with_file_name(name)
+    }
+
+    /// `<stem>.state.toml` beside the settings file, the saved profile
+    /// selection (C-12.2).
+    pub(crate) fn state_file(&self) -> PathBuf {
+        let mut name = self
+            .settings_file
+            .file_stem()
+            .map_or_else(OsString::new, OsString::from);
+        name.push(".state.toml");
+        self.settings_file.with_file_name(name)
+    }
+
+    /// `<stem>.secrets.toml` beside the settings file, the keys saved from
+    /// the Settings page (S-2.1, S-2.13).
+    pub(crate) fn secrets_file(&self) -> PathBuf {
+        let mut name = self
+            .settings_file
+            .file_stem()
+            .map_or_else(OsString::new, OsString::from);
+        name.push(".secrets.toml");
+        self.settings_file.with_file_name(name)
+    }
+
+    /// `<home>/.runvil/secret.key`, the key that encrypts the saved keys
+    /// (S-2.13, S-2.16).
+    pub(crate) fn key_file(&self) -> PathBuf {
+        self.state_dir.join(crate::settings::store::NAME)
+    }
+
+    /// `llama.cpp.<purpose>`, one of the llama.cpp install's three working
+    /// folders beside it (S-13.2): `download`, `staging` or `rollback`.
+    pub(crate) fn llama_work_dir(&self, purpose: &str) -> PathBuf {
+        let mut name = self
+            .llama_dir
+            .file_name()
+            .map_or_else(OsString::new, OsString::from);
+        name.push(format!(".{purpose}"));
+        self.llama_dir.with_file_name(name)
+    }
+
+    /// `test-opened-urls.txt`, where test builds record each URL they would
+    /// have opened in a browser instead of opening it (C-3.5, C-3.6), in
+    /// the state folder.
+    #[cfg(debug_assertions)]
+    pub(crate) fn opened_urls(&self) -> PathBuf {
+        self.state_dir.join("test-opened-urls.txt")
+    }
+
+    /// `test-opened-commands.txt`, where test builds record, for each URL
+    /// they would have opened, the program and arguments a release build
+    /// would start to open it: a line each, the parts separated by tabs.
+    #[cfg(debug_assertions)]
+    pub(crate) fn opened_commands(&self) -> PathBuf {
+        self.state_dir.join("test-opened-commands.txt")
+    }
+
+    /// `test-revealed.txt`, where test builds record, in place of starting
+    /// the file manager (S-19.32, R-49), its command line: a line each,
+    /// the parts separated by tabs.
+    #[cfg(debug_assertions)]
+    pub(crate) fn revealed(&self) -> PathBuf {
+        self.state_dir.join("test-revealed.txt")
+    }
+
+    /// `<home>/.runvil/api-keys.toml`, the named API keys' hashes
+    /// (S-3.16), in the state folder whatever settings file is used.
+    pub(crate) fn api_keys_file(&self) -> PathBuf {
+        self.state_dir.join(crate::auth::named_keys::FILE_NAME)
+    }
+
+    /// `<home>/.runvil/cloudflared`, the program of the public address
+    /// (S-3.21), in the state folder whatever settings file is used.
+    pub(crate) fn cloudflared_dir(&self) -> PathBuf {
+        self.state_dir.join("cloudflared")
+    }
+
+    /// `<cache_dir>/whisper.cpp`, the speech runtime's folder (S-2.16,
+    /// S-23.4), beside the llama.cpp folder.
+    pub(crate) fn whisper_dir(&self) -> PathBuf {
+        self.llama_dir.with_file_name("whisper.cpp")
+    }
+
+    /// `<home>/.runvil/config-log.jsonl`, the change log (E-1.19), in the
+    /// state folder whatever settings file is used.
+    pub(crate) fn config_log(&self) -> PathBuf {
+        self.state_dir.join("config-log.jsonl")
+    }
+}
+
+use std::path::Component;
+/// Other apps' folders.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Others {
+    /// LM Studio's settings file, `~/.lmstudio/settings.json`.
+    pub(crate) lm_studio_settings: PathBuf,
+    /// LM Studio's models folders, `~/.lmstudio/models` and
+    /// `~/.cache/lm-studio/models`.
+    pub(crate) lm_studio: Vec<PathBuf>,
+    /// Ollama's folders, in order.
+    pub(crate) ollama: Vec<PathBuf>,
+    /// Hermes' root folder.
+    pub(crate) hermes_root: PathBuf,
+    /// Hermes' models folders, `<root>/models` then `<home>/models`, once
+    /// each.
+    pub(crate) hermes_models: Vec<PathBuf>,
+}
+
+impl Others {
+    /// Works out the folders from `home` and the variables read through
+    /// `var`; an empty variable counts as not set.
+    pub(crate) fn from_env(home: &Path, var: &dyn Fn(&str) -> Option<OsString>) -> Self {
+        let set = |name: &str| {
+            var(name)
+                .filter(|value| !value.is_empty())
+                .map(PathBuf::from)
+        };
+        let lm_studio_home = home.join(".lmstudio");
+        let mut ollama: Vec<PathBuf> = set("OLLAMA_MODELS").into_iter().collect();
+        ollama.push(home.join(".ollama").join("models"));
+        let hermes_home = if cfg!(windows) {
+            set("LOCALAPPDATA")
+                .unwrap_or_else(|| home.join("AppData").join("Local"))
+                .join("hermes")
+        } else {
+            home.join(".hermes")
+        };
+        let hermes_root = hermes_root(&hermes_home, set("HERMES_HOME"));
+        let mut hermes_models = vec![hermes_root.join("models")];
+        let home_models = hermes_home.join("models");
+        if !hermes_models.contains(&home_models) {
+            hermes_models.push(home_models);
+        }
+        Self {
+            lm_studio_settings: lm_studio_home.join("settings.json"),
+            lm_studio: vec![
+                lm_studio_home.join("models"),
+                home.join(".cache").join("lm-studio").join("models"),
+            ],
+            ollama,
+            hermes_root,
+            hermes_models,
+        }
+    }
+
+    /// Each folder and file, named, for the test safeguard.
+    #[cfg_attr(
+        not(debug_assertions),
+        expect(dead_code, reason = "only the test safeguard lists the places")
+    )]
+    pub(crate) fn places(&self) -> Vec<Place> {
+        let place = |name, path: &PathBuf| Place {
+            name,
+            path: path.clone(),
+        };
+        let mut places = vec![place("LM Studio settings file", &self.lm_studio_settings)];
+        places.extend(
+            self.lm_studio
+                .iter()
+                .map(|path| place("LM Studio models folder", path)),
+        );
+        places.extend(
+            self.ollama
+                .iter()
+                .map(|path| place("Ollama models folder", path)),
+        );
+        places.push(place("Hermes root folder", &self.hermes_root));
+        places.extend(
+            self.hermes_models
+                .iter()
+                .map(|path| place("Hermes models folder", path)),
+        );
+        places
+    }
+}
+
+/// Hermes' root folder (S-19.13), given its home folder and `HERMES_HOME`.
+fn hermes_root(hermes_home: &Path, variable: Option<PathBuf>) -> PathBuf {
+    let Some(named) = variable else {
+        return hermes_home.to_path_buf();
+    };
+    if parts(&named).starts_with(&parts(hermes_home)) {
+        return hermes_home.to_path_buf();
+    }
+    let holder = named.parent().filter(|parent| {
+        named.file_name().is_some()
+            && parent
+                .file_name()
+                .is_some_and(|name| same_name(&name.to_string_lossy(), "profiles"))
+    });
+    match holder.and_then(Path::parent) {
+        Some(root) => root.to_path_buf(),
+        None => named,
+    }
+}
+
+/// The parts of `path` after `.` and `..` are worked out, in lower case on
+/// Windows, where letter case is ignored.
+fn parts(path: &Path) -> Vec<String> {
+    crate::settings::protected::folded(path)
+        .components()
+        .filter(|part| !matches!(part, Component::CurDir))
+        .map(|part| {
+            let text = part.as_os_str().to_string_lossy();
+            if cfg!(windows) {
+                text.to_lowercase()
+            } else {
+                text.into_owned()
+            }
+        })
+        .collect()
+}
+
+/// Whether the names `a` and `b` are the same (letter case ignored on
+/// Windows).
+fn same_name(a: &str, b: &str) -> bool {
+    if cfg!(windows) {
+        a.eq_ignore_ascii_case(b)
+    } else {
+        a == b
+    }
+}
+
 #[cfg(test)]
 #[path = "places-tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "places-others-tests.rs"]
+mod others_tests;

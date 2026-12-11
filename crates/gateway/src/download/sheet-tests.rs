@@ -1,9 +1,7 @@
-use std::ffi::OsString;
-
+use super::decided;
+use super::hop_allowed;
 use reqwest::Url;
-
-use super::{decided, hop_allowed};
-
+use std::ffi::OsString;
 #[test]
 fn e1_23_c14_1_the_variable_decides_only_with_usable_text() {
     let given = |text: &str| decided(Some(OsString::from(text)));

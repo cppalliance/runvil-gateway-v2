@@ -19,21 +19,27 @@
 //! wrong length and an HTTP error other than 401, 403 and 404 are retried,
 //! a failed checksum is not.
 
-use std::fs::{self, File, OpenOptions};
-use std::io::{self, Read as _, Write as _};
-use std::path::{Path, PathBuf};
-use std::time::Duration;
-
-use reqwest::StatusCode;
-use reqwest::header::CONTENT_RANGE;
-use sha2::{Digest as _, Sha256};
-
-use super::hub::{GetError, Hub, Redirects, encode_path};
-use super::list::{Advice, RepoFile, no_answer, status_text};
+use crate::download::hub::GetError;
+use crate::download::hub::Hub;
+use crate::download::hub::Redirects;
+use crate::download::hub::encode_path;
+use crate::download::list::Advice;
+use crate::download::list::RepoFile;
+use crate::download::list::no_answer;
+use crate::download::list::status_text;
 use crate::llama::github::chain;
 use crate::llama::place::retried;
 use crate::llama::server::CANCELLED;
-
+use reqwest::StatusCode;
+use reqwest::header::CONTENT_RANGE;
+use std::fs;
+use std::fs::File;
+use std::fs::OpenOptions;
+use std::io;
+use std::io::Write as _;
+use std::path::Path;
+use std::path::PathBuf;
+use std::time::Duration;
 /// The most tries per file (S-18.4).
 pub(crate) const TRIES: usize = 4;
 
@@ -373,33 +379,5 @@ fn check_and_place(job: Job<'_>, place: &dyn Fn() -> bool) -> Result<(), String>
         .map_err(|error| format!("saving {}: {error}", job.target.display()))
 }
 
-/// The SHA-256 of the file at `path`, in lower-case hex.
-pub(crate) fn sha256_of(path: &Path) -> io::Result<String> {
-    Ok(sha256_unless(path, &|| false)?.unwrap_or_default())
-}
-
-/// [`sha256_of`], asking `stop` before each 1 MiB read: `None` as soon as
-/// it says yes (an unload cancelled the load, S-18.2).
-pub(crate) fn sha256_unless(path: &Path, stop: &dyn Fn() -> bool) -> io::Result<Option<String>> {
-    use std::fmt::Write as _;
-    let mut file = File::open(path)?;
-    let mut hasher = Sha256::new();
-    let mut buffer = vec![0u8; 1 << 20];
-    loop {
-        if stop() {
-            return Ok(None);
-        }
-        let read = file.read(&mut buffer)?;
-        if read == 0 {
-            break;
-        }
-        hasher.update(buffer.get(..read).unwrap_or_default());
-    }
-    Ok(Some(hasher.finalize().iter().fold(
-        String::new(),
-        |mut text, byte| {
-            let _ = write!(text, "{byte:02x}");
-            text
-        },
-    )))
-}
+pub(crate) use crate::log::digest::sha256_file as sha256_of;
+pub(crate) use crate::log::digest::sha256_file_unless as sha256_unless;

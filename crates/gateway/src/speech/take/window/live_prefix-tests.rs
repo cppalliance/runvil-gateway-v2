@@ -1,8 +1,7 @@
 //! Tests for whole-window interim emission against live-prefix snapshots.
 
 use super::WholeWindowState;
-use crate::speech::take::live_prefix::LivePrefixSnapshot;
-
+use crate::speech::take::LivePrefixSnapshot;
 fn prefix(
     finalized: &str,
     finalized_samples: u64,

@@ -8,9 +8,7 @@ mod routes;
 
 use std::sync::Arc;
 use std::time::Duration;
-
 use tokio::sync::watch;
-
 /// Whether the stop has been asked for; clones share it.
 #[derive(Debug, Clone)]
 pub(crate) struct Stop(Arc<watch::Sender<bool>>);

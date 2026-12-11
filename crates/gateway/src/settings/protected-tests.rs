@@ -1,11 +1,14 @@
-use std::path::Path;
-#[cfg(windows)]
-use std::{ffi::OsString, path::PathBuf};
-
+use super::credential_folder;
+use super::is_private;
+use super::never_walked;
+use super::private_problem;
 #[cfg(windows)]
 use super::system_folder;
-use super::{credential_folder, is_private, never_walked, private_problem};
-
+#[cfg(windows)]
+use std::ffi::OsString;
+use std::path::Path;
+#[cfg(windows)]
+use std::path::PathBuf;
 #[test]
 fn s2_19_a_part_named_as_a_private_folder_is_refused_any_case() {
     for text in [

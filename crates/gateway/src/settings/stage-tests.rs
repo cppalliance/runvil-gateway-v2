@@ -1,15 +1,19 @@
+use super::Place;
+use super::Refusal;
+use super::files;
+use super::review;
+use super::review::Review;
+use super::stage;
+use super::star_keys;
+use crate::llama::scratch::Scratch;
+use crate::settings::store::Store;
+use crate::startup::places::HOME_VARIABLE;
+use crate::startup::places::Places;
+use serde_json::Value;
+use serde_json::json;
 use std::ffi::OsString;
 use std::fs;
 use std::path::PathBuf;
-
-use serde_json::{Value, json};
-
-use super::review::{self, Review};
-use super::{Place, Refusal, files, stage, star_keys};
-use crate::llama::scratch::Scratch;
-use crate::settings::store::Store;
-use crate::startup::places::{HOME_VARIABLE, Places};
-
 /// A test's own home, with a settings file in `<home>/.runvil`.
 pub(super) struct Home {
     pub(super) scratch: Scratch,

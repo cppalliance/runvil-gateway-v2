@@ -9,15 +9,14 @@
 //! to the model server: they are not requests, so the request monitor never
 //! records them, and they never mark a model in use or hold up a request.
 
-use std::collections::HashMap;
-use std::fmt::{self, Write as _};
-use std::sync::Arc;
-use std::time::{Duration, Instant};
-
-use tokio::sync::watch;
-
 use crate::startup::stop::Stop;
-
+use std::collections::HashMap;
+use std::fmt;
+use std::fmt::Write as _;
+use std::sync::Arc;
+use std::time::Duration;
+use std::time::Instant;
+use tokio::sync::watch;
 /// The debug line after three failed readings in a row (S-21.25's words).
 pub(crate) const FAILING_LINE: &str = "model speed: reading /metrics keeps failing, still trying";
 
@@ -275,7 +274,7 @@ impl Speed {
     }
 
     /// Starts reading the ready local models' model servers (S-21.25).
-    pub(crate) fn start(&self, models: &super::models::Models, stop: Stop) {
+    pub(crate) fn start(&self, models: &crate::llama::models::Models, stop: Stop) {
         let models = models.clone();
         self.start_with(
             Arc::new(move || {

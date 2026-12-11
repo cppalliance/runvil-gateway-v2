@@ -2,12 +2,20 @@
 //! removed on the settings as `GET /admin/config` shows them, and listed
 //! with how each differs from what runs (E-1.6).
 
-use serde_json::{Map, Value, json};
-
-use super::{Item, OnDisk, Pending, add, listing, one, patch, remove, replace};
-use crate::settings::stage::review::rows::Change;
+use super::Item;
+use super::OnDisk;
+use super::Pending;
+use super::add;
+use super::listing;
+use super::one;
+use super::patch;
+use super::remove;
+use super::replace;
+use crate::settings::stage::review::Change;
 use crate::settings::view::entries::Applies;
-
+use serde_json::Map;
+use serde_json::Value;
+use serde_json::json;
 fn object(value: Value) -> Map<String, Value> {
     match value {
         Value::Object(object) => object,

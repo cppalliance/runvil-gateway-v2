@@ -3,12 +3,12 @@
 //! (S-9.8) is given as its location code (S-3.11). Also the public name of
 //! such a model (S-9.9).
 
-use std::fmt;
-
-use hmac::{Hmac, KeyInit as _, Mac as _};
+use hmac::Hmac;
+use hmac::KeyInit as _;
+use hmac::Mac as _;
 use rand::TryRng as _;
 use sha2::Sha256;
-
+use std::fmt;
 /// What replaces a path.
 const PATH: &str = "<path>";
 
@@ -43,20 +43,12 @@ impl Codes {
     /// hexadecimal digits of HMAC-SHA256 of its text; an empty path has
     /// none.
     pub(crate) fn code(&self, path: &str) -> Option<String> {
-        const HEX: &[u8; 16] = b"0123456789abcdef";
         if path.is_empty() {
             return None;
         }
         let mut mac = Hmac::<Sha256>::new_from_slice(&self.0).ok()?;
         mac.update(path.as_bytes());
-        let digits: String = mac
-            .finalize()
-            .into_bytes()
-            .iter()
-            .take(16)
-            .flat_map(|byte| [HEX[usize::from(byte >> 4)], HEX[usize::from(byte & 0x0f)]])
-            .map(char::from)
-            .collect();
+        let digits = crate::log::digest::hex_encode(&mac.finalize().into_bytes()[..16]);
         Some(format!("loc:{digits}"))
     }
 }

@@ -2,16 +2,15 @@
 //! fixed `internal_error` event, then a close with code 1011. No outside
 //! test reaches it (only a failed append task or an inner failure does).
 
+use super::end_session;
+use super::ends_session;
+use crate::speech::audio::AudioError;
+use crate::speech::realtime::session::SessionError;
+use crate::speech::realtime::session::fixture::session;
 use axum::extract::ws::WebSocketUpgrade;
 use futures_util::StreamExt as _;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
-
-use super::{end_session, ends_session};
-use crate::speech::audio::AudioError;
-use crate::speech::realtime::session::SessionError;
-use crate::speech::realtime::session::fixture::session;
-
 #[test]
 fn s23_10_only_a_failed_append_task_ends_the_session() {
     assert!(ends_session(&SessionError::AppendTaskFailed));

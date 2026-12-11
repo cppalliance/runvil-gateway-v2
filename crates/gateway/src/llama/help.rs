@@ -15,17 +15,17 @@
 //! limit, or it prints nothing) leaves the options unknown, and the
 //! fallback of S-11.13 applies.
 
+use crate::llama::place::run_with_limit;
 use std::collections::BTreeMap;
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 use std::process::Command;
-use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, SystemTime};
-
-use super::place::run_with_limit;
-
-mod flags;
-
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::PoisonError;
+use std::time::Duration;
+use std::time::SystemTime;
 /// How long `--help` may take (S-11.13).
 pub(crate) const HELP_LIMIT: Duration = Duration::from_secs(10);
 
@@ -77,7 +77,7 @@ impl Help {
         }
         Self {
             options: Some(options),
-            flags: flags::described(text),
+            flags: self::described(text),
         }
     }
 
@@ -352,6 +352,69 @@ fn create_private(folder: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// What marks a block as an option that no longer works (S-11.14).
+const REMOVED: &str = "argument has been removed";
+
+/// One block being read: its names and the pieces of its description.
+struct Block<'a> {
+    names: Vec<&'a str>,
+    pieces: Vec<&'a str>,
+}
+
+/// Each option name the blocks of the help text `text` give, with its
+/// description (S-11.14).
+pub(crate) fn described(text: &str) -> BTreeMap<String, String> {
+    let mut flags = BTreeMap::new();
+    let mut block: Option<Block<'_>> = None;
+    for line in text.lines() {
+        let line = line.trim_end();
+        if line.starts_with('-') {
+            finish(block.take(), &mut flags);
+            let (names, takes_value, rest) = option_head(line);
+            let first = if takes_value {
+                rest.split_once(' ').map_or("", |(_, after)| after)
+            } else {
+                rest
+            };
+            block = Some(Block {
+                names,
+                pieces: vec![first.trim()],
+            });
+        } else if line.is_empty() || !line.starts_with(char::is_whitespace) {
+            finish(block.take(), &mut flags);
+        } else if let Some(block) = block.as_mut() {
+            block.pieces.push(line.trim());
+        }
+    }
+    finish(block, &mut flags);
+    flags
+}
+
+/// Adds the names of `block` with its description to `flags`, unless it
+/// names nothing or its option has been removed.
+fn finish(block: Option<Block<'_>>, flags: &mut BTreeMap<String, String>) {
+    let Some(block) = block else {
+        return;
+    };
+    let description = block
+        .pieces
+        .iter()
+        .filter(|piece| !piece.is_empty())
+        .copied()
+        .collect::<Vec<_>>()
+        .join(" ");
+    if description.to_ascii_lowercase().contains(REMOVED) {
+        return;
+    }
+    for name in block.names {
+        flags.insert(name.to_owned(), description.clone());
+    }
+}
+
 #[cfg(test)]
 #[path = "help-tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "help-flags-tests.rs"]
+mod flags_tests;

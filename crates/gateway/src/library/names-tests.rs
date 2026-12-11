@@ -1,10 +1,8 @@
-use std::fs;
-
 use crate::library::Library;
 use crate::llama::models::Models;
 use crate::llama::scratch::Scratch;
 use crate::settings::LocalModel;
-
+use std::fs;
 fn entry(name: &str) -> LocalModel {
     LocalModel {
         name: name.to_owned(),
@@ -47,7 +45,7 @@ fn s9_1_s9_7_the_order_is_the_entries_then_the_last_list_read_without_reading_th
 
 mod matcher {
     use super::super::{Forms, Matcher, Reached, missing};
-    use crate::settings::alias::Alias;
+    use crate::settings::Alias;
 
     const FILE_A: &str = "C:/models/a/Qwen3-8B-Q4_K_M.gguf";
     const FILE_B: &str = "D:/scan/Qwen3-8B-Q4_K_M.gguf";
@@ -268,8 +266,8 @@ mod matcher {
 
     #[test]
     fn s9_10_s9_13_s9_11_forgiving_names_come_last_and_only_where_given() {
+        use super::super::Missing;
         use crate::library::Library;
-        use crate::library::forgiving::Missing;
         use crate::llama::models::Models;
         use crate::llama::scratch::Scratch;
         use crate::settings::LocalModel;
@@ -342,7 +340,7 @@ mod matcher {
 async fn s9_17_s9_11_s9_12_model_details_take_an_alias_and_the_load_routes_do_not() {
     use std::sync::Arc;
 
-    use crate::settings::alias::Alias;
+    use crate::settings::Alias;
 
     let scratch = Scratch::new("library-alias-details");
     let models_dir = scratch.join("models");

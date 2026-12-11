@@ -6,11 +6,12 @@
 
 use std::collections::HashMap;
 use std::hash::Hash;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::MutexGuard;
+use std::sync::PoisonError;
 use std::time::Duration;
-
 use tokio::sync::watch;
-
 /// What became of the work.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Outcome<V> {

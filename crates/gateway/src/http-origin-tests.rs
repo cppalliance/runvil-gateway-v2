@@ -3,16 +3,15 @@
 //! route, whatever key or cookie it carries, before the route runs;
 //! requests without `Origin` and the page's own requests are unaffected.
 
-use std::net::SocketAddr;
-
+use super::Served;
+use super::respond;
+use super::tests::served;
 use axum::body::Body;
-use axum::extract::{ConnectInfo, Request};
+use axum::extract::ConnectInfo;
+use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::response::Response;
-
-use super::tests::served;
-use super::{Served, respond};
-
+use std::net::SocketAddr;
 const HERE: &str = "127.0.0.1:5000";
 const ELSEWHERE: &str = "192.168.1.20:5000";
 

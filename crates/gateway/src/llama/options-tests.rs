@@ -1,12 +1,12 @@
-use std::ffi::OsString;
-use std::path::Path;
-
-use super::{LoadOptions, of as of_at};
+use super::LoadOptions;
+use super::of as of_at;
 use crate::llama::fallback::processor_options;
 use crate::llama::help::Help;
-use crate::llama::server::command::arguments;
-use crate::settings::{Hold, LocalModel};
-
+use crate::llama::server::arguments;
+use crate::settings::Hold;
+use crate::settings::LocalModel;
+use std::ffi::OsString;
+use std::path::Path;
 /// A help in llama-server's layout listing the options the load uses.
 const HELP: &str = "\
 -ngl,  --gpu-layers, --n-gpu-layers N   max. number of layers to store in VRAM
@@ -407,7 +407,7 @@ fn s11_18_s11_19_a_chat_template_takes_the_place_of_chat_template_file() {
 
 #[test]
 fn s11_18_the_template_file_is_named_from_the_model_name() {
-    use crate::llama::server::template_file::path_for;
+    use crate::llama::server::path_for;
     let folder = Path::new(TEMPLATES);
     assert_eq!(
         path_for(folder, "m"),

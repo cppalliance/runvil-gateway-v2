@@ -10,19 +10,22 @@
 //! or another version of its repo when this version is not complete on the
 //! computer.
 
-use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, Instant};
-
-use schemars::JsonSchema;
-use serde::Serialize;
-use tokio::sync::watch;
-
-use crate::download::pick::{HfSource, parse_source};
+use crate::download::pick::HfSource;
+use crate::download::pick::parse_source;
 use crate::library::found;
 use crate::progress::queue::Slot;
-
+use schemars::JsonSchema;
+use serde::Serialize;
+use std::path::Path;
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::MutexGuard;
+use std::sync::PoisonError;
+use std::sync::atomic::AtomicU64;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+use std::time::Instant;
+use tokio::sync::watch;
 /// How many finished jobs the list keeps (S-18.16).
 pub(crate) const KEPT_FINISHED: usize = 50;
 

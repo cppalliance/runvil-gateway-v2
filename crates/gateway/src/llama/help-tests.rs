@@ -1,14 +1,19 @@
+use super::Cache;
+use super::Help;
+use super::Listed;
+use super::flash_attention;
+use super::memory_formats;
+use super::option_column;
+use super::read;
+#[cfg(windows)]
+use super::read_from;
+use super::slots_folder;
+use super::start_up_defaults;
+use crate::llama::scratch::Scratch;
 use std::cell::Cell;
 use std::ffi::OsString;
 use std::path::Path;
 use std::time::Duration;
-
-use super::{
-    Cache, Help, Listed, flash_attention, memory_formats, option_column, read, read_from,
-    slots_folder, start_up_defaults,
-};
-use crate::llama::scratch::Scratch;
-
 /// A piece of llama-server's own help (build b12503's layout).
 const REAL_LAYOUT: &str = "\
 ----- common params -----

@@ -1,16 +1,16 @@
 //! Tests for speech runs shorter than the final window: a click the segmenter
 //! skips and a short word the final pass decodes.
 
+use super::FINAL_SEGMENT_CAPACITY;
+use super::FinalPipeline;
+use super::run_final_pipeline;
+use crate::speech::engine::DecodeRequest;
+use crate::speech::take::SPEECH_TAIL_SAMPLES;
+use crate::speech::take::Take;
 use std::collections::VecDeque;
 use std::sync::Arc;
 use std::sync::atomic::AtomicUsize;
-
-use crate::speech::engine::DecodeRequest;
 use tokio::sync::mpsc;
-
-use super::{FINAL_SEGMENT_CAPACITY, FinalPipeline, run_final_pipeline};
-use crate::speech::take::{SPEECH_TAIL_SAMPLES, Take};
-
 /// Appends `samples` of loud speech or digital silence and submits whatever
 /// segments they close.
 fn hear(take: &Take, loud: bool, samples: usize) {

@@ -1,16 +1,16 @@
-use std::net::SocketAddr;
-use std::sync::Arc;
-
-use axum::body::Body;
-use axum::extract::{ConnectInfo, Request};
-use axum::http::StatusCode;
-use axum::response::Response;
-use serde_json::{Value, json};
-
 use super::proof;
 use crate::http::Gate;
-use crate::http::tests::{call, gate};
-
+use crate::http::tests::call;
+use crate::http::tests::gate;
+use axum::body::Body;
+use axum::extract::ConnectInfo;
+use axum::extract::Request;
+use axum::http::StatusCode;
+use axum::response::Response;
+use serde_json::Value;
+use serde_json::json;
+use std::net::SocketAddr;
+use std::sync::Arc;
 /// `POST /admin/identity` from `peer` with `headers` and `body`.
 fn asking(peer: &str, headers: &[(&str, &str)], body: &str) -> Request {
     let mut builder = Request::post("/admin/identity").header("host", "127.0.0.1:8081");

@@ -1,10 +1,13 @@
 //! S-11.15's checks on an `extra_args` list, and S-11.16's step 6 alone for
 //! a list written by hand.
 
-use super::managed::MANAGED;
-use super::quote::{command_line_length, quoted};
-use super::{check, check_files, check_on, max_bytes};
-
+use super::MANAGED;
+use super::check;
+use super::check_files;
+use super::check_on;
+use super::command_line_length;
+use super::max_bytes;
+use super::quoted;
 /// `items` as a list.
 fn list(items: &[&str]) -> Vec<String> {
     items.iter().map(|item| (*item).to_owned()).collect()
@@ -391,7 +394,7 @@ fn s11_15_the_item_after_a_file_option_is_its_value() {
 fn s11_15_s2_18_every_network_and_device_form() {
     use std::sync::Arc;
 
-    use crate::library::browse::drives::{Fake, REMOTE, StandIn};
+    use crate::library::browse::{Fake, REMOTE, StandIn};
 
     for path in [
         r"\\?\C:\models\a.gguf",

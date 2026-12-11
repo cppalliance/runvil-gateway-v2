@@ -10,20 +10,30 @@
 //! model whose model server exits is `failed` at once (S-1.18), and the
 //! next request that needs it loads it again (S-1.17, [`crate::chat`]).
 
-use std::path::{Path, PathBuf};
+use crate::llama::help;
+use crate::llama::models::Fields;
+use crate::llama::models::Launched;
+use crate::llama::models::Listing;
+use crate::llama::models::ModelKind;
+use crate::llama::models::Models;
+use crate::llama::models::Upstream;
+use crate::llama::options;
+use crate::llama::server::Launch;
+use crate::llama::server::Limits;
+use crate::llama::server::Ports;
+use crate::llama::server::STOPPING;
+use crate::llama::server::Server;
+use crate::llama::template_check::Template;
+use crate::llama::template_check::Thinking;
+use crate::progress::Progress;
+use crate::progress::Task;
+use crate::settings::LocalModel;
+use std::path::Path;
+use std::path::PathBuf;
 use std::process::ExitStatus;
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
-
-use super::models::{Fields, Launched, Listing, ModelKind, Models, Upstream};
-use super::port::Ports;
-use super::server::{Launch, Limits, STOPPING, Server};
-use super::template::{Template, Thinking};
-use super::{help, options};
-use crate::progress::{Progress, Task};
-use crate::settings::LocalModel;
-
 /// How often a ready model server is checked for having exited (S-1.18).
 const WATCH_EVERY: Duration = Duration::from_millis(250);
 
@@ -57,9 +67,9 @@ pub(crate) struct Loader {
     /// refused (S-18.21).
     pub(crate) jobs: crate::downloads::Jobs,
     /// The record of running model servers (S-1.14).
-    pub(crate) record: super::children::Record,
+    pub(crate) record: crate::llama::children::Record,
     /// The processor fallback (S-13.35 to S-13.40).
-    pub(crate) fallback: super::fallback::Fallback,
+    pub(crate) fallback: crate::llama::fallback::Fallback,
     /// The home folder, which a leading `~` in `chat_template_file`
     /// names (S-11.19).
     pub(crate) home: PathBuf,
@@ -70,7 +80,7 @@ pub(crate) struct Loader {
     /// apply and read at each load (S-2.23).
     pub(crate) hold: std::sync::Mutex<crate::settings::Hold>,
     /// The one kept save of conversations (S-10.20).
-    pub(crate) saves: super::loads::Saves,
+    pub(crate) saves: crate::llama::loads::Saves,
 }
 
 /// How a load ended.
@@ -166,7 +176,7 @@ impl Loader {
             .get(program, |program| help::read(program, help::HELP_LIMIT));
         // What the list shows of its file, read now (decision 506); an
         // embedding model starts in embedding mode (S-15.33).
-        let facts = crate::library::facts::at_load(model, file, quant);
+        let facts = crate::library::at_load(model, file, quant);
         let fields = Fields::of(model, facts.embedding);
         let inputs = self.inputs(help, fields.kind, name);
         let options = inputs.options(model);

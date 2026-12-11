@@ -1,18 +1,22 @@
 //! Tests for closed ranges the retained PCM cap releases while the final
 //! queue is full, whose accepted interim text becomes final.
 
+use super::ClosedRange;
+use super::FINAL_SEGMENT_CAPACITY;
+use super::FinalSegmentOwner;
+use super::run_final_pipeline;
+use super::tests::closed_speech;
+use super::tests::queue;
+use super::tests::saturate;
+use crate::speech::audio::AudioError;
+use crate::speech::engine::DecodeRequest;
+use crate::speech::take::SPEECH_TAIL_SAMPLES;
+use crate::speech::take::Take;
+use crate::speech::take::TakeFailure;
+use crate::speech::take::state::TakeState;
 use std::sync::Arc;
 use std::sync::atomic::AtomicUsize;
-
-use crate::speech::engine::DecodeRequest;
 use tokio::sync::mpsc;
-
-use super::tests::{closed_speech, queue, saturate};
-use super::{ClosedRange, FINAL_SEGMENT_CAPACITY, FinalSegmentOwner, run_final_pipeline};
-use crate::speech::audio::AudioError;
-use crate::speech::take::state::TakeState;
-use crate::speech::take::{SPEECH_TAIL_SAMPLES, Take, TakeFailure};
-
 /// A cap that releases a held range for the last of the 125 chunks of 3_200
 /// samples that `speak_through` appends to reach 400_000. An append counts
 /// once against the cap, so it must sit one chunk under that total.

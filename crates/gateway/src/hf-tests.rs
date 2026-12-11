@@ -1,22 +1,28 @@
-use std::time::{Duration, Instant};
-
-use axum::http::{HeaderMap, HeaderValue, StatusCode};
-use axum::response::Response;
-use serde_json::{Value, json};
-use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
-use tokio::net::TcpListener;
-
-use super::upstream::{Purpose, pass_on, refused};
-use super::{Hf, LIMIT};
-use crate::download::hub::{self, Hub};
+use super::Hf;
+use super::LIMIT;
+use super::upstream::Purpose;
+use super::upstream::pass_on;
+use super::upstream::refused;
+use crate::download::hub;
+use crate::download::hub::Hub;
 use crate::download::list::ListError;
 use crate::download::list::list;
 use crate::http::registry::Credential;
-
+use axum::http::HeaderMap;
+use axum::http::HeaderValue;
+use axum::http::StatusCode;
+use axum::response::Response;
+use serde_json::Value;
+use serde_json::json;
+use std::time::Duration;
+use std::time::Instant;
+use tokio::io::AsyncReadExt as _;
+use tokio::io::AsyncWriteExt as _;
+use tokio::net::TcpListener;
 fn hf() -> Hf {
     Hf::new(
         "http://127.0.0.1:9".to_owned(),
-        crate::hf::OwnToken::new(Some("owner-token".to_owned())),
+        super::OwnToken::new(Some("owner-token".to_owned())),
         std::path::PathBuf::new(),
     )
     .unwrap()
@@ -76,7 +82,7 @@ fn s17_5_s3_8_the_token_is_the_caller_s_then_the_owner_s_for_the_cookie_only() {
 fn s10_30_s18_13_whose_token_a_load_s_download_uses() {
     use super::Whose;
     use crate::download::list::Advice;
-    let own = crate::hf::OwnToken::new(Some("owner-token".to_owned()));
+    let own = super::OwnToken::new(Some("owner-token".to_owned()));
     let none = HeaderMap::new();
     let cookie = Some(&Credential::Cookie);
     let key = Some(&Credential::Key);

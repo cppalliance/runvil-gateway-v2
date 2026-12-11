@@ -25,12 +25,12 @@
 //! name is never replaced. Old links are not cleaned up otherwise (S-19.38
 //! empties them).
 
-use std::fs;
-use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
-
 use crate::library::disk::ollama::Tag;
-
+use std::fs;
+use std::path::Path;
+use std::path::PathBuf;
+use std::sync::Mutex;
+use std::sync::PoisonError;
 /// The Gateway's folder of links to Ollama's files, in its `runtime`.
 pub(crate) const FOLDER: &str = "ollama-links";
 
@@ -58,15 +58,8 @@ pub(crate) fn folder(runtime: &Path) -> PathBuf {
 
 /// The first 16 hex digits of `text`'s SHA-256.
 fn hex16(text: &str) -> String {
-    use sha2::{Digest as _, Sha256};
-    use std::fmt::Write as _;
-    Sha256::digest(text.as_bytes())
-        .iter()
-        .take(8)
-        .fold(String::new(), |mut hex, byte| {
-            let _ = write!(hex, "{byte:02x}");
-            hex
-        })
+    let digest = crate::log::digest::sha256(text.as_bytes());
+    crate::log::digest::hex_encode(&digest[..8])
 }
 
 /// The folder of `tag`'s links in the link folder `links`: named by the

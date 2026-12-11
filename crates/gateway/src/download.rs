@@ -10,7 +10,7 @@
 //! S-17.18), and the others fetched one after another ([`fetch`], S-18.3
 //! to S-18.5) into `<models>/<org>/<repo>/<path>` (S-18.1). Then the
 //! download record is written (S-18.6) and any download mark of the
-//! version removed ([`mark`], S-18.29). Talking to Hugging Face is
+//! version removed (`mark`, S-18.29). Talking to Hugging Face is
 //! [`hub`] (S-17.4). A load whose repo the download manager is writing
 //! fails before fetching anything ([`crate::downloads`], S-18.21); the
 //! download manager reuses these parts for its own jobs.
@@ -38,16 +38,14 @@ pub(crate) mod hub;
 pub(crate) mod label;
 pub(crate) mod link;
 pub(crate) mod list;
-pub(crate) mod mark;
 pub(crate) mod pick;
 pub(crate) mod record;
 pub(crate) mod sheet;
 
-use std::fmt;
-use std::fs;
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
-
+use self::hub::Hub;
+use self::hub::Noted;
+use self::hub::Retry;
+use self::pick::HfSource;
 use crate::llama::install::percent;
 use crate::llama::load::Loader;
 use crate::llama::loads::Loads;
@@ -55,9 +53,11 @@ use crate::llama::models::State;
 use crate::llama::server::CANCELLED;
 use crate::progress::Task;
 use crate::settings::LocalModel;
-use hub::{Hub, Noted, Retry};
-use pick::HfSource;
-
+use std::fmt;
+use std::fs;
+use std::path::Path;
+use std::path::PathBuf;
+use std::sync::Arc;
 /// S-17.7's refusal of a load whose token Hugging Face refused while the
 /// read without it failed too; also the reason the model is `failed` with.
 pub(crate) const TOKEN_REJECTED: &str = "Hugging Face rejected the saved token (HTTP 401); it may be expired or revoked. Update or clear it in Settings, then try again.";
@@ -89,7 +89,7 @@ pub(crate) enum What<'a> {
     /// A Hugging Face model's version, `org/repo:QUANT` (S-18.2).
     Hub(&'a str),
     /// The file of an `https` link with its pin (S-18.37).
-    Link(link::Pinned<'a>),
+    Link(self::link::Pinned<'a>),
 }
 
 impl What<'_> {
@@ -98,7 +98,7 @@ impl What<'_> {
     pub(crate) fn shown(&self, name: &str) -> String {
         match self {
             Self::Hub(_) => name.to_owned(),
-            Self::Link(pinned) => link::file_name(pinned.link),
+            Self::Link(pinned) => self::link::file_name(pinned.link),
         }
     }
 }
@@ -118,7 +118,7 @@ pub(crate) fn progress_text(name: &str, done: u64, total: Option<u64>) -> String
 /// Hugging Face model: a link, a location (S-9.8) or a `.gguf` file.
 pub(crate) fn is_path_or_link(source: &str) -> bool {
     let bytes = source.as_bytes();
-    link::is_link(source)
+    self::link::is_link(source)
         || source.starts_with(['/', '\\'])
         || (bytes.first().is_some_and(u8::is_ascii_alphabetic)
             && bytes.get(1) == Some(&b':')
@@ -163,12 +163,12 @@ pub(crate) fn start_up_models(start: &StartUp, program: &Result<PathBuf, String>
         };
         // A template that cannot be used refuses only this model's load,
         // its state unchanged (S-11.21).
-        if let Err(refused) = crate::llama::template_check::at_load::before_load(model) {
+        if let Err(refused) = crate::llama::template_check::before_load(model) {
             tracing::error!("{refused}");
             loader.models.not_waiting(name);
             continue;
         }
-        let pinned = link::is_link(&model.source).then(|| link::Pinned {
+        let pinned = self::link::is_link(&model.source).then(|| self::link::Pinned {
             link: &model.source,
             pin: model.sha256.as_deref().unwrap_or_default(),
         });
@@ -191,7 +191,7 @@ pub(crate) fn start_up_models(start: &StartUp, program: &Result<PathBuf, String>
             models_dir: &start.models_dir,
             hf_base_url: &start.hf_base_url,
             token: token.as_deref(),
-            advice: list::Advice::Settings,
+            advice: self::list::Advice::Settings,
         };
         let (file, earlier) = if on_disk {
             let file = PathBuf::from(&model.source);
@@ -201,7 +201,7 @@ pub(crate) fn start_up_models(start: &StartUp, program: &Result<PathBuf, String>
             match model
                 .sha256
                 .as_deref()
-                .map(|pin| link::check_path(&file, &model.source, pin, &stop))
+                .map(|pin| self::link::check_path(&file, &model.source, pin, &stop))
             {
                 Some(Err(reason)) if reason == CANCELLED => {
                     loader.models.cancelled(name, false);
@@ -244,7 +244,7 @@ pub(crate) struct Place<'a> {
     pub(crate) token: Option<&'a str>,
     /// The advice ending a refusal of access: the header's when the token
     /// is the caller's own (S-18.4).
-    pub(crate) advice: list::Advice,
+    pub(crate) advice: self::list::Advice,
 }
 
 impl fmt::Debug for Place<'_> {
@@ -308,7 +308,7 @@ enum Fetching<'a> {
     /// A Hugging Face model's version.
     Hub(HfSource),
     /// A pinned link's file, and the address it is fetched from.
-    Link(link::Pinned<'a>, link::Address),
+    Link(self::link::Pinned<'a>, self::link::Address),
 }
 
 /// [`for_load`]'s download, on a runtime of its own, unless an unload
@@ -338,8 +338,8 @@ fn fetch_in_runtime(
     what: What<'_>,
 ) -> Result<PathBuf, String> {
     let wanted = match what {
-        What::Hub(source) => Fetching::Hub(pick::parse_source(source)?),
-        What::Link(pinned) => Fetching::Link(pinned, link::fetch_address(pinned.link)?),
+        What::Hub(source) => Fetching::Hub(self::pick::parse_source(source)?),
+        What::Link(pinned) => Fetching::Link(pinned, self::link::fetch_address(pinned.link)?),
     };
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -366,7 +366,7 @@ fn fetch_in_runtime(
                 }
                 Fetching::Link(pinned, address) => {
                     let stop = || loader.models.is_cancelled(name);
-                    link::ensure(
+                    self::link::ensure(
                         hub,
                         place.models_dir,
                         *pinned,
@@ -395,27 +395,27 @@ pub(crate) async fn ensure_files(
     progress: &mut dyn FnMut(u64, u64),
 ) -> Result<PathBuf, String> {
     let repo = source.repo_name();
-    let files = list::list(hub, &source.org, &source.repo)
+    let files = self::list::list(hub, &source.org, &source.repo)
         .await
         .map_err(|error| error.text(&repo, hub.advice()))?;
-    let version = pick::version_files(&files, &source.quant)?;
+    let version = self::pick::version_files(&files, &source.quant)?;
     let repo_dir = models_dir.join(&source.org).join(&source.repo);
     let total: u64 = version.iter().map(|file| file.size).sum();
     let mut done = 0;
     progress(done, total);
     for file in &version {
-        let target = record::inside(&repo_dir, &file.path);
-        if !record::has_counted_copy(&repo_dir, file) {
+        let target = self::record::inside(&repo_dir, &file.path);
+        if !self::record::has_counted_copy(&repo_dir, file) {
             if let Some(folder) = target.parent() {
                 fs::create_dir_all(folder)
                     .map_err(|error| format!("saving {}: {error}", folder.display()))?;
             }
-            let wanted = fetch::Wanted {
+            let wanted = self::fetch::Wanted {
                 repo: &repo,
                 file,
                 target: &target,
             };
-            fetch::fetch(
+            self::fetch::fetch(
                 hub,
                 wanted,
                 &mut |have| progress(done + have, total),
@@ -426,12 +426,12 @@ pub(crate) async fn ensure_files(
         done += file.size;
         progress(done, total);
     }
-    record::write(&repo_dir, &source.quant, &version, None);
+    self::record::write(&repo_dir, &source.quant, &version, None);
     // Every file of the version is present (S-18.29).
-    mark::remove(&repo_dir, &source.quant);
+    self::record::remove(&repo_dir, &source.quant);
     version
         .first()
-        .map(|file| record::inside(&repo_dir, &file.path))
+        .map(|file| self::record::inside(&repo_dir, &file.path))
         .ok_or_else(|| format!("{repo} has no file for quant \"{}\"", source.quant))
 }
 

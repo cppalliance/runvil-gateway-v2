@@ -1,17 +1,22 @@
 //! Counting a chat's tokens through the real route table (S-4.5, S-5.8's
 //! first check, S-6.13's counting part, S-9.11's row).
 
+use super::fake_server::Answer;
+use super::fake_server::Log;
+use super::fake_server::asked;
+use super::fake_server::closed_port;
+use super::fake_server::error;
+use super::fake_server::gate_with;
+use super::fake_server::json_reply;
+use super::fake_server::model_server;
+use super::fake_server::slow_server;
+use super::fake_server::text;
+use crate::http::tests::call;
+use axum::http::StatusCode;
+use serde_json::Value;
+use serde_json::json;
 use std::fmt::Write as _;
 use std::sync::Arc;
-
-use axum::http::StatusCode;
-use serde_json::{Value, json};
-
-use super::fake_server::{
-    Answer, Log, asked, closed_port, error, gate_with, json_reply, model_server, slow_server, text,
-};
-use crate::http::tests::call;
-
 const ROUTE: &str = "/v1/chat/completions/count_tokens";
 
 /// A model server as llama-server counts: `/apply-template` writes each

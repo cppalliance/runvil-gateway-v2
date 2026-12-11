@@ -1,16 +1,19 @@
 //! `POST /v1/rerank` through the real route table (S-15.43, C-11.3). The
 //! model servers are stand-ins on this computer.
 
-use std::sync::Arc;
-
-use serde_json::{Value, json};
-
 use super::embeddings_tests::gate_of_kind;
-use super::fake_server::{Answer, asked, error, json_reply, model_server, text};
+use super::fake_server::Answer;
+use super::fake_server::asked;
+use super::fake_server::error;
+use super::fake_server::json_reply;
+use super::fake_server::model_server;
+use super::fake_server::text;
 use crate::http::Gate;
 use crate::http::tests::call;
 use crate::llama::models::ModelKind;
-
+use serde_json::Value;
+use serde_json::json;
+use std::sync::Arc;
 /// A gate whose local models `local` are ready, those of `rerankers`
 /// being classifiers.
 fn gate_for(local: &[(&str, u16)], rerankers: &[&str]) -> Arc<Gate> {

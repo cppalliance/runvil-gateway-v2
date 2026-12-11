@@ -5,11 +5,10 @@
 //! one made for another file `rotated`, one past the file's end
 //! `truncated`.
 
-use std::fmt::Write as _;
-
+use crate::log::digest::hex_decode;
+use crate::log::digest::hex_encode;
 use schemars::JsonSchema;
 use serde::Serialize;
-
 /// The start of every cursor.
 const PREFIX: &str = "c1.";
 
@@ -44,29 +43,23 @@ pub(crate) struct Cursor {
 impl Cursor {
     /// The cursor as sent.
     pub(crate) fn text(&self) -> String {
-        let mut text = format!(
-            "{PREFIX}{:016x}{:016x}{:016x}",
-            self.tag, self.created, self.place
-        );
-        for byte in self.source.bytes() {
-            let _ = write!(text, "{byte:02x}");
-        }
-        text
+        format!(
+            "{PREFIX}{:016x}{:016x}{:016x}{}",
+            self.tag,
+            self.created,
+            self.place,
+            hex_encode(self.source.as_bytes())
+        )
     }
 
     /// The cursor `text` names, if it is one.
     pub(crate) fn parse(text: &str) -> Option<Self> {
         let hex = text.strip_prefix(PREFIX)?;
-        if hex.len() < 48 || hex.len() % 2 != 0 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        if hex.len() < 48 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
             return None;
         }
         let number = |at: usize| u64::from_str_radix(hex.get(at..at + 16)?, 16).ok();
-        let mut source = Vec::new();
-        let mut at = 48;
-        while at < hex.len() {
-            source.push(u8::from_str_radix(hex.get(at..at + 2)?, 16).ok()?);
-            at += 2;
-        }
+        let source = hex_decode(hex.get(48..)?)?;
         Some(Self {
             tag: number(0)?,
             created: number(16)?,

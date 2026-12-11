@@ -1,7 +1,7 @@
 //! Hugging Face through the Gateway (S-17): searching its models
 //! (`GET /admin/hf/search`, S-17.13), a model's page and its model card
 //! (`GET /admin/hf/model/{owner}/{name}` and `.../readme`, S-17.14, the
-//! card in [`readme`]) and a repo's versions with their sizes and what is
+//! card in `readme`) and a repo's versions with their sizes and what is
 //! already on the computer (`GET /admin/hf/model/{owner}/{name}/versions`,
 //! S-17.17). Its routes are in [`routes`]. Checking a token (`POST
 //! /admin/hf/token/validate`, S-17.9, S-17.10) is in [`validate`], with
@@ -22,33 +22,26 @@
 //! (OVERNIGHT-DECISIONS.md, entries 31 and 32). Nothing is kept between
 //! requests, except the token check's answers and limits (S-17.10).
 
-pub(crate) mod names;
-pub(crate) mod own_token;
-pub(crate) mod question;
-mod readme;
 mod relay;
 mod routes;
-mod search;
+pub(crate) mod search;
 pub(crate) mod token;
 mod upstream;
 mod validate;
-pub(crate) mod versions;
 
+use crate::download::hub;
+use crate::download::list::Advice;
+use crate::download::list::RepoFile;
+use crate::http::error::ApiError;
+use crate::http::registry::Credential;
+use crate::http::registry::operation::Parameter;
+use crate::http::registry::operation::secret;
+use crate::library::shared::Shared;
+use axum::http::HeaderMap;
+use reqwest::Client;
 use std::fmt;
 use std::path::PathBuf;
 use std::time::Duration;
-
-use axum::http::HeaderMap;
-use reqwest::Client;
-
-use crate::download::hub;
-use crate::download::list::{Advice, RepoFile};
-use crate::http::error::ApiError;
-use crate::http::registry::Credential;
-use crate::http::registry::operation::{Parameter, secret};
-use crate::library::shared::Shared;
-pub(crate) use own_token::OwnToken;
-
 /// How long a search, a model page or a model card may take in all
 /// (S-17.13, S-17.14).
 pub(crate) const LIMIT: Duration = Duration::from_secs(30);
@@ -70,7 +63,7 @@ pub(crate) const TOKEN_PARAMETER: Parameter = Parameter {
 const MAX_TOKEN_CHARS: usize = 512;
 
 /// The version list's disk work, by repo and file list.
-type DiskWork = Shared<(String, Vec<RepoFile>), versions::VersionList>;
+type DiskWork = Shared<(String, Vec<RepoFile>), self::search::VersionList>;
 
 /// Hugging Face as the routes reach it; one per Gateway.
 pub(crate) struct Hf {
@@ -91,9 +84,9 @@ pub(crate) struct Hf {
     /// The version list's disk work, one at a time per repo and list.
     disk: DiskWork,
     /// The token check's memory and limits (S-17.10).
-    checks: validate::Checks,
+    checks: self::validate::Checks,
     /// The relay, with this start's tag (S-17.11, S-4.15).
-    relay: relay::Relay,
+    relay: self::relay::Relay,
 }
 
 impl fmt::Debug for Hf {
@@ -115,7 +108,7 @@ impl Hf {
         own_token: OwnToken,
         models_dir: PathBuf,
     ) -> Result<Self, String> {
-        let relay = relay::Relay::new(&base_url)?;
+        let relay = self::relay::Relay::new(&base_url)?;
         Ok(Self {
             relay,
             base_url,
@@ -125,7 +118,7 @@ impl Hf {
             limit: LIMIT,
             client: hub::client()?,
             disk: Shared::new(),
-            checks: validate::Checks::default(),
+            checks: self::validate::Checks::default(),
         })
     }
 
@@ -247,6 +240,234 @@ fn caller_token(headers: &HeaderMap) -> Result<Option<String>, ApiError> {
     Ok((!token.is_empty()).then(|| token.to_owned()))
 }
 
+use std::sync::Arc;
+use std::sync::PoisonError;
+use std::sync::RwLock;
+/// The Gateway's own token, shared by every holder; `None` when there is
+/// none.
+#[derive(Clone, Default)]
+pub(crate) struct OwnToken(Arc<RwLock<Option<String>>>);
+
+impl OwnToken {
+    /// A shared token holding `token`.
+    pub(crate) fn new(token: Option<String>) -> Self {
+        Self(Arc::new(RwLock::new(token)))
+    }
+
+    /// The token now.
+    pub(crate) fn get(&self) -> Option<String> {
+        self.0
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Swaps in `token` for every holder.
+    pub(crate) fn set(&self, token: Option<String>) {
+        *self.0.write().unwrap_or_else(PoisonError::into_inner) = token;
+    }
+}
+
+impl fmt::Debug for OwnToken {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("OwnToken(..)")
+    }
+}
+
+use crate::download::hub::Body;
+use crate::download::hub::Hub;
+use crate::download::hub::Retry;
+use crate::download::hub::encode_part;
+use crate::download::hub::read_at_most;
+use crate::download::list;
+use serde_json::Value;
+/// How long Hugging Face's model API may take, in all (S-9.18); the file
+/// list has the same, so the whole question ends within it.
+pub(crate) const MODEL_API_LIMIT: Duration = Duration::from_secs(15);
+
+/// The most bytes of a model page read (decision 511): more reads as
+/// `false`.
+pub(crate) const MAX_PAGE: usize = 8 * 1024 * 1024;
+
+/// The tags that show an embedding model (S-9.18).
+const EMBEDDING_TAGS: [&str; 2] = ["sentence-transformers", "feature-extraction"];
+
+/// The pipeline tags that show an embedding model (S-9.18).
+const EMBEDDING_PIPELINES: [&str; 2] = ["sentence-similarity", "feature-extraction"];
+
+/// What Hugging Face says about a repo (S-9.18); `false` where it could
+/// not be asked.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct RepoFacts {
+    /// The repo has a `.gguf` file.
+    pub(crate) gguf: bool,
+    /// The repo has a `.gguf` file whose path holds `mmproj`.
+    pub(crate) vision: bool,
+    /// Its model page shows an embedding model.
+    pub(crate) embedding: bool,
+}
+
+impl Hf {
+    /// What Hugging Face says about `org/repo`, asked with `token` (chosen
+    /// by S-17.5's rule).
+    pub(crate) async fn ask_about(&self, token: Option<&str>, org: &str, repo: &str) -> RepoFacts {
+        ask(self.hub(token), org, repo, MODEL_API_LIMIT).await
+    }
+}
+
+/// What Hugging Face, through `hub`, says about `org/repo`, each lookup
+/// given `limit` in all.
+pub(crate) async fn ask(hub: Hub, org: &str, repo: &str, limit: Duration) -> RepoFacts {
+    // One record of a refused token for the whole question (S-17.6).
+    let hub = hub.retrying(Retry::Load);
+    let files = async {
+        match tokio::time::timeout(limit, list::list(&hub, org, repo)).await {
+            Ok(Ok(files)) => files.into_iter().map(|file| file.path).collect(),
+            Ok(Err(error)) => {
+                tracing::debug!(
+                    "asking about {org}/{repo}: {}",
+                    error.text(&format!("{org}/{repo}"), list::Advice::Settings)
+                );
+                Vec::new()
+            }
+            Err(_) => {
+                tracing::debug!(
+                    "asking about {org}/{repo}: the file list took more than {} seconds",
+                    limit.as_secs()
+                );
+                Vec::new()
+            }
+        }
+    };
+    let embedding = async {
+        tokio::time::timeout(limit, embedding(&hub, org, repo))
+            .await
+            .unwrap_or(false)
+    };
+    let (paths, embedding): (Vec<String>, bool) = tokio::join!(files, embedding);
+    let ggufs: Vec<String> = paths
+        .iter()
+        .map(|path| path.to_ascii_lowercase())
+        .filter(|path| {
+            std::path::Path::new(path)
+                .extension()
+                .is_some_and(|extension| extension == "gguf")
+        })
+        .collect();
+    RepoFacts {
+        gguf: !ggufs.is_empty(),
+        vision: ggufs.iter().any(|path| path.contains("mmproj")),
+        embedding,
+    }
+}
+
+/// Whether the model page of `org/repo` shows an embedding model; `false`
+/// when it cannot be read.
+async fn embedding(hub: &Hub, org: &str, repo: &str) -> bool {
+    let url = format!(
+        "{}/api/models/{}/{}",
+        hub.base(),
+        encode_part(org),
+        encode_part(repo)
+    );
+    let Ok(response) = hub.get(&url, None).await else {
+        return false;
+    };
+    if !response.status().is_success() {
+        return false;
+    }
+    let Ok(Body::Whole(body)) = read_at_most(response, MAX_PAGE).await else {
+        return false;
+    };
+    let Ok(page) = serde_json::from_slice::<Value>(&body) else {
+        return false;
+    };
+    let tagged = page["tags"].as_array().is_some_and(|tags| {
+        tags.iter()
+            .filter_map(Value::as_str)
+            .any(|tag| EMBEDDING_TAGS.contains(&tag))
+    });
+    let pipeline = page["pipeline_tag"]
+        .as_str()
+        .is_some_and(|tag| EMBEDDING_PIPELINES.contains(&tag));
+    tagged || pipeline
+}
+
+use self::upstream::Purpose;
+use self::upstream::broke_off;
+use self::upstream::protect;
+use self::upstream::refusal;
+use self::upstream::within;
+use axum::http::HeaderValue;
+use axum::http::StatusCode;
+use axum::http::header::CONTENT_TYPE;
+use axum::response::Response;
+/// The longest card passed on, in bytes; a longer one is cut there
+/// (S-17.14).
+pub(crate) const MAX_CARD: usize = 1_048_576;
+
+/// The card's media type (S-17.14).
+const MARKDOWN: &str = "text/markdown; charset=utf-8";
+
+/// The header Hugging Face names a refusal's kind in.
+const ERROR_CODE: &str = "x-error-code";
+
+/// The model card at `url` within `limit`, cut at `max` bytes; or the
+/// answer for no card, or the error answer.
+pub(crate) async fn card(hub: &Hub, url: &str, limit: Duration, max: usize) -> Response {
+    within(limit, Purpose::Card, fetch(hub, url, max)).await
+}
+
+/// The call itself.
+async fn fetch(hub: &Hub, url: &str, max: usize) -> Result<Response, ApiError> {
+    let response = self::upstream::ask(hub, url).await?;
+    let status = response.status();
+    if status == StatusCode::NOT_FOUND && no_such_file(response.headers().get(ERROR_CODE)) {
+        return Ok(answer(StatusCode::NOT_FOUND, Vec::new(), None));
+    }
+    if !status.is_success() {
+        return Err(refusal(response).await);
+    }
+    let body = match read_at_most(response, max).await {
+        Ok(hub::Body::Whole(body) | hub::Body::Cut(body)) => body,
+        Err(reason) => return Err(broke_off(&reason)),
+    };
+    Ok(answer(StatusCode::OK, body, Some(MARKDOWN)))
+}
+
+/// Whether Hugging Face's `code` says the repo has no such file
+/// (`EntryNotFound`), which for the card means the repo has none; a
+/// missing repo or revision is a refusal like any other.
+fn no_such_file(code: Option<&HeaderValue>) -> bool {
+    code.is_some_and(|code| code.as_bytes() == b"EntryNotFound")
+}
+
+/// The Gateway's own answer: `status`, `body`, its `content_type` when
+/// there is one, and the browser protections.
+fn answer(status: StatusCode, body: Vec<u8>, content_type: Option<&'static str>) -> Response {
+    let mut answer = Response::new(axum::body::Body::from(body));
+    *answer.status_mut() = status;
+    if let Some(content_type) = content_type {
+        answer
+            .headers_mut()
+            .insert(CONTENT_TYPE, HeaderValue::from_static(content_type));
+    }
+    protect(&mut answer);
+    answer
+}
+
 #[cfg(test)]
 #[path = "hf-tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "hf-own_token-tests.rs"]
+mod own_token_tests;
+
+#[cfg(test)]
+#[path = "hf-question-tests.rs"]
+mod question_tests;
+
+#[cfg(test)]
+#[path = "hf-readme-tests.rs"]
+mod readme_tests;

@@ -2,17 +2,15 @@
 //! 191): before start-up has looked for the program, "not looked yet" is
 //! not "none".
 
-use std::sync::Arc;
-use std::thread;
-use std::time::Duration;
-
-use axum::http::StatusCode;
-
 use super::Asked;
 use crate::llama::find::Source;
 use crate::llama::manage::Manage;
-use crate::llama::manage::job::{Operation, Start};
-
+use crate::llama::manage::Operation;
+use crate::llama::manage::Start;
+use axum::http::StatusCode;
+use std::sync::Arc;
+use std::thread;
+use std::time::Duration;
 fn auto() -> Asked {
     Asked {
         backend: "auto".to_owned(),

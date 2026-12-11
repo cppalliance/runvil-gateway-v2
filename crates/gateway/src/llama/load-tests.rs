@@ -1,8 +1,6 @@
-use std::fs;
-
 use super::bytes_total;
 use crate::llama::scratch::Scratch;
-
+use std::fs;
 #[test]
 fn s10_22_the_bytes_to_load_add_up_a_split_models_parts_and_its_projector() {
     let scratch = Scratch::new("bytes_total");
@@ -37,7 +35,7 @@ fn s2_18_s11_19_a_load_whose_template_file_has_no_device_starts_no_model_server(
     use std::time::Duration;
 
     use super::{Loader, Outcome};
-    use crate::library::browse::drives::{Fake, StandIn};
+    use crate::library::browse::{Fake, StandIn};
     use crate::llama::models::{Models, State};
     use crate::settings::{LocalModel, Written};
     // A remembered network drive that is not connected now: handing the
@@ -52,7 +50,7 @@ fn s2_18_s11_19_a_load_whose_template_file_has_no_device_starts_no_model_server(
     let loader = Loader {
         logs_dir: scratch.join("logs"),
         secrets: crate::log::Secrets::default(),
-        ports: crate::llama::port::Ports::default(),
+        ports: crate::llama::server::Ports::default(),
         limits: std::sync::Mutex::new(crate::llama::server::Limits {
             stall: Duration::from_secs(5),
             max: Duration::from_secs(5),
@@ -99,7 +97,7 @@ fn s11_18_s1_18_a_crashed_model_servers_template_file_is_deleted() {
 
     use crate::llama::models::Models;
     use crate::llama::options::LoadOptions;
-    use crate::llama::server::template_file::{Override, put};
+    use crate::llama::server::{Override, put};
 
     let scratch = Scratch::new("crash-template");
     let template = scratch.join("override-m-62c66a7a.jinja");
@@ -145,7 +143,7 @@ fn s10_23_s1_2_a_failed_load_ends_its_own_progress_text_and_leaves_another_s() {
     let loader = Loader {
         logs_dir: scratch.join("logs"),
         secrets: crate::log::Secrets::default(),
-        ports: crate::llama::port::Ports::default(),
+        ports: crate::llama::server::Ports::default(),
         limits: Mutex::new(crate::llama::server::Limits {
             stall: Duration::from_secs(5),
             max: Duration::from_secs(5),

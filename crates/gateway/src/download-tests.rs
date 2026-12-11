@@ -1,14 +1,22 @@
-use std::fs;
-
-use reqwest::{StatusCode, Url};
-
-use super::hub::{Hub, encode_part, encode_path};
-use super::list::{Advice, RepoFile, next_link, status_text};
-use super::record::{self, Record, has_counted_copy, record_path};
-use super::{fetch, is_path_or_link, progress_text};
+use super::fetch;
+use super::hub::Hub;
+use super::hub::encode_part;
+use super::hub::encode_path;
+use super::is_path_or_link;
+use super::list::Advice;
+use super::list::RepoFile;
+use super::list::next_link;
+use super::list::status_text;
+use super::progress_text;
+use super::record;
+use super::record::Record;
+use super::record::has_counted_copy;
+use super::record::record_path;
 use crate::llama::scratch::Scratch;
 use crate::llama::server::CANCELLED;
-
+use reqwest::StatusCode;
+use reqwest::Url;
+use std::fs;
 fn may_carry(base: &str, url: &str) -> bool {
     Hub::new(base, Some("t"))
         .unwrap()

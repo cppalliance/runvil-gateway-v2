@@ -1,19 +1,22 @@
 //! Trying a new build, putting it in place safely and repairing an
 //! interrupted install (S-13.13, S-13.14, S-13.15).
 
+use crate::llama::find as record;
+use crate::llama::find::PROGRAM;
+use crate::llama::job::Tree;
 use std::collections::VecDeque;
 use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
-use std::process::{Child, Command, ExitStatus, Stdio};
+use std::path::Path;
+use std::path::PathBuf;
+use std::process::Child;
+use std::process::Command;
+use std::process::ExitStatus;
+use std::process::Stdio;
 use std::sync::mpsc;
 use std::thread;
-use std::time::{Duration, Instant};
-
-use super::find::PROGRAM;
-use super::job::Tree;
-use super::record;
-
+use std::time::Duration;
+use std::time::Instant;
 /// How long a new build's `--version` may take (S-13.13).
 pub(crate) const VERSION_LIMIT: Duration = Duration::from_secs(60);
 
@@ -162,7 +165,7 @@ fn run_stopping(
             Stdio::piped()
         });
     let (mut child, tree) = if bounds.tree {
-        let (child, tree) = super::job::spawn_tree(&mut command)
+        let (child, tree) = crate::llama::job::spawn_tree(&mut command)
             .map_err(|error| (error.to_string(), String::new()))?;
         (child, Some(tree))
     } else {

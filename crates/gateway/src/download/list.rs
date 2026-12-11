@@ -12,12 +12,14 @@
 //! [`MAX_PAGE_BYTES`], and a list stops at [`MAX_ENTRIES`] entries or
 //! `MAX_PAGES` pages, so a hostile answer can never fill the memory.
 
+use crate::download::hub::Body;
+use crate::download::hub::Hub;
+use crate::download::hub::encode_part;
+use crate::download::hub::read_at_most;
 use reqwest::StatusCode;
-use reqwest::header::{HeaderMap, LINK};
+use reqwest::header::HeaderMap;
+use reqwest::header::LINK;
 use serde::Deserialize;
-
-use super::hub::{Body, Hub, encode_part, read_at_most};
-
 /// The most pages one list follows, so a `Link` loop cannot run forever.
 const MAX_PAGES: usize = 10_000;
 

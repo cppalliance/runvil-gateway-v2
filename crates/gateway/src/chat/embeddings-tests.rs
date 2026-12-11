@@ -1,18 +1,25 @@
 //! `POST /v1/embeddings` through the real route table (S-15.31, S-15.32,
 //! S-15.35, S-15.38, S-16.5, C-11.3).
 
-use std::sync::Arc;
-
-use serde_json::{Value, json};
-
-use super::fake_server::{
-    Answer, SERVER_KEY, asked, error, gate_with, json_reply, model_server, text,
-};
+use super::fake_server::Answer;
+use super::fake_server::SERVER_KEY;
+use super::fake_server::asked;
+use super::fake_server::error;
+use super::fake_server::gate_with;
+use super::fake_server::json_reply;
+use super::fake_server::model_server;
+use super::fake_server::text;
 use crate::http::Gate;
 use crate::http::tests::call;
-use crate::llama::models::{Fields, FileFacts, Listing, ModelKind, Upstream};
-use crate::llama::template::Thinking;
-
+use crate::llama::models::Fields;
+use crate::llama::models::FileFacts;
+use crate::llama::models::Listing;
+use crate::llama::models::ModelKind;
+use crate::llama::models::Upstream;
+use crate::llama::template_check::Thinking;
+use serde_json::Value;
+use serde_json::json;
+use std::sync::Arc;
 /// A gate knowing `local` models (each ready on its port, as chat models
 /// except the `embedding` ones) and the online models `online`.
 fn gate_for(local: &[(&str, u16)], embedding: &[&str], online: &[&str]) -> Arc<Gate> {

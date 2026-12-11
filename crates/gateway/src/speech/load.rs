@@ -18,23 +18,31 @@
 //! ([`super::stand_in`]), the stand-in pins are checked and the stand-in
 //! engine runs instead of the downloaded library.
 
+use crate::download::hub::Hub;
+use crate::download::progress_text;
+use crate::hf::OwnToken;
+use crate::progress::Kind;
+use crate::progress::Progress;
+use crate::progress::Task;
+use crate::settings::Backend;
+use crate::settings::Role;
+use crate::settings::SpeechModel;
+use crate::settings::Stt;
+use crate::speech::Speech;
+use crate::speech::backend::WhisperConfig;
+use crate::speech::backend::WhisperModelFactory;
+use crate::speech::engine::EnginePolicy;
+use crate::speech::files;
+use crate::speech::files as choice;
+use crate::speech::files::Build;
+use crate::speech::files::VOICE_ACTIVITY_SHA256;
+use crate::speech::runtime::Silero;
+use crate::speech::runtime::SpeechRuntime;
 use std::fmt;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
-
-use super::files::{self, VOICE_ACTIVITY_SHA256, builds::Build, choice};
-use super::runtime::{Silero, SpeechRuntime};
-use crate::download::hub::Hub;
-use crate::download::progress_text;
-use crate::hf::OwnToken;
-use crate::progress::{Kind, Progress, Task};
-use crate::settings::speech::{Backend, Role, SpeechModel, Stt};
-use crate::speech::Speech;
-use crate::speech::backend::{WhisperConfig, WhisperModelFactory};
-use crate::speech::engine::EnginePolicy;
-
 /// What the speech load needs, from the settings read at start.
 #[derive(Debug, Clone)]
 pub(crate) struct Setup {
@@ -221,7 +229,7 @@ impl Speech {
         let tools = crate::system::hardware::Tools::from_env(|name| std::env::var_os(name));
         let build = choice::chosen(setup.stt.backend, &tools.nvidia)
             .map_err(|reason| (Step::Runtime, reason))?;
-        let stand_in = super::stand_in::pins();
+        let stand_in = crate::speech::stand_in::pins();
         let pins = stand_in
             .as_ref()
             .map_or((build.sha256, VOICE_ACTIVITY_SHA256), |pins| {
@@ -357,7 +365,7 @@ fn stand_in_engine(
     files: &Files,
     stand_in: bool,
 ) -> Option<Result<SpeechRuntime, String>> {
-    use super::stand_in::{Loudness, StandInFactory};
+    use crate::speech::stand_in::{Loudness, StandInFactory};
     if !stand_in {
         return None;
     }

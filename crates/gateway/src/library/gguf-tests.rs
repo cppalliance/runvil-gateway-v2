@@ -1,8 +1,12 @@
-use std::time::{Duration, Instant};
-
-use super::{Header, READ_LIMIT, TEMPLATE_LIMIT, parse, read, template};
+use super::Header;
+use super::READ_LIMIT;
+use super::TEMPLATE_LIMIT;
+use super::parse;
+use super::read;
+use super::template;
 use crate::llama::scratch::Scratch;
-
+use std::time::Duration;
+use std::time::Instant;
 /// A GGUF header under construction, little-endian, version 3.
 pub(crate) struct Builder {
     kv: Vec<u8>,

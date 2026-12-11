@@ -1,5 +1,4 @@
 use super::*;
-
 fn release(number: u32) -> NoteRelease {
     NoteRelease {
         tag_name: format!("b{number}"),

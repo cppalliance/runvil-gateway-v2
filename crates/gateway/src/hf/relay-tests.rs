@@ -1,13 +1,18 @@
-use std::fmt::Write as _;
-use std::time::Duration;
-
-use hmac::{Hmac, KeyInit as _, Mac as _};
+use super::KEY_BYTES;
+use super::Relay;
+use super::link_host;
+use super::path_allowed;
+use super::rewrite_link;
+use super::tag_of;
+use super::target;
+use crate::download::hub::Hub;
+use hmac::Hmac;
+use hmac::KeyInit as _;
+use hmac::Mac as _;
 use reqwest::Url;
 use sha2::Sha256;
-
-use super::{KEY_BYTES, Relay, link_host, path_allowed, rewrite_link, tag_of, target};
-use crate::download::hub::Hub;
-
+use std::fmt::Write as _;
+use std::time::Duration;
 const KEY: [u8; KEY_BYTES] = [7; KEY_BYTES];
 
 #[test]

@@ -10,11 +10,18 @@
 //! it is" when the file's value, shown as `GET /admin/config` shows it
 //! (a key as `"***"`), equals the one sent; `null` leaves a key out.
 
-use serde_json::{Map, Value as Json};
-use toml_edit::{Array, ArrayOfTables, DocumentMut, InlineTable, Item, Table, TableLike, Value};
-
-use crate::settings::view::config::{self, Values};
-
+use crate::settings::view as config;
+use crate::settings::view::Values;
+use serde_json::Map;
+use serde_json::Value as Json;
+use toml_edit::Array;
+use toml_edit::ArrayOfTables;
+use toml_edit::DocumentMut;
+use toml_edit::InlineTable;
+use toml_edit::Item;
+use toml_edit::Table;
+use toml_edit::TableLike;
+use toml_edit::Value;
 /// The top-level sections in the order S-2.1 gives for a section an apply
 /// adds.
 const ORDER: &[&str] = &[
@@ -407,6 +414,487 @@ fn place_new_sections(root: &mut Table, before: &[String]) {
     }
 }
 
+use crate::settings::dot_env::resolve;
+use crate::settings::problem::Place;
+use crate::settings::problem::Problem;
+use crate::settings::problem::Problems;
+use crate::settings::stage::secrets::address;
+use crate::settings::stage::secrets::address_sent;
+use crate::settings::view::label;
+use toml::Value as Toml;
+/// How to fix a reference a staged write may not write (E-1.5).
+pub(crate) const HINT: &str =
+    "References can only be written by editing gateway.toml by hand; send the key itself instead.";
+
+/// Whether `text` names a variable as the file's values are read (S-2.3):
+/// a `${` not written `$${`, closed or not.
+pub(crate) fn names_a_variable(text: &str) -> bool {
+    resolve(text, &|_| None).is_err()
+}
+
+/// Which table is being walked, for the places its position settles.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Within {
+    /// The document itself.
+    Top,
+    /// `[tools]`.
+    Tools,
+    /// Any other.
+    Other,
+}
+
+/// The rules of a table (or of each entry of a list of entries).
+#[derive(Debug, Clone, Copy, Default)]
+struct Rules {
+    /// Whether its `base_url` must be the current one for a reference in
+    /// it to be kept.
+    addressed: bool,
+    /// Whether it is an online model, whose connections must be the same.
+    online: bool,
+}
+
+/// The kind of the value at `key` in a table that is `within`, and its
+/// rules.
+fn rules_of(within: Within, key: &str) -> (Within, Rules) {
+    let rules = |addressed, online| Rules { addressed, online };
+    match (within, key) {
+        (Within::Top, "tools") => (Within::Tools, Rules::default()),
+        (Within::Tools, "web_search") | (Within::Top, "endpoint") => {
+            (Within::Other, rules(true, false))
+        }
+        (Within::Top, "model") => (Within::Other, rules(false, true)),
+        _ => (Within::Other, Rules::default()),
+    }
+}
+
+/// Where a value is: the setting as messages name it, and its place in
+/// the document sent.
+type At<'a> = (&'a str, &'a Place);
+
+/// `name.more`, or `more` at the top.
+fn joined(name: &str, more: &str) -> String {
+    if name.is_empty() {
+        more.to_owned()
+    } else {
+        format!("{name}.{more}")
+    }
+}
+
+/// The entry labelled `named` in the list `list`, as JSON or TOML.
+fn labelled<'a, T>(
+    list: impl IntoIterator<Item = &'a T>,
+    named: &str,
+    fields: impl Fn(&'a T) -> Option<(Option<&'a str>, Option<&'a str>)>,
+) -> Option<&'a T>
+where
+    T: 'a,
+{
+    list.into_iter().enumerate().find_map(|(index, item)| {
+        let (id, name) = fields(item)?;
+        (label(id, name, index) == named).then_some(item)
+    })
+}
+
+/// The `id` and `name` of a TOML entry.
+fn toml_fields(item: &Toml) -> Option<(Option<&str>, Option<&str>)> {
+    let item = item.as_table()?;
+    Some((
+        item.get("id").and_then(Toml::as_str),
+        item.get("name").and_then(Toml::as_str),
+    ))
+}
+
+/// The `id` and `name` of a JSON entry.
+fn json_fields(item: &serde_json::Value) -> Option<(Option<&str>, Option<&str>)> {
+    let item = item.as_object()?;
+    Some((
+        item.get("id").and_then(serde_json::Value::as_str),
+        item.get("name").and_then(serde_json::Value::as_str),
+    ))
+}
+
+/// One walk of a document sent against the current settings.
+struct Walk<'a> {
+    /// The document sent.
+    sent: &'a Map<String, serde_json::Value>,
+    /// The current settings.
+    current: &'a toml::Table,
+    /// The problems found.
+    problems: Problems,
+}
+
+impl Walk<'_> {
+    /// Whether the connection `id` has the same address sent as now.
+    fn same_connection(&self, id: &str) -> bool {
+        let sent = self
+            .sent
+            .get("endpoint")
+            .and_then(serde_json::Value::as_array)
+            .and_then(|list| labelled(list, id, json_fields))
+            .and_then(serde_json::Value::as_object)
+            .map(|entry| entry.get("base_url").cloned());
+        let now = self
+            .current
+            .get("endpoint")
+            .and_then(Toml::as_array)
+            .and_then(|list| labelled(list, id, toml_fields))
+            .and_then(Toml::as_table)
+            .map(address);
+        sent == now
+    }
+
+    /// `had` when the table `sent` holds what it holds at the same place:
+    /// the same address, and for an online model the same connections at
+    /// the same addresses.
+    fn kept<'h>(
+        &self,
+        had: Option<&'h toml::Table>,
+        sent: &Map<String, serde_json::Value>,
+        rules: Rules,
+    ) -> Option<&'h toml::Table> {
+        let had = had
+            .filter(|had| !rules.addressed || address(had) == address_sent(sent.get("base_url")))?;
+        if rules.online {
+            let names = sent.get("endpoints").and_then(serde_json::Value::as_array);
+            let ids: Vec<&str> = names
+                .into_iter()
+                .flatten()
+                .filter_map(serde_json::Value::as_str)
+                .collect();
+            let before: Vec<&str> = had
+                .get("endpoints")
+                .and_then(Toml::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(Toml::as_str)
+                .collect();
+            if ids != before || !ids.iter().all(|id| self.same_connection(id)) {
+                return None;
+            }
+        }
+        Some(had)
+    }
+
+    /// Each reference in the table `sent`, which is `within`, that `had`
+    /// (the current table at the same place) does not hold.
+    fn table(
+        &mut self,
+        sent: &Map<String, serde_json::Value>,
+        had: Option<&toml::Table>,
+        within: Within,
+        (name, place): At<'_>,
+    ) {
+        for (key, value) in sent {
+            let here = joined(name, key);
+            let at = place.clone().then(key);
+            let had = had.and_then(|had| had.get(key));
+            self.value(value, had, rules_of(within, key), (&here, &at));
+        }
+    }
+
+    /// [`Walk::table`] for `value`, where the current settings hold `had`;
+    /// its kind and rules.
+    fn value(
+        &mut self,
+        value: &serde_json::Value,
+        had: Option<&Toml>,
+        (within, rules): (Within, Rules),
+        (name, place): At<'_>,
+    ) {
+        match value {
+            serde_json::Value::String(text) => {
+                if names_a_variable(text) && had.and_then(Toml::as_str) != Some(text.as_str()) {
+                    let message = format!(
+                        "{name}: a ${{...}} reference can only be added by editing gateway.toml"
+                    );
+                    self.problems
+                        .add(Problem::at(place.clone(), message).hinted(HINT));
+                }
+            }
+            serde_json::Value::Object(sent) => {
+                let had = self.kept(had.and_then(Toml::as_table), sent, rules);
+                self.table(sent, had, within, (name, place));
+            }
+            serde_json::Value::Array(items) => {
+                let had = had.and_then(Toml::as_array);
+                for (index, item) in items.iter().enumerate() {
+                    let at = place.clone().at(index);
+                    if let serde_json::Value::Object(entry) = item {
+                        let named = label(
+                            entry.get("id").and_then(serde_json::Value::as_str),
+                            entry.get("name").and_then(serde_json::Value::as_str),
+                            index,
+                        );
+                        let before = had
+                            .and_then(|had| labelled(had, &named, toml_fields))
+                            .and_then(Toml::as_table);
+                        let before = self.kept(before, entry, rules);
+                        let here = joined(name, &named);
+                        self.table(entry, before, Within::Other, (&here, &at));
+                    } else {
+                        let here = format!("{name}[{}]", index + 1);
+                        let had = had.and_then(|had| had.get(index));
+                        let plain = (Within::Other, Rules::default());
+                        self.value(item, had, plain, (&here, &at));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// The problems of each `${NAME}` reference `sent` (the document sent)
+/// puts where `current` does not already hold it.
+pub(crate) fn added(sent: &Map<String, serde_json::Value>, current: &toml::Table) -> Problems {
+    let mut walk = Walk {
+        sent,
+        current,
+        problems: Problems::default(),
+    };
+    walk.table(sent, Some(current), Within::Top, ("", &Place::whole()));
+    walk.problems
+}
+
+use crate::settings::model as model_edits;
+use crate::settings::problem::Refused;
+use crate::settings::stage::DOCUMENT;
+use crate::settings::stage::Place as Staging;
+use crate::settings::stage::Refusal;
+use crate::settings::stage::SET_BY_ENVIRONMENT_HINT;
+use crate::settings::view as hf_cache;
+use crate::settings::view::entries::SETTINGS;
+/// The value at `name` (`<section>.<key>`, with the section's own dots) in
+/// `object`.
+pub(super) fn at<'a>(
+    object: &'a Map<String, serde_json::Value>,
+    name: &str,
+) -> Option<&'a serde_json::Value> {
+    let mut parts = name.split('.');
+    let mut value = object.get(parts.next()?)?;
+    for part in parts {
+        value = value.as_object()?.get(part)?;
+    }
+    Some(value).filter(|value| !value.is_null())
+}
+
+/// The settings `sent` (the document sent) changes that only a hand edit
+/// may change, each with where it is (E-1.5): those of S-2.11 compared with
+/// `disk` as `GET /admin/config` shows it, then each model's `env` the
+/// staged file `staged` adds, changes or removes (S-11.24).
+pub(crate) fn hand_edits(
+    sent: &Map<String, serde_json::Value>,
+    disk: &toml::Table,
+    staged: &toml::Table,
+) -> Vec<(String, Place)> {
+    let shown = config::object(disk, &|text| text.to_owned());
+    let mut names: Vec<(String, Place)> = SETTINGS
+        .iter()
+        .filter(|setting| setting.hand_edit)
+        .filter(|setting| at(sent, setting.name) != at(&shown, setting.name))
+        .map(|setting| (setting.name.to_owned(), Place::setting(setting.name)))
+        .collect();
+    names.extend(
+        model_edits::env_changes(staged, disk)
+            .into_iter()
+            .map(|(index, name)| {
+                let place = Place::item("local_model", index).then("env");
+                (format!("local_model.{name}.env"), place)
+            }),
+    );
+    names
+}
+
+/// The text written at `[hf] <key>` in `table`, when it is text.
+fn hf_text<'a>(table: &'a toml::Table, key: &str) -> Option<&'a str> {
+    table.get("hf")?.as_table()?.get(key)?.as_str()
+}
+
+/// The variable that decides `[hf] cache_dir` when the document `sent`
+/// gives it a value while `disk` leaves it out (blank counts as left out):
+/// `HF_HUB_CACHE` or `HF_HOME`, read through `var`. Sending it blank, as
+/// `GET /admin/config` shows a blank one, is not a value.
+pub(crate) fn cache_set_by(
+    sent: &Map<String, serde_json::Value>,
+    disk: &toml::Table,
+    var: &dyn Fn(&str) -> Option<String>,
+) -> Option<&'static str> {
+    let in_file = hf_text(disk, "cache_dir").is_some_and(|text| !text.trim().is_empty());
+    let given = at(sent, "hf.cache_dir")
+        .is_some_and(|value| value.as_str().is_none_or(|text| !text.trim().is_empty()));
+    if in_file || !given {
+        return None;
+    }
+    hf_cache::set_by(false, var)
+}
+
+/// Whether `sent` (the document sent) changes `[server] log_level` from
+/// `disk` while `RUST_LOG` (read through `var_os`, as it is) is there and
+/// decides it (E-1.23); the value on disk sent back is no change.
+pub(crate) fn log_level_set_by(
+    sent: &Map<String, serde_json::Value>,
+    disk: &toml::Table,
+    var_os: &dyn Fn(&str) -> Option<std::ffi::OsString>,
+) -> bool {
+    let decides = crate::log::set_by_environment(var_os("RUST_LOG").as_deref());
+    let shown = config::object(disk, &|text| text.to_owned());
+    decides && at(sent, LOG_LEVEL) != at(&shown, LOG_LEVEL)
+}
+
+/// Whether `sent` changes `[server] cloud_models_url` from `disk` while
+/// `RUNVIL_MODELS_SHEET_URL` (read through `var_os`) decides it (E-1.23).
+pub(crate) fn sheet_address_set_by(
+    sent: &Map<String, serde_json::Value>,
+    disk: &toml::Table,
+    var_os: &dyn Fn(&str) -> Option<std::ffi::OsString>,
+) -> bool {
+    let decides =
+        crate::download::sheet::decided(var_os(crate::download::sheet::VARIABLE)).is_some();
+    let shown = config::object(disk, &|text| text.to_owned());
+    decides && at(sent, SHEET_ADDRESS) != at(&shown, SHEET_ADDRESS)
+}
+
+/// The cloud model sheet's address setting (E-1.23).
+pub(crate) const SHEET_ADDRESS: &str = "server.cloud_models_url";
+
+/// The log level's setting (E-1.23).
+pub(crate) const LOG_LEVEL: &str = "server.log_level";
+
+/// Whether `HF_TOKEN` (read through `var`) decides the Hugging Face token:
+/// it is set and `disk` gives no token (none, blank, or a reference with
+/// no value; S-2.2).
+pub(crate) fn token_set_by(disk: &toml::Table, var: &dyn Fn(&str) -> Option<String>) -> bool {
+    let in_file = hf_text(disk, "token")
+        .and_then(|text| crate::settings::dot_env::resolve(text, var).ok())
+        .is_some_and(|token| !token.trim().is_empty());
+    !in_file && var("HF_TOKEN").is_some_and(|token| !token.trim().is_empty())
+}
+
+/// The 422 `set_by_environment` with `message`, pointing at `at`.
+pub(super) fn one(at: Place, message: String) -> Refusal {
+    let mut problems = Problems::default();
+    problems.add(Problem::at(at, message.clone()).hinted(SET_BY_ENVIRONMENT_HINT));
+    Refusal::SetByEnvironment(Refused {
+        message,
+        errors: problems.listed(Some(DOCUMENT)),
+    })
+}
+
+/// S-2.7's refusals of a change to a setting an environment variable
+/// decides: `[hf] cache_dir`, the log level and the cloud model sheet's
+/// address (E-1.23).
+pub(super) fn set_by_environment(
+    sent: &Map<String, serde_json::Value>,
+    disk: &toml::Table,
+    place: &Staging<'_>,
+) -> Option<Refusal> {
+    if let Some(name) = cache_set_by(sent, disk, place.var) {
+        return Some(one(
+            Place::key(&["hf", "cache_dir"]),
+            format!("The Hugging Face cache location is set by the environment variable {name}."),
+        ));
+    }
+    if log_level_set_by(sent, disk, place.var_os) {
+        let message = "The log level is set by the environment variable RUST_LOG.";
+        return Some(one(
+            Place::key(&["server", "log_level"]),
+            message.to_owned(),
+        ));
+    }
+    if sheet_address_set_by(sent, disk, place.var_os) {
+        let message = "The cloud model sheet's address is set by the environment variable RUNVIL_MODELS_SHEET_URL.";
+        return Some(one(
+            Place::key(&["server", "cloud_models_url"]),
+            message.to_owned(),
+        ));
+    }
+    None
+}
+
+/// Whether staging `after` turns the public address on (S-3.21):
+/// `[server] public_tunnel` is true in it and was not in `before`, the
+/// staged edit so far, else the settings file on disk (a hand edit is the
+/// owner's own).
+pub(super) fn turns_tunnel_on(before: &toml::Table, after: &toml::Table) -> bool {
+    let on = |table: &toml::Table| {
+        table
+            .get("server")
+            .and_then(|server| server.get("public_tunnel"))
+            .and_then(toml::Value::as_bool)
+            == Some(true)
+    };
+    on(after) && !on(before)
+}
+
+#[cfg(test)]
+mod refusals_tests {
+    use serde_json::json;
+
+    use super::{cache_set_by, hand_edits, token_set_by};
+
+    fn table(text: &str) -> toml::Table {
+        text.parse().unwrap()
+    }
+
+    fn object(value: &serde_json::Value) -> serde_json::Map<String, serde_json::Value> {
+        value.as_object().unwrap().clone()
+    }
+
+    #[test]
+    fn s2_11_s11_24_hand_edit_settings_compared_with_the_disk() {
+        let disk = table(
+            "[server]\nbind = \"127.0.0.1:0\"\napi_key = \"secret-key\"\n\
+             [[local_model]]\nname = \"m\"\nsource = \"a\"\nenv = { A = \"1\" }\n",
+        );
+        // Left as on disk (the key as `GET /admin/config` shows it).
+        let same = object(&json!({"server": {"bind": "127.0.0.1:0", "api_key": "***"}}));
+        assert!(hand_edits(&same, &disk, &disk).is_empty());
+        let changed = object(&json!({"server": {"bind": "0.0.0.0:1", "api_key": "other",
+            "trust_loopback": false}, "hf": {"base_url": "https://x.example"}}));
+        let staged = table("[[local_model]]\nname = \"m\"\nsource = \"a\"\n");
+        let names: Vec<String> = hand_edits(&changed, &disk, &staged)
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "server.bind",
+                "server.api_key",
+                "server.trust_loopback",
+                "hf.base_url",
+                "local_model.m.env"
+            ]
+        );
+    }
+
+    #[test]
+    fn s2_17_s2_2_a_variable_decides_only_while_the_file_leaves_it_out() {
+        let var = |name: &str| (name == "HF_HOME" || name == "HF_TOKEN").then(|| "x".to_owned());
+        let none = |_: &str| None;
+        let empty = table("[hf]\ncache_dir = \"\"\n");
+        let sent = object(&json!({"hf": {"cache_dir": "C:/cache"}}));
+        assert_eq!(cache_set_by(&sent, &empty, &var), Some("HF_HOME"));
+        assert_eq!(cache_set_by(&sent, &empty, &none), None);
+        let blank = object(&json!({"hf": {"cache_dir": ""}}));
+        assert_eq!(cache_set_by(&blank, &empty, &var), None);
+        let written = table("[hf]\ncache_dir = \"C:/hub\"\n");
+        assert_eq!(cache_set_by(&sent, &written, &var), None);
+        assert!(token_set_by(&empty, &var));
+        assert!(token_set_by(&table("[hf]\ntoken = \"${NONE}\"\n"), &var));
+        assert!(!token_set_by(&table("[hf]\ntoken = \"t\"\n"), &var));
+        assert!(!token_set_by(&empty, &none));
+    }
+}
+
 #[cfg(test)]
 #[path = "document-tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "document-references-tests.rs"]
+mod references_tests;
+
+#[cfg(test)]
+#[path = "document-refusals-tunnel_on-tests.rs"]
+mod tunnel_on_tests;

@@ -1,11 +1,10 @@
-use std::sync::Arc;
-use std::time::Instant;
-
-use serde_json::{Map, Value, json};
-
 use super::Monitor;
 use crate::log::Secrets;
-
+use serde_json::Map;
+use serde_json::Value;
+use serde_json::json;
+use std::sync::Arc;
+use std::time::Instant;
 pub(crate) const CHAT: &str = "/v1/chat/completions";
 
 pub(crate) fn body(value: Value) -> Map<String, Value> {
@@ -162,5 +161,5 @@ fn s21_23_clear_keeps_running_rows() {
     assert_eq!(left[0].0.id, running.id());
     // Still recorded to its end.
     drop(running);
-    assert_eq!(monitor.entries()[0].0.status, super::row::Status::Cancelled);
+    assert_eq!(monitor.entries()[0].0.status, super::Status::Cancelled);
 }

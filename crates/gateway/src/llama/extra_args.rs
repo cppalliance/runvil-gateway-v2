@@ -4,10 +4,10 @@
 //! A **checked** list (one a staged edit adds or changes) is refused at its
 //! first problem, in S-11.15's order ([`check`]): its size; each item as
 //! it is walked ([`step_2`]: control characters, options the Gateway
-//! manages ([`managed`]), values with no option before them, spaces around
+//! manages (`managed`), values with no option before them, spaces around
 //! an option, `--option=value`); `--control-vector-layer-range`'s two
-//! values; on Windows its length as one command line ([`quote`]); the
-//! values the Gateway reads, each at its last use ([`values`]); and files
+//! values; on Windows its length as one command line (`quote`); the
+//! values the Gateway reads, each at its last use (`values`); and files
 //! on other computers or in other apps' private folders ([`files`]).
 //!
 //! A list **written by hand** in `gateway.toml` is the owner's: it gets
@@ -19,14 +19,9 @@
 //! for a staged edit. Everything is judged from the text alone; nothing is
 //! looked at on disk.
 
-pub(crate) mod managed;
-pub(crate) mod quote;
-mod values;
-
+use crate::settings::is_network_path;
+use crate::settings::protected;
 use std::path::Path;
-
-use crate::settings::{is_network_path, protected};
-
 /// The most items a checked list may hold (S-11.15).
 pub(crate) const MAX_ITEMS: usize = 256;
 
@@ -209,14 +204,14 @@ fn check_on(list: &[String], windows: bool) -> Result<(), String> {
         return Err(format!("llama-server flag '{RANGE}' takes two values"));
     }
     if windows {
-        let length = quote::command_line_length(list);
+        let length = self::command_line_length(list);
         if length > WINDOWS_COMMAND_BUDGET {
             return Err(format!(
                 "extra llama-server args are too long for a Windows command line ({length} characters after quoting, limit {WINDOWS_COMMAND_BUDGET})"
             ));
         }
     }
-    values::check(&uses)?;
+    self::check_values(&uses)?;
     files(list)
 }
 
@@ -246,7 +241,7 @@ fn step_2(list: &[String]) -> Result<(), String> {
             room -= 1;
             continue;
         };
-        if let Some(refusal) = managed::refusal(&found.name) {
+        if let Some(refusal) = self::refusal(&found.name) {
             return Err(refusal);
         }
         if found.trimmed != item {
@@ -311,6 +306,256 @@ fn file_value(name: &str, value: &str) -> Result<(), String> {
         return Err(format!(
             "llama-server flag '{name}' names a file inside another app's private folder, which the Gateway never reads or writes"
         ));
+    }
+    Ok(())
+}
+
+/// The options the Gateway manages (S-11.15).
+pub(crate) const MANAGED: &[&str] = &[
+    // The model and slots.
+    "-np",
+    "--parallel",
+    "--n-parallel",
+    "-m",
+    "--model",
+    "-a",
+    "--alias",
+    "-mu",
+    "--model-url",
+    "-dr",
+    "--docker-repo",
+    "-hf",
+    "-hfr",
+    "--hf-repo",
+    "-hff",
+    "--hf-file",
+    "-hfv",
+    "-hfrv",
+    "--hf-repo-v",
+    "-hffv",
+    "--hf-file-v",
+    "-hft",
+    "--hf-token",
+    "-mmu",
+    "--mmproj-url",
+    // Network and keys.
+    "--host",
+    "--port",
+    "--path",
+    "--api-prefix",
+    "--reuse-port",
+    "--api-key",
+    "--api-key-file",
+    "--ssl-key-file",
+    "--ssl-cert-file",
+    // The model server's own web page.
+    "--webui",
+    "--no-webui",
+    "--ui",
+    "--no-ui",
+    "--ui-config",
+    "--webui-config",
+    "--ui-config-file",
+    "--webui-config-file",
+    "--ui-mcp-proxy",
+    "--webui-mcp-proxy",
+    "--no-ui-mcp-proxy",
+    "--no-webui-mcp-proxy",
+    // Router mode.
+    "--models-dir",
+    "--models-preset",
+    "--models-max",
+    "--models-autoload",
+    "--no-models-autoload",
+    // Model type and tools.
+    "--embedding",
+    "--embeddings",
+    "--rerank",
+    "--reranking",
+    "--pooling",
+    "--tools",
+    "-ag",
+    "--agent",
+    "-no-ag",
+    "--no-agent",
+    "--tools-runtime",
+    "--mcp-servers-config",
+    "--mcp-servers-json",
+    // Cross-site access.
+    "--cors-origins",
+    "--cors-headers",
+    "--cors-methods",
+    "--cors-credentials",
+    "--no-cors-credentials",
+    // Files the model server writes.
+    "--media-path",
+    "--log-file",
+    "--log-disable",
+    "--slot-save-path",
+    // Options that only print and exit.
+    "-h",
+    "--help",
+    "--usage",
+    "--version",
+    "--list-devices",
+    "-cl",
+    "--cache-list",
+    "--completion-bash",
+];
+
+/// The options whose refusal says to set `parallel` instead.
+const SLOTS: [&str; 3] = ["-np", "--parallel", "--n-parallel"];
+
+/// S-11.15's refusal of the option named `name`, when the Gateway manages
+/// it.
+pub(crate) fn refusal(name: &str) -> Option<String> {
+    if !MANAGED.contains(&name) {
+        return None;
+    }
+    let hint = if SLOTS.contains(&name) {
+        "; set parallel instead"
+    } else {
+        ""
+    };
+    Some(format!(
+        "llama-server flag '{name}' is managed by the Gateway and cannot be passed as an extra arg{hint}"
+    ))
+}
+
+/// `item` quoted the Windows way: in quotes when it has a space or tab or
+/// is empty; a quote preceded by a backslash; backslashes before a quote,
+/// or before the closing quote, doubled.
+pub(crate) fn quoted(item: &str) -> String {
+    let wrap = item.is_empty() || item.contains([' ', '\t']);
+    let mut out = String::with_capacity(item.len() + 2);
+    if wrap {
+        out.push('"');
+    }
+    let mut backslashes = 0_usize;
+    for c in item.chars() {
+        match c {
+            '\\' => backslashes += 1,
+            '"' => {
+                out.push_str(&"\\".repeat(backslashes * 2 + 1));
+                out.push('"');
+                backslashes = 0;
+            }
+            _ => {
+                out.push_str(&"\\".repeat(backslashes));
+                out.push(c);
+                backslashes = 0;
+            }
+        }
+    }
+    if wrap {
+        out.push_str(&"\\".repeat(backslashes * 2));
+        out.push('"');
+    } else {
+        out.push_str(&"\\".repeat(backslashes));
+    }
+    out
+}
+
+/// The length of `list` as one Windows command line, in characters.
+pub(crate) fn command_line_length(list: &[String]) -> usize {
+    let items: usize = list.iter().map(|item| quoted(item).chars().count()).sum();
+    items + list.len().saturating_sub(1)
+}
+
+/// The context's names.
+const CONTEXT: [&str; 2] = ["-c", "--ctx-size"];
+
+/// The layers' names.
+const LAYERS: [&str; 3] = ["-ngl", "--gpu-layers", "--n-gpu-layers"];
+
+/// The cards' shares' names.
+const SPLIT: [&str; 2] = ["-ts", "--tensor-split"];
+
+/// The thinking budget's name.
+const BUDGET: [&str; 1] = ["--reasoning-budget"];
+
+/// The first problem of the values in `uses`, in S-11.15's order.
+fn check_values(uses: &[Use<'_>]) -> Result<(), String> {
+    if let Some(one) = last(uses, &CONTEXT) {
+        context(one)?;
+    }
+    if let Some(one) = last(uses, &LAYERS) {
+        layers(value(one))?;
+    }
+    if let Some(one) = last(uses, &SPLIT) {
+        split(value(one))?;
+    }
+    if let Some(one) = last(uses, &BUDGET) {
+        let budget = value(one).and_then(|text| text.parse::<i64>().ok());
+        if let Some(problem) = crate::settings::budget_problem(budget) {
+            return Err(problem);
+        }
+    }
+    Ok(())
+}
+
+/// The last use in `uses` of an option named one of `names`.
+fn last<'u, 'a>(uses: &'u [Use<'a>], names: &[&str]) -> Option<&'u Use<'a>> {
+    uses.iter()
+        .rev()
+        .find(|one| names.contains(&one.name.as_str()))
+}
+
+/// The value of `one`, if it has one.
+fn value<'a>(one: &Use<'a>) -> Option<&'a str> {
+    one.values.first().copied()
+}
+
+/// `-c` or `--ctx-size`: a whole number from 0 up.
+fn context(one: &Use<'_>) -> Result<(), String> {
+    match value(one).and_then(|text| text.parse::<i64>().ok()) {
+        None => Err(format!(
+            "llama-server flag '{}' requires an integer value",
+            one.name
+        )),
+        Some(..0) => Err(format!(
+            "llama-server flag '{}' requires a non-negative integer value",
+            one.name
+        )),
+        Some(_) => Ok(()),
+    }
+}
+
+/// `-ngl`, `--gpu-layers` or `--n-gpu-layers`: `auto`, `all` or a whole
+/// number from -1 up.
+fn layers(value: Option<&str>) -> Result<(), String> {
+    let start = "llama-server GPU layers flag requires an integer value";
+    match value {
+        Some("auto" | "all") => Ok(()),
+        Some(text) => match text.parse::<i64>() {
+            Ok(..-1) => Err(format!("{start} of at least -1")),
+            Ok(_) => Ok(()),
+            Err(_) => Err(format!("{start}, auto, or all")),
+        },
+        None => Err(format!("{start}, auto, or all")),
+    }
+}
+
+/// `-ts` or `--tensor-split`: numbers separated by `,` or `/`, each finite
+/// and from 0 up, with a positive total (S-12.12). A part that is not a
+/// number gets S-12.12's message for a list that is not numbers.
+fn split(value: Option<&str>) -> Result<(), String> {
+    let shares: Option<Vec<f64>> = value.and_then(|text| {
+        text.split([',', '/'])
+            .map(|part| part.trim().parse::<f64>().ok())
+            .collect()
+    });
+    let Some(shares) = shares else {
+        return Err("`tensor_split` must be a list of numbers".to_owned());
+    };
+    if shares
+        .iter()
+        .any(|share| !share.is_finite() || *share < 0.0)
+    {
+        return Err("tensor_split entries must be finite and non-negative".to_owned());
+    }
+    if shares.iter().sum::<f64>() <= 0.0 {
+        return Err("tensor_split must have a positive total".to_owned());
     }
     Ok(())
 }

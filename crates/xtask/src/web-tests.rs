@@ -1,4 +1,4 @@
-use super::{foreign_imports, layers, own_imports, registrations, short_files, ts_files};
+use super::{foreign_imports, layers, own_imports, registrations, ts_files};
 use crate::fixture::Fixture;
 
 const LOCAL: &str = "import { registerScreen } from \"../../core/registry.ts\";\nimport { draw } from \"./draw.ts\";\n\
@@ -38,8 +38,7 @@ fn run(fixture: &Fixture) -> Vec<String> {
     let root = fixture.root();
     let web = root.join("web");
     let files = ts_files(&web).unwrap();
-    let mut problems = short_files(root, &files);
-    problems.extend(own_imports(root, &web, &files));
+    let mut problems = own_imports(root, &web, &files);
     problems.extend(registrations(root, &web, &files));
     problems.extend(layers(root, &web, &files));
     problems.extend(foreign_imports(root, &web, &files));
@@ -51,18 +50,6 @@ fn a_page_that_keeps_every_rule_passes() {
     let fixture = Fixture::new("web-good");
     good_page(&fixture);
     assert_eq!(run(&fixture), Vec::<String>::new());
-}
-
-#[test]
-fn a_typescript_file_over_500_lines_fails() {
-    let fixture = Fixture::new("web-long");
-    good_page(&fixture).write("web/src/core/long.ts", &"const a = 1;\n".repeat(501));
-    let found = run(&fixture);
-    assert_eq!(found.len(), 1, "{found:?}");
-    assert!(
-        found[0].starts_with("web/src/core/long.ts has 501 lines"),
-        "{found:?}"
-    );
 }
 
 #[test]

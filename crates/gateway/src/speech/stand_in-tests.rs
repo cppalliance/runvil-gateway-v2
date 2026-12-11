@@ -1,18 +1,21 @@
 //! The test-only stand-in (PLAN-32.md question 9): its switch, which a
 //! release build ignores, its scripted decoder and its loudness detector.
 
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
-use std::time::{Duration, Instant};
-
 use super::*;
 use crate::llama::scratch::Scratch;
-use crate::speech::engine::{
-    DecodeMode, DecodeRequest, Decoder, EnginePolicy, ModelFactory, TranscribeError,
-};
+use crate::speech::engine::DecodeMode;
+use crate::speech::engine::DecodeRequest;
+use crate::speech::engine::Decoder;
+use crate::speech::engine::EnginePolicy;
+use crate::speech::engine::ModelFactory;
+use crate::speech::engine::TranscribeError;
 use crate::speech::runtime::SileroSource;
-
+use std::path::Path;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+use std::time::Duration;
+use std::time::Instant;
 const RUNTIME_PIN: &str = "2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987";
 const VOICE_PIN: &str = "59DFB9A4ACB36FE2A2AFFC14BACBEE2920FF435CB13CC314A08C13F66BA7860E";
 

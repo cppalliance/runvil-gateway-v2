@@ -24,13 +24,15 @@
 //! C-12.1; `secret.key`, S-2.13) is linked into place instead
 //! ([`create_new`], [`link_new`]).
 
-use std::ffi::OsString;
-use std::fs::{self, File, OpenOptions};
-use std::io::{self, Write as _};
-use std::path::{Path, PathBuf};
-
 use rand::TryRng as _;
-
+use std::ffi::OsString;
+use std::fs;
+use std::fs::File;
+use std::fs::OpenOptions;
+use std::io;
+use std::io::Write as _;
+use std::path::Path;
+use std::path::PathBuf;
 /// How a finished temporary file is put in place.
 pub(crate) trait Mover {
     /// Renames `from` to `to`.
@@ -102,7 +104,10 @@ fn beside(path: &Path, ending: &str) -> io::Result<PathBuf> {
         .try_fill_bytes(&mut bytes)
         .map_err(|error| io::Error::other(format!("cannot make a random name: {error}")))?;
     let mut name = path.file_name().map_or_else(OsString::new, OsString::from);
-    name.push(format!(".{}.{ending}", super::store::hex_encode(&bytes)));
+    name.push(format!(
+        ".{}.{ending}",
+        crate::settings::store::hex_encode(&bytes)
+    ));
     Ok(path.with_file_name(name))
 }
 
@@ -125,7 +130,7 @@ pub(crate) fn replace_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
         path,
         &temp_beside(path)?,
         bytes,
-        &super::store::owner_only::create,
+        &crate::settings::owner_only::create,
         &SystemRename,
     )
 }

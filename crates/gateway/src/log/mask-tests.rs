@@ -1,5 +1,5 @@
-use super::{REDACTED, mask};
-
+use super::REDACTED;
+use super::mask;
 fn hidden(line: &str) -> String {
     mask(line, &[])
 }

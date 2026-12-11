@@ -10,10 +10,8 @@
 //! empty pointer `""` (the conductor's decision 391). `hint` is a sentence
 //! on how to fix it, set only where a check knows one.
 
-use std::collections::BTreeMap;
-
 use crate::http::error::ErrorItem;
-
+use std::collections::BTreeMap;
 /// One step of a [`Place`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Step {

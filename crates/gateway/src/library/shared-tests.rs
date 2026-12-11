@@ -1,9 +1,10 @@
+use super::Outcome;
+use super::Shared;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::{Duration, Instant};
-
-use super::{Outcome, Shared};
-
+use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+use std::time::Instant;
 #[tokio::test]
 async fn s9_17_work_that_ends_in_time_gives_its_answer() {
     let shared: Shared<u8, u32> = Shared::new();

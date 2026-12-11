@@ -1,18 +1,23 @@
+use super::Start;
+use super::asked;
+use super::check;
+use super::files;
+use super::of;
+use crate::llama::scratch::Scratch;
+use crate::settings::apply::test_home::BASE;
+use crate::settings::apply::test_home::Home;
+use crate::settings::live::Live;
+use crate::settings::routes::config_answer;
+use crate::settings::stage::review::dirty_now;
+use crate::settings::stage::review::pending_now;
+use crate::settings::store::Store;
+use crate::settings::view::Staging;
+use crate::settings::view::View;
+use axum::http::Request;
+use axum::http::StatusCode;
 use std::fs;
 use std::path::PathBuf;
-
-use axum::http::{Request, StatusCode};
-
-use super::{Start, asked, check, files, of};
-use crate::llama::scratch::Scratch;
-use crate::settings::apply::test_home::{BASE, Home};
-use crate::settings::live::Live;
-use crate::settings::stage::review::{dirty_now, pending_now};
-use crate::settings::store::Store;
-use crate::settings::view::routes::config_answer;
-use crate::settings::view::{Staging, View};
 use std::sync::Arc;
-
 /// A temporary folder with a settings file and a store beside it.
 struct Folder {
     scratch: Scratch,

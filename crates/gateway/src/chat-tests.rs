@@ -1,11 +1,16 @@
+use super::named_as;
+use super::ready;
+use super::upstream::own_error;
+use super::upstream::read_bounded;
+use crate::llama::models::Fields;
+use crate::llama::models::FileFacts;
+use crate::llama::models::Listing;
+use crate::llama::models::Models;
+use crate::llama::models::State;
+use crate::llama::models::Upstream;
+use crate::llama::template_check::Thinking;
 use axum::http::StatusCode;
 use serde_json::json;
-
-use super::upstream::{own_error, read_bounded};
-use super::{named_as, ready};
-use crate::llama::models::{Fields, FileFacts, Listing, Models, State, Upstream};
-use crate::llama::template::Thinking;
-
 fn upstream() -> Upstream {
     Upstream {
         port: 1,

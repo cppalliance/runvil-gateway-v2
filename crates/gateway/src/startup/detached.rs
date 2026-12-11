@@ -20,11 +20,14 @@
 //! URL: on 2026-11-21 it showed a folder instead.) Only release builds
 //! open it ([`super::hand_off`]).
 
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsStr;
+use std::ffi::OsString;
 use std::io;
-use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
-
+use std::path::Path;
+use std::path::PathBuf;
+use std::process::Child;
+use std::process::Command;
+use std::process::Stdio;
 /// Starts `program` with no arguments, detached from the Gateway.
 pub(crate) fn start(program: &Path) -> Result<(), String> {
     spawn(program, &[])

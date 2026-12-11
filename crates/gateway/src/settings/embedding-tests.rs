@@ -1,10 +1,10 @@
 //! S-15.39 step 1: the shape of `[local] embedding_model`, a problem of
 //! S-2.4 (at start-up for a hand-written value too).
 
+use super::SettingsError;
+use super::parse_with;
+use super::unsaved_key;
 use std::path::Path;
-
-use super::{SettingsError, parse_with, unsaved_key};
-
 /// The problems of a file with `[local]` holding `lines`.
 fn problems(lines: &str) -> Vec<String> {
     let text = format!("config-version = 0\n[server]\napi_key = \"k\"\n[local]\n{lines}");

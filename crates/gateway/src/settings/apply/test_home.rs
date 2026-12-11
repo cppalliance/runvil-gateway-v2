@@ -1,23 +1,32 @@
 //! A test's own home for the apply tests, with a settings file in
 //! `<home>/.runvil`, staging through the real staging code.
 
-use std::ffi::OsString;
-use std::fs;
-use std::path::PathBuf;
-
-use serde_json::{Value, json};
-
-use super::write::{self, Flow, Point};
-use super::{Applied, Job, Refusal, apply};
 use crate::llama::scratch::Scratch;
 use crate::log::Secrets;
 use crate::progress::Progress;
-use crate::settings::stage::review::by::By;
-use crate::settings::stage::review::{self, Pending, Review};
-use crate::settings::stage::{self, Place, files};
-use crate::settings::store::{Raw, Store};
-use crate::startup::places::{HOME_VARIABLE, Places};
-
+use crate::settings::apply as write;
+use crate::settings::apply::Applied;
+use crate::settings::apply::Flow;
+use crate::settings::apply::Job;
+use crate::settings::apply::Point;
+use crate::settings::apply::Refusal;
+use crate::settings::apply::apply;
+use crate::settings::stage;
+use crate::settings::stage::Place;
+use crate::settings::stage::files;
+use crate::settings::stage::review;
+use crate::settings::stage::review::By;
+use crate::settings::stage::review::Pending;
+use crate::settings::stage::review::Review;
+use crate::settings::store::Raw;
+use crate::settings::store::Store;
+use crate::startup::places::HOME_VARIABLE;
+use crate::startup::places::Places;
+use serde_json::Value;
+use serde_json::json;
+use std::ffi::OsString;
+use std::fs;
+use std::path::PathBuf;
 /// A file with a key, a comment and a hand layout.
 pub(crate) const BASE: &str = "# The owner's settings.\nconfig-version = 0\n\n[server]\nbind = \"127.0.0.1:0\"   # loopback only\napi_key = \"apply-test-key-0123\"\n\n[local]\nmax_loaded_models = 1 # one at a time\n";
 

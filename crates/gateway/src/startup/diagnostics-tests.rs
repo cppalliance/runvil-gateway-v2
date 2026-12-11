@@ -1,11 +1,11 @@
-use std::ffi::OsString;
-use std::path::{Path, PathBuf};
-
+use super::Facts;
+use super::report;
+use crate::startup::places::HOME_VARIABLE;
+use crate::startup::places::Places;
 use serde_json::json;
-
-use super::{Facts, report};
-use crate::startup::places::{HOME_VARIABLE, Places};
-
+use std::ffi::OsString;
+use std::path::Path;
+use std::path::PathBuf;
 fn places(home: &str) -> Places {
     Places::from_env(|name| (name == HOME_VARIABLE).then(|| OsString::from(home))).unwrap()
 }

@@ -1,13 +1,13 @@
+use crate::http::tests::call;
+use crate::http::tests::gate;
+use axum::body::Body;
+use axum::extract::ConnectInfo;
+use axum::extract::Request;
+use axum::http::StatusCode;
+use serde_json::Value;
+use serde_json::json;
 use std::net::SocketAddr;
 use std::sync::Arc;
-
-use axum::body::Body;
-use axum::extract::{ConnectInfo, Request};
-use axum::http::StatusCode;
-use serde_json::{Value, json};
-
-use crate::http::tests::{call, gate};
-
 #[tokio::test]
 async fn s4_14_c7_2_status_gives_the_version_beside_the_contract_s_fields() {
     let gate = Arc::new(gate(true));

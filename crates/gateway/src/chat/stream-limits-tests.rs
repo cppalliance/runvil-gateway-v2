@@ -1,16 +1,17 @@
 //! The time limits of a relayed reply, plain and streamed (S-8.5 to S-8.7).
 
-use std::time::Duration;
-
+use super::super::limits::Clock;
+use super::super::limits::Limits;
+use super::Events;
+use super::Piece;
+use super::Plain;
+use super::tests::NOW;
+use super::tests::bytes;
 use axum::body::Bytes;
 use serde_json::json;
+use std::time::Duration;
 use tokio::sync::mpsc;
 use tokio::time::Instant;
-
-use super::super::limits::{Clock, Limits};
-use super::tests::{NOW, bytes};
-use super::{Events, Piece, Plain};
-
 /// Limits of `keepalive`, `first_word` and `stall`, in milliseconds.
 fn millis(keepalive: u64, first_word: Option<u64>, stall: u64) -> Limits {
     Limits {

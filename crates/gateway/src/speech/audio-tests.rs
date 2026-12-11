@@ -1,12 +1,13 @@
 //! Tests for PCM16 Base64 decoding, resampling, and commit validation.
 
+use super::AudioBuffer;
+use super::AudioError;
+use super::MAX_APPEND_AUDIO_BYTES;
+use super::MAX_BUFFERED_AUDIO_BYTES;
+use super::MIN_COMMIT_SAMPLES;
+use super::Resampler24To16;
+use super::decode_base64;
 use base64::Engine as _;
-
-use super::{
-    AudioBuffer, AudioError, MAX_APPEND_AUDIO_BYTES, MAX_BUFFERED_AUDIO_BYTES, MIN_COMMIT_SAMPLES,
-    Resampler24To16, decode_base64,
-};
-
 /// Seven samples and their exact little-endian bytes and Base64 (Vinnie's
 /// `pcm16le-24khz.json` fixture, written in).
 const FIXTURE_SAMPLES: [i16; 7] = [-32_768, -16_384, -1, 0, 1, 16_384, 32_767];

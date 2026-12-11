@@ -1,9 +1,9 @@
 //! S-16.18's contents: roles, parts and merging.
 
-use serde_json::{Map, Value, json};
-
 use super::request;
-
+use serde_json::Map;
+use serde_json::Value;
+use serde_json::json;
 fn object(value: Value) -> Map<String, Value> {
     match value {
         Value::Object(map) => map,

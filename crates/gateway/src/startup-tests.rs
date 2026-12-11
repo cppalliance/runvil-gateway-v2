@@ -2,18 +2,19 @@
 //! S-1.24, S-1.25, C-3.7), so the process exits even when something it
 //! waits for never ends.
 
-use std::path::PathBuf;
-use std::sync::{Arc, mpsc};
-use std::time::{Duration, Instant};
-
-use tokio::sync::{oneshot, watch};
-
+use super::STOP_GRACE;
+use super::run_then_end;
 use super::stop::stop_work;
-use super::{STOP_GRACE, run_then_end};
 use crate::downloads::Downloads;
 use crate::library::Library;
 use crate::llama::models::Models;
-
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::mpsc;
+use std::time::Duration;
+use std::time::Instant;
+use tokio::sync::oneshot;
+use tokio::sync::watch;
 #[test]
 fn s1_24_c3_7_the_run_ends_within_its_limit_when_a_blocking_task_never_ends() {
     let (release, held) = mpsc::channel::<()>();

@@ -1,11 +1,16 @@
+use super as record;
+use super::Found;
+use super::Lookup;
+use super::NOTHING_FOUND;
+use super::PROGRAM;
+use super::Record;
+use super::Source;
+use super::find;
+use crate::llama::scratch::Scratch;
 use std::ffi::OsString;
 use std::fs;
-use std::path::{Path, PathBuf};
-
-use super::{Found, Lookup, NOTHING_FOUND, PROGRAM, Source, find};
-use crate::llama::record::{self, Record};
-use crate::llama::scratch::Scratch;
-
+use std::path::Path;
+use std::path::PathBuf;
 /// Puts an empty `llama-server` program in `folder` (made if missing).
 fn program(folder: &Path) -> PathBuf {
     fs::create_dir_all(folder).unwrap();

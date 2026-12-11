@@ -16,19 +16,17 @@ pub(crate) mod queue;
 mod routes;
 mod status;
 
-use std::convert::Infallible;
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
-
+pub(crate) use self::queue::Kind;
+pub(crate) use self::queue::Queue;
+use crate::startup::stop::Stop;
 use futures_util::Stream;
 use schemars::JsonSchema;
 use serde::Serialize;
+use std::convert::Infallible;
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::time::Duration;
 use tokio::sync::watch;
-
-use crate::startup::stop::Stop;
-
-pub(crate) use queue::{Kind, Queue};
-
 /// The quiet spell after which the stream sends a heartbeat comment (C-7.4).
 pub(crate) const HEARTBEAT: Duration = Duration::from_secs(15);
 

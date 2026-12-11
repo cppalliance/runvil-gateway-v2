@@ -1,14 +1,17 @@
-use std::sync::Arc;
-
+use super::Access;
+use super::Found;
+use super::Params;
+use super::Route;
+use super::Table;
+use super::TableError;
+use super::now;
+use crate::http::Gate;
+use crate::http::error::bare;
 use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::response::Response;
 use futures_util::future::BoxFuture;
-
-use super::{Access, Found, Params, Route, Table, TableError, now};
-use crate::http::Gate;
-use crate::http::error::bare;
-
+use std::sync::Arc;
 fn nothing(_: Arc<Gate>, _: Request) -> BoxFuture<'static, Response> {
     now(bare(StatusCode::NO_CONTENT))
 }

@@ -1,5 +1,7 @@
-use super::{Codes, hide_paths, is_location, public_name};
-
+use super::Codes;
+use super::hide_paths;
+use super::is_location;
+use super::public_name;
 #[test]
 fn s3_10_the_specs_example() {
     assert_eq!(

@@ -1,8 +1,9 @@
 //! whisper.cpp b4938's C declarations, as the binding uses them, with the
 //! layout checked at compile time.
 
-use std::ffi::{c_char, c_int, c_void};
-
+use std::ffi::c_char;
+use std::ffi::c_int;
+use std::ffi::c_void;
 /// Opaque `whisper_context`.
 #[repr(C)]
 pub(crate) struct Context {

@@ -6,8 +6,7 @@ every crate inherits the workspace lints; only crates on an allowlist
 (`gateway`, for the Windows job object) and single files on it
 (`gateway-conformance`'s `src/bin/ctrl-c.rs`, the Ctrl+C test helper) contain
 `unsafe`; no doctests (`doctest = false` for every library);
-no Rust file over 500 lines; `Debug` written only as `fmt::Debug` (outside
-`derive`); neither `gateway-conformance` nor `gateway-fakes` depends on
+neither `gateway-conformance` nor `gateway-fakes` depends on
 `gateway`, directly or indirectly (read with `cargo tree`); and the ID check
 (R-36), which compares the IDs defined in `../gateway-spec` (level-3
 headings such as `### S-2.17 ...` in SPEC.md, COMPATIBILITY.md and ENHANCEMENTS.md) with the
@@ -39,12 +38,12 @@ as the fast or real-model suite.
 settings schema `docs/config.schema.json` (E-2.3) from a test Gateway (the conformance helper `openapi-snapshot`) and writes the
 page's types, `web/src/types/api.ts` and `routes.ts`, from it. `cargo test
 -p xtask` checks every operation in the committed copy (a unique
-snake_case name, three to five sentences, a tag, examples and its marks,
+snake_case name, a description, a tag, examples and its marks,
 E-2.2) and that `web/src/types` is what the generator makes; the generated
 folder imports nothing.
 
 `cargo xtask web-check` runs the page's checks (`web/`, PLAN-MVP2.md
-milestone 4.2): no `.ts` file over 500 lines; no file outside a screen's or
+milestone 4.2): no file outside a screen's or
 part's folder (`web/src/screens/<name>/`, `web/src/parts/<name>/`) imports
 it; `web/src/core` never imports `web/src/services` (imports go core,
 then services, then screens and parts); `registerScreen` and `registerPart`

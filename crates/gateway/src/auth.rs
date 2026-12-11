@@ -17,17 +17,18 @@ mod identity;
 pub(crate) mod named_keys;
 mod routes;
 
-use std::fmt::{self, Write as _};
-
+use crate::http::trust::FetchSite;
+use crate::http::trust::fetch_site;
 use axum::http::HeaderMap;
 use axum::http::header::COOKIE;
-use hmac::{Hmac, KeyInit as _, Mac as _};
+use hmac::Hmac;
+use hmac::KeyInit as _;
+use hmac::Mac as _;
 use rand::TryRng as _;
 use sha2::Sha256;
+use std::fmt;
+use std::fmt::Write as _;
 use subtle::ConstantTimeEq as _;
-
-use crate::http::trust::{FetchSite, fetch_site};
-
 /// The cookie's name.
 pub(crate) const COOKIE_NAME: &str = "runvil-gateway-session";
 
@@ -67,15 +68,9 @@ impl Session {
 
     /// The cookie's value for `key`.
     pub(crate) fn value(&self, key: &str) -> String {
-        const HEX: &[u8; 16] = b"0123456789abcdef";
         let mut mac = Hmac::<Sha256>::new(&self.secret.into());
         mac.update(key.as_bytes());
-        mac.finalize()
-            .into_bytes()
-            .iter()
-            .flat_map(|byte| [HEX[usize::from(byte >> 4)], HEX[usize::from(byte & 0x0f)]])
-            .map(char::from)
-            .collect()
+        crate::log::digest::hex_encode(&mac.finalize().into_bytes())
     }
 
     /// The `Set-Cookie` value for `key` (S-3.3): HttpOnly, `SameSite=Lax`,

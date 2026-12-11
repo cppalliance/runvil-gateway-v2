@@ -1,7 +1,7 @@
 //! `POST /v1/chat/completions` to an online model on an OpenAI-style
 //! connection (S-16.4, S-16.6 to S-16.13, S-16.21).
 //!
-//! After S-16.9's checks ([`checks`]), the request goes to `<base_url>`
+//! After S-16.9's checks (`checks`), the request goes to `<base_url>`
 //! plus `/chat/completions` with `model` replaced by the model's
 //! `upstream` and S-8.17's four fields removed, every other field as sent,
 //! in the caller's order (S-16.8). It carries `Content-Type`, the
@@ -42,34 +42,47 @@
 //! (S-4.8).
 
 mod anthropic;
-mod checks;
-mod events;
 mod gemini;
-mod shapes;
 mod translate;
 
-pub(in crate::chat) use checks::unsupported;
-pub(super) use checks::{count, needs_the_key, unknown_parts};
-
-use std::sync::{Arc, PoisonError, RwLock};
-use std::time::Duration;
-
-use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, RETRY_AFTER};
-use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode};
+pub(super) use self::translate::count;
+pub(super) use self::translate::needs_the_key;
+pub(super) use self::translate::unknown_parts;
+pub(in crate::chat) use self::translate::unsupported;
+use crate::chat::Relay;
+use crate::chat::limits::Clock;
+use crate::chat::stream::Shape;
+use crate::chat::upstream;
+use crate::chat::upstream::Fetched;
+use crate::download::hub::MAX_REDIRECTS;
+use crate::download::hub::redirect;
+use crate::download::hub::same_place;
+use crate::http::error::ApiError;
+use crate::http::error::ErrorType;
+use crate::settings::online::Endpoint;
+use crate::settings::online::Online;
+use crate::settings::online::OnlineModel;
+use crate::settings::online::Protocol;
+use crate::settings::online::address;
+use crate::settings::online::is_nearby;
+use crate::startup::causes;
+use axum::http::HeaderMap;
+use axum::http::HeaderName;
+use axum::http::HeaderValue;
+use axum::http::Method;
+use axum::http::StatusCode;
+use axum::http::header::AUTHORIZATION;
+use axum::http::header::CONTENT_TYPE;
+use axum::http::header::RETRY_AFTER;
 use axum::response::Response;
 use reqwest::Url;
-use serde_json::{Map, Value};
+use serde_json::Map;
+use serde_json::Value;
+use std::sync::Arc;
+use std::sync::PoisonError;
+use std::sync::RwLock;
+use std::time::Duration;
 use tokio::time::Instant;
-
-use super::Relay;
-use super::limits::Clock;
-use super::stream::Shape;
-use super::upstream::{self, Fetched};
-use crate::download::hub::{MAX_REDIRECTS, redirect, same_place};
-use crate::http::error::{ApiError, ErrorType};
-use crate::settings::online::{Endpoint, Online, OnlineModel, Protocol, address, is_nearby};
-use crate::startup::causes;
-
 /// How long connecting to a provider may take (S-16.6).
 const CONNECT_LIMIT: Duration = Duration::from_secs(10);
 
@@ -177,22 +190,22 @@ pub(super) async fn answer(
 ) -> Result<Response, ApiError> {
     let online = relay.providers.get();
     let Some((model, endpoint)) = online.find(name) else {
-        return Err(checks::not_found(name));
+        return Err(self::translate::not_found(name));
     };
     // The path after `base_url`: the route's own without its `/v1` (S-16.6).
     let (tail, shape) = match route {
         Route::Chat => {
-            checks::check(&request, model, keyless)?;
+            self::translate::check(&request, model, keyless)?;
             ("chat/completions", Shape::Chat)
         }
         Route::Passed(path, shape) => {
             let protocols = (endpoint.protocol, Protocol::OpenAi);
-            checks::check_passed(path, model, protocols, keyless)?;
+            self::translate::check_passed(path, model, protocols, keyless)?;
             (path.splitn(3, '/').nth(2).unwrap_or_default(), shape)
         }
         Route::Native(path) => {
             let protocols = (endpoint.protocol, Protocol::Anthropic);
-            checks::check_passed(path, model, protocols, keyless)?;
+            self::translate::check_passed(path, model, protocols, keyless)?;
             (
                 path.splitn(3, '/').nth(2).unwrap_or_default(),
                 Shape::Messages,
@@ -227,30 +240,31 @@ pub(super) async fn answer(
         Protocol::Anthropic => {
             let job = job(
                 format!("{base}/messages"),
-                &anthropic::request(&request, &model.upstream),
+                &self::anthropic::request(&request, &model.upstream),
             );
-            let fetching = translate::translated::<anthropic::stream::Translator, _>(
+            let fetching = self::translate::translated::<self::anthropic::Translator, _>(
                 upstream::within(fetch(job), clock.clone()),
                 clock.clone(),
                 name.to_owned(),
-                shapes::wants_usage(&request),
+                self::translate::wants_usage(&request),
             );
             upstream::relay_reply(fetching, (streamed, shape), clock, reach).await
         }
         Protocol::Gemini => {
             // A name that would leave `<base_url>/models/`: nothing is sent.
-            let address = gemini::address(base, &model.upstream, streamed).ok_or_else(|| {
-                unreachable(
-                    name,
-                    "its upstream name leads outside the endpoint's address",
-                )
-            })?;
-            let job = job(address, &gemini::request(&request));
-            let fetching = translate::translated::<gemini::stream::Translator, _>(
+            let address =
+                self::gemini::address(base, &model.upstream, streamed).ok_or_else(|| {
+                    unreachable(
+                        name,
+                        "its upstream name leads outside the endpoint's address",
+                    )
+                })?;
+            let job = job(address, &self::gemini::request(&request));
+            let fetching = self::translate::translated::<self::gemini::Translator, _>(
                 upstream::within(fetch(job), clock.clone()),
                 clock.clone(),
                 name.to_owned(),
-                shapes::wants_usage(&request),
+                self::translate::wants_usage(&request),
             );
             upstream::relay_reply(fetching, (streamed, shape), clock, reach).await
         }

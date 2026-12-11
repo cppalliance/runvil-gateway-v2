@@ -2,25 +2,25 @@
 //! (S-21.2, S-3.18), `lines` and unknown sources (S-21.6, S-21.9), the
 //! time limits, and the export's answer and one-at-a-time rule (S-21.10).
 
+use super::TOO_LONG;
+use crate::http::Gate;
+use crate::http::tests::call;
+use crate::http::tests::gate;
+use crate::log::Secrets;
+use crate::log::sources::Limits;
+use crate::log::sources::Logs;
+use crate::log::tests::Scratch;
+use axum::body::Body;
+use axum::extract::ConnectInfo;
+use axum::extract::Request;
+use axum::http::StatusCode;
+use axum::response::Response;
 use std::fs;
 use std::io::Read as _;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
-
-use axum::body::Body;
-use axum::extract::{ConnectInfo, Request};
-use axum::http::StatusCode;
-use axum::response::Response;
-
-use super::TOO_LONG;
-use crate::http::Gate;
-use crate::http::tests::{call, gate};
-use crate::log::Secrets;
-use crate::log::sources::{Limits, Logs};
-use crate::log::tests::Scratch;
-
 const HERE: &str = "127.0.0.1:5000";
 const ELSEWHERE: &str = "192.168.1.20:5000";
 
@@ -297,12 +297,12 @@ async fn s21_10_headers_and_utc_file_name() {
     let named = [before, after].map(|at| {
         format!(
             "attachment; filename=\"{}\"",
-            super::super::export::file_name(at)
+            crate::log::sources::file_name(at)
         )
     });
     assert!(named.contains(&disposition), "{disposition}");
     assert_eq!(
-        super::super::export::file_name(
+        crate::log::sources::file_name(
             time::OffsetDateTime::from_unix_timestamp(1_795_000_000).unwrap()
         ),
         "runvil-gateway-logs-20261118-110640.zip"

@@ -1,5 +1,5 @@
 //! The Hugging Face relay (S-17.11, S-17.12): `GET` and `HEAD
-//! /admin/hf/relay/{tag}/{path}`, signed up in [`routes`], so the Settings
+//! /admin/hf/relay/{tag}/{path}`, signed up in `routes`, so the Settings
 //! page can browse a mirror, or gated and private repos with the owner's
 //! token, through the Gateway.
 //!
@@ -24,21 +24,24 @@
 //! whole answer, as the other Hugging Face browsing calls (S-17.13,
 //! S-17.14); an answer still coming then is cut off.
 
-mod routes;
-
+use crate::download::hub;
+use axum::http::HeaderMap;
+use axum::http::HeaderName;
+use axum::http::HeaderValue;
+use axum::http::header::LINK;
+use axum::http::header::REFERRER_POLICY;
+use axum::http::header::X_CONTENT_TYPE_OPTIONS;
+use axum::http::header::X_FRAME_OPTIONS;
+use hmac::Hmac;
+use hmac::KeyInit as _;
+use hmac::Mac as _;
+use rand::TryRng as _;
+use reqwest::Client;
+use reqwest::Url;
+use sha2::Sha256;
 use std::fmt;
 use std::time::Duration;
-
-use axum::http::header::{LINK, REFERRER_POLICY, X_CONTENT_TYPE_OPTIONS, X_FRAME_OPTIONS};
-use axum::http::{HeaderMap, HeaderName, HeaderValue};
-use hmac::{Hmac, KeyInit as _, Mac as _};
-use rand::TryRng as _;
-use reqwest::{Client, Url};
-use sha2::Sha256;
 use subtle::ConstantTimeEq as _;
-
-use crate::download::hub;
-
 /// The size of the key chosen at each start (S-4.15).
 pub(crate) const KEY_BYTES: usize = 32;
 
@@ -73,14 +76,14 @@ const SANDBOX: &str = "sandbox; default-src 'none'";
 /// The relay, one per Gateway: this start's tag, its own HTTP client and
 /// its limits. Its `Debug` shows neither key nor tag.
 pub(crate) struct Relay {
-    tag: String,
-    client: Client,
+    pub(in crate::hf) tag: String,
+    pub(in crate::hf) client: Client,
     /// How long making a connection may take.
     connect: Duration,
     /// How long Hugging Face may stay silent in the middle of an answer.
     read: Duration,
     /// How long the whole answer may take.
-    limit: Duration,
+    pub(in crate::hf) limit: Duration,
 }
 
 impl fmt::Debug for Relay {
@@ -102,7 +105,13 @@ impl Relay {
         rand::rngs::SysRng
             .try_fill_bytes(&mut key)
             .map_err(|error| format!("cannot choose the relay's key ({error})"))?;
-        Self::with(&key, address, CONNECT_TIMEOUT, READ_TIMEOUT, super::LIMIT)
+        Self::with(
+            &key,
+            address,
+            CONNECT_TIMEOUT,
+            READ_TIMEOUT,
+            crate::hf::LIMIT,
+        )
     }
 
     /// The relay for `address` keyed with `key`, with these limits.
@@ -141,7 +150,7 @@ impl Relay {
     }
 
     /// Whether `tag` is this start's tag, exactly.
-    fn is_current(&self, tag: &str) -> bool {
+    pub(in crate::hf) fn is_current(&self, tag: &str) -> bool {
         bool::from(tag.as_bytes().ct_eq(self.tag.as_bytes()))
     }
 }
@@ -149,19 +158,11 @@ impl Relay {
 /// The tag of `address` under `key` (S-4.15): the first 12 lower-case
 /// hexadecimal digits of HMAC-SHA256 of the address.
 pub(crate) fn tag_of(key: &[u8], address: &str) -> String {
-    use std::fmt::Write as _;
     let Ok(mut mac) = Hmac::<Sha256>::new_from_slice(key) else {
         return String::new();
     };
     mac.update(address.as_bytes());
-    let mut tag = mac
-        .finalize()
-        .into_bytes()
-        .iter()
-        .fold(String::new(), |mut text, byte| {
-            let _ = write!(text, "{byte:02x}");
-            text
-        });
+    let mut tag = crate::log::digest::hex_encode(&mac.finalize().into_bytes());
     tag.truncate(TAG_DIGITS);
     tag
 }
@@ -227,7 +228,7 @@ pub(crate) fn link_host(host: &str) -> bool {
 
 /// The address `<address>/<path>?<query>`, path and query exactly as sent;
 /// `None` when it is not an address or leaves the Hugging Face address.
-fn target(hub: &hub::Hub, path: &str, query: Option<&str>) -> Option<Url> {
+pub(in crate::hf) fn target(hub: &hub::Hub, path: &str, query: Option<&str>) -> Option<Url> {
     let mut text = format!("{}/{path}", hub.base());
     if let Some(query) = query {
         text.push('?');
@@ -306,7 +307,7 @@ fn rewrite_part(part: &str, prefix: &str, base_path: &str, at: &Url) -> Option<S
 /// The headers of a relayed answer from `upstream` (S-17.12): only the
 /// passed ones, `Link` rewritten through `link_prefix` (left out without
 /// one), the upstream mark and the Gateway's protections.
-fn passed_on(
+pub(in crate::hf) fn passed_on(
     upstream: &HeaderMap,
     link_prefix: Option<&str>,
     base_path: &str,

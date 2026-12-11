@@ -23,14 +23,16 @@
 //! the public address stops. Every method takes the time now, so tests
 //! choose it.
 
+use axum::http::HeaderMap;
 use std::collections::HashMap;
 use std::fmt;
-use std::net::{IpAddr, Ipv6Addr};
-use std::sync::{Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, Instant};
-
-use axum::http::HeaderMap;
-
+use std::net::IpAddr;
+use std::net::Ipv6Addr;
+use std::sync::Mutex;
+use std::sync::MutexGuard;
+use std::sync::PoisonError;
+use std::time::Duration;
+use std::time::Instant;
 /// The header in which Cloudflare names the caller's address.
 pub(crate) const CALLER_HEADER: &str = "cf-connecting-ip";
 

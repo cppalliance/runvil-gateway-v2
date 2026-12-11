@@ -9,7 +9,7 @@
 //!   changes (S-2.11) are taken from the file on disk, so a write leaving
 //!   them out never changes them. The result is staged exactly as
 //!   `PUT /admin/config` stages a document
-//!   ([`crate::settings::stage::routes::write`]): the revision (E-1.2), the
+//!   (`crate::settings::stage::routes::write`): the revision (E-1.2), the
 //!   dry run (E-1.4), every check of S-2.4 and S-2.5, the hand-edit rule,
 //!   keys and references (S-2.7; decisions 398, 406, 411), who staged it
 //!   (E-1.15) and the change log (E-1.19). A refusal points into the body
@@ -18,23 +18,11 @@
 //!   read whatever JSON `Content-Type` it has, or none.
 //! - Keys show only as `{status, hint}` (S-2.12), `"***"` or null.
 //!
-//! The settings sections are [`sections`] (E-1.7), the local model
+//! The settings sections are `sections` (E-1.7), the local model
 //! entries [`local_models`] (E-1.8), the online model entries
 //! [`online_models`] (E-1.9), the aliases [`aliases`] (E-1.11) and the
 //! profiles [`profiles`] (E-1.12), these three through [`named`]; one
 //! connection (E-1.10) is in [`endpoints`].
-
-use std::path::Path;
-
-use axum::http::request::Parts;
-use serde_json::{Map, Value, json};
-
-use crate::http::error::ApiError;
-use crate::settings::stage::dry_run::{self, Asked};
-use crate::settings::stage::review;
-use crate::settings::store::Store;
-use crate::settings::view::config;
-use crate::settings::view::entries::SETTINGS;
 
 pub(crate) mod aliases;
 pub(crate) mod endpoints;
@@ -44,9 +32,161 @@ pub(crate) mod online_models;
 pub(crate) mod profiles;
 pub(crate) mod routes;
 pub(crate) mod secrets;
-pub(crate) mod sections;
 pub(crate) mod stt_models;
 
+use crate::http::error::ApiError;
+use crate::settings::stage as dry_run;
+use crate::settings::stage::Asked;
+use crate::settings::stage::review;
+use crate::settings::store::Store;
+use crate::settings::view as config;
+use crate::settings::view::entries::SETTINGS;
+use axum::http::request::Parts;
+use serde_json::Map;
+use serde_json::Value;
+use serde_json::json;
+use std::path::Path;
+/// Declares the repetitive OpenAPI/JSON envelope DTOs shared across the
+/// resource routes (`ListAnswer`, `OneAnswer`, `ReadAnswer`, `StagedAnswer`,
+/// `Removed`, `RemovedAnswer`, `WriteResult`, `RemoveResult`, and `Values`).
+macro_rules! resource_dtos {
+    (
+        $(#[$meta:meta])*
+        values $vis:vis $name:ident ($schema:tt, $desc:tt);
+        $($rest:tt)*
+    ) => {
+        $(#[$meta])*
+        #[derive(serde::Deserialize, schemars::JsonSchema)]
+        #[serde(transparent)]
+        #[schemars(rename = $schema, description = $desc)]
+        #[expect(
+            dead_code,
+            reason = "only described in the OpenAPI document; the routes read the body themselves"
+        )]
+        $vis struct $name(serde_json::Map<String, serde_json::Value>);
+        $crate::settings::resources::resource_dtos! { $($rest)* }
+    };
+    (
+        $(#[$meta:meta])*
+        list $vis:vis $name:ident ($schema:tt) {
+            $(#[$fmeta:meta])*
+            $fvis:vis $field:ident : Vec<$item:ty> $(,)?
+        }
+        $($rest:tt)*
+    ) => {
+        $(#[$meta])*
+        #[derive(Debug, serde::Serialize, schemars::JsonSchema)]
+        #[schemars(rename = $schema)]
+        $vis struct $name {
+            /// The settings' revision (E-1.1), also in `ETag`.
+            $fvis revision: String,
+            $(#[$fmeta])*
+            $fvis $field: Vec<$item>,
+        }
+        $crate::settings::resources::resource_dtos! { $($rest)* }
+    };
+    (
+        $(#[$meta:meta])*
+        one $vis:vis $name:ident ($schema:tt) {
+            $(#[$imeta:meta])*
+            $fvis:vis $field:ident : $item:ty,
+            $(#[$rmeta:meta])*
+            running : Option<$running:ty> $(,)?
+        }
+        $($rest:tt)*
+    ) => {
+        $(#[$meta])*
+        #[derive(Debug, serde::Serialize, schemars::JsonSchema)]
+        #[schemars(rename = $schema)]
+        $vis struct $name {
+            /// The settings' revision (E-1.1), also in `ETag`.
+            $fvis revision: String,
+            $(#[$imeta])*
+            $fvis $field: $item,
+            $(#[$rmeta])*
+            $fvis running: Option<$running>,
+        }
+        $crate::settings::resources::resource_dtos! { $($rest)* }
+    };
+    (
+        $(#[$meta:meta])*
+        read $vis:vis $name:ident ($schema:tt, $list:ty, $(#[$ometa:meta])* $one:ty);
+        $($rest:tt)*
+    ) => {
+        $(#[$meta])*
+        #[derive(Debug, serde::Serialize, schemars::JsonSchema)]
+        #[serde(untagged)]
+        #[schemars(rename = $schema)]
+        $vis enum $name {
+            /// Every entry.
+            List($list),
+            $(#[$ometa])*
+            One($one),
+        }
+        $crate::settings::resources::resource_dtos! { $($rest)* }
+    };
+    (
+        $(#[$meta:meta])*
+        staged $vis:vis $name:ident ($schema:tt) {
+            $(#[$imeta:meta])*
+            $fvis:vis $field:ident : $item:ty $(,)?
+        }
+        $($rest:tt)*
+    ) => {
+        $(#[$meta])*
+        #[derive(Debug, serde::Serialize, schemars::JsonSchema)]
+        #[schemars(rename = $schema)]
+        $vis struct $name {
+            /// Each staged file written.
+            $fvis staged: Vec<String>,
+            /// The settings' revision after the write (E-1.1).
+            $fvis revision: String,
+            $(#[$imeta])*
+            $fvis $field: $item,
+        }
+        $crate::settings::resources::resource_dtos! { $($rest)* }
+    };
+    (
+        $(#[$meta:meta])*
+        removed_one $vis:vis $name:ident ($schema:tt) {
+            $(#[$fmeta:meta])*
+            $fvis:vis $field:ident : String $(,)?
+        }
+        $($rest:tt)*
+    ) => {
+        $(#[$meta])*
+        #[derive(Debug, serde::Serialize, schemars::JsonSchema)]
+        #[schemars(rename = $schema)]
+        $vis struct $name {
+            $(#[$fmeta])*
+            $fvis $field: String,
+        }
+        $crate::settings::resources::resource_dtos! { $($rest)* }
+    };
+    (
+        $(#[$meta:meta])*
+        result $vis:vis $name:ident ($schema:tt, $(#[$vmeta:meta])* $variant:ident ($staged:ty));
+        $($rest:tt)*
+    ) => {
+        $(#[$meta])*
+        #[derive(serde::Serialize, schemars::JsonSchema)]
+        #[serde(untagged)]
+        #[schemars(rename = $schema)]
+        #[expect(
+            dead_code,
+            reason = "only described in the OpenAPI document; the routes answer each kind themselves"
+        )]
+        $vis enum $name {
+            $(#[$vmeta])*
+            $variant($staged),
+            /// A dry run: nothing is staged.
+            DryRun($crate::settings::stage::DryRunAnswer),
+        }
+        $crate::settings::resources::resource_dtos! { $($rest)* }
+    };
+    () => {};
+}
+pub(crate) use resource_dtos;
 /// `patch` merged into `target` as RFC 7396 says: a member set to null is
 /// removed, an object merges into an object, anything else replaces.
 pub(crate) fn merge_patch(target: &mut Value, patch: &Value) {
@@ -172,6 +312,150 @@ pub(crate) fn object_body(bytes: &[u8], what: &str) -> Result<Map<String, Value>
     }
 }
 
+use crate::http::error::ErrorType;
+use crate::settings::stage::review::Change;
+use crate::settings::view::entries::Entry;
+use crate::settings::view::entries::any_json;
+use axum::http::StatusCode;
+use schemars::JsonSchema;
+use serde::Serialize;
+use std::collections::BTreeMap;
+/// The sections, in S-2.21 to S-2.31's order (E-1.7).
+pub(crate) const SECTIONS: &[&str] = &[
+    "server",
+    "timeouts",
+    "local",
+    "downloads",
+    "hf",
+    "ui",
+    "stt",
+    "tools.web_search",
+];
+
+/// The section named `name`.
+///
+/// # Errors
+///
+/// 404 `settings_section_not_found`, listing the sections (E-1.7).
+pub(crate) fn known(name: &str) -> Result<&'static str, ApiError> {
+    SECTIONS
+        .iter()
+        .find(|section| **section == name)
+        .copied()
+        .ok_or_else(|| {
+            ApiError::new(
+                StatusCode::NOT_FOUND,
+                ErrorType::InvalidRequest,
+                "settings_section_not_found",
+                format!(
+                    "there is no settings section {name:?}: the sections are {}",
+                    SECTIONS.join(", ")
+                ),
+            )
+            .structured()
+        })
+}
+
+/// Where `section` is in a document `PUT /admin/config` takes: the
+/// pointer its problems have there (E-1.5).
+pub(crate) fn pointer(section: &str) -> String {
+    format!("/config/{}", section.replace('.', "/"))
+}
+
+/// `section` as a path into the settings.
+fn path(section: &str) -> Vec<&str> {
+    section.split('.').collect()
+}
+
+/// Puts `object` as `section` in `doc`; a section the settings lack is
+/// not added empty.
+fn put(doc: &mut Map<String, Value>, section: &str, object: Map<String, Value>, had: bool) {
+    if object.is_empty() && !had {
+        return;
+    }
+    set_at(doc, &path(section), Some(Value::Object(object)));
+}
+
+/// `doc` with `section` replaced by `sent` (`PUT`, E-1.7): a setting left
+/// out is removed, except those only a hand edit changes (S-2.11), which
+/// keep the value `doc` has.
+pub(crate) fn replace(doc: &mut Map<String, Value>, section: &str, mut sent: Map<String, Value>) {
+    let before = at(doc, &path(section)).and_then(Value::as_object).cloned();
+    let prefix = format!("{section}.");
+    if let Some(before) = &before {
+        let kept = SETTINGS
+            .iter()
+            .filter(|setting| setting.hand_edit)
+            .filter_map(|setting| setting.name.strip_prefix(&prefix));
+        for key in kept {
+            if let (false, Some(value)) = (sent.contains_key(key), before.get(key)) {
+                sent.insert(key.to_owned(), value.clone());
+            }
+        }
+    }
+    put(doc, section, sent, before.is_some());
+}
+
+/// `doc` with the merge patch `patch` applied to `section` (`PATCH`,
+/// E-1.6).
+pub(crate) fn patch(doc: &mut Map<String, Value>, section: &str, patch: &Value) {
+    let before = at(doc, &path(section)).cloned();
+    let mut value = before.clone().unwrap_or_else(|| Value::Object(Map::new()));
+    merge_patch(&mut value, patch);
+    match value {
+        Value::Object(object) => put(doc, section, object, before.is_some()),
+        other => set_at(doc, &path(section), Some(other)),
+    }
+}
+
+/// One setting of a section (E-1.7): its entry as `GET /admin/config`
+/// gives it, and its staged value when a staged edit changes it.
+#[derive(Debug, Serialize, JsonSchema)]
+#[schemars(rename = "SectionSetting")]
+pub(crate) struct SectionEntry {
+    /// The entry (S-2.6).
+    #[serde(flatten)]
+    entry: Entry,
+    /// The staged value, present only when a staged edit changes it: null
+    /// when the edit leaves it out (back to its default); a key only as
+    /// "***" or null.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(schema_with = "any_json")]
+    staged: Option<Value>,
+}
+
+/// The settings of `section` among `settings` (every entry by
+/// `<section>.<key>`), each by its key, with its staged value from the
+/// review's `rows` (S-2.8).
+pub(crate) fn entries(
+    section: &str,
+    settings: &BTreeMap<String, Entry>,
+    rows: &[Change],
+) -> BTreeMap<String, SectionEntry> {
+    let prefix = format!("{section}.");
+    settings
+        .iter()
+        .filter_map(|(name, entry)| {
+            let key = name.strip_prefix(&prefix)?;
+            let staged = rows
+                .iter()
+                .find(|row| row.path == *name)
+                .map(|row| row.pending.clone());
+            Some((
+                key.to_owned(),
+                SectionEntry {
+                    entry: entry.clone(),
+                    staged,
+                },
+            ))
+        })
+        .collect()
+}
+
 #[cfg(test)]
 #[path = "resources-tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "resources-sections-tests.rs"]
+mod sections_tests;

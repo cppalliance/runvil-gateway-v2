@@ -18,22 +18,26 @@
 //! sent must agree, and `If-Match: *` or an empty revision counts as none. The
 //! write checks it under the edit lock, so nothing can change in between.
 
-use std::fmt;
-use std::io;
-use std::path::{Path, PathBuf};
-
+use crate::http::error::ApiError;
+use crate::http::error::ErrorType;
+use crate::http::registry::operation::Parameter;
+use crate::http::registry::operation::schema;
+use crate::settings::stage::files::base_file;
+use crate::settings::stage::files::next_file;
+use crate::settings::store::Store;
+use crate::settings::store::hex_encode;
+use axum::http::HeaderValue;
+use axum::http::Response;
 use axum::http::StatusCode;
-use axum::http::header::{ETAG, IF_MATCH};
+use axum::http::header::ETAG;
+use axum::http::header::IF_MATCH;
 use axum::http::request::Parts;
-use axum::http::{HeaderValue, Response};
 use rand::TryRng as _;
 use sha2::Digest as _;
-
-use crate::http::error::{ApiError, ErrorType};
-use crate::http::registry::operation::{Parameter, schema};
-use crate::settings::stage::files::{base_file, next_file};
-use crate::settings::store::{Store, hex_encode};
-
+use std::fmt;
+use std::io;
+use std::path::Path;
+use std::path::PathBuf;
 /// How many hex digits a revision has.
 const LENGTH: usize = 32;
 

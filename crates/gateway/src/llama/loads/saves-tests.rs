@@ -1,12 +1,17 @@
+use super::super::fake_slots::Fake;
+use super::super::fake_slots::Reply;
+use super::super::fake_slots::lists;
+use super::Fingerprint;
+use super::Kept;
+use super::Saves;
+use super::Slot;
+use super::remove_leftovers;
+use super::save;
+use crate::llama::scratch::Scratch;
 use std::ffi::OsString;
 use std::fs;
 use std::path::Path;
 use std::time::Duration;
-
-use super::super::fake_slots::{Fake, Reply, lists};
-use super::{Fingerprint, Kept, Saves, Slot, remove_leftovers, save};
-use crate::llama::scratch::Scratch;
-
 const KEY: &str = "slot-key";
 const ANSWER: Duration = Duration::from_millis(300);
 const MAX: u64 = 1_000_000;

@@ -8,17 +8,19 @@
 //! never created as links: each becomes a copy of the file it names, and a
 //! link that names anything outside the folder is refused.
 
-use std::collections::HashSet;
-use std::fs::{self, File};
-use std::io::{self, Read};
-use std::path::{Component, Path, PathBuf};
-
+use crate::llama::fetch::empty;
 use flate2::read::GzDecoder;
-use tar::{Archive, EntryType};
+use std::collections::HashSet;
+use std::fs;
+use std::fs::File;
+use std::io;
+use std::io::Read;
+use std::path::Component;
+use std::path::Path;
+use std::path::PathBuf;
+use tar::Archive;
+use tar::EntryType;
 use zip::ZipArchive;
-
-use super::fetch::empty;
-
 /// Unpacks the `.zip` or `.tar.gz` at `archive` into `staging`, emptied
 /// first.
 pub(crate) fn unpack(archive: &Path, staging: &Path) -> Result<(), String> {

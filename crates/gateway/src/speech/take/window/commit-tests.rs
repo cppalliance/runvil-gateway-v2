@@ -1,7 +1,6 @@
 //! Tests for the normalized, evidence-based, never-shrinking commit rule.
 
 use super::WholeWindowState;
-
 const HALF_SECOND: u64 = 8_000;
 
 fn parts(state: &mut WholeWindowState, end: u64, hypothesis: &str) -> (String, String, String) {

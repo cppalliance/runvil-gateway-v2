@@ -7,14 +7,13 @@
 //! with `--backend` (`auto` too, OVERNIGHT-DECISIONS.md 170), `--llama-tag` and
 //! `--confirm-large`, which need it. A usage error prints its reason and the usage text.
 
+use clap::Parser;
+use clap::Subcommand;
+use clap::error::ContextKind;
 use std::ffi::OsString;
 use std::io::Write as _;
 use std::path::PathBuf;
 use std::process::ExitCode;
-
-use clap::error::ContextKind;
-use clap::{Parser, Subcommand};
-
 /// The program's name, as `--version` prints it.
 pub(crate) const PROGRAM: &str = "runvil-gateway";
 
@@ -84,7 +83,7 @@ struct Cli {
     #[arg(
         long,
         value_name = "BACKEND",
-        value_parser = crate::llama::choose::check_name,
+        value_parser = crate::llama::find::check_name,
         requires = "install_llama_cpp",
         help = "With --install-llama-cpp: the build to install: auto, cpu, cuda, rocm, vulkan or metal"
     )]

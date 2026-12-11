@@ -3,14 +3,14 @@
 //! (C-7.4), the guard's role (S-23.7) and the warm-up. Decoding with a real
 //! model waits for the real check (milestone 20.13).
 
-use std::cell::Cell;
-use std::path::{Path, PathBuf};
-
-use super::warm_up::warm_up_samples;
+use super::warm_up_samples;
 use super::*;
 use crate::llama::scratch::Scratch;
-use crate::progress::{Progress, Summary};
-
+use crate::progress::Progress;
+use crate::progress::Summary;
+use std::cell::Cell;
+use std::path::Path;
+use std::path::PathBuf;
 const WINDOW_SECONDS: u64 = 15;
 const SPOKEN: &str = "ask not what your country can do for you";
 const VETOING: TokenStats = TokenStats {

@@ -1,7 +1,10 @@
+use super::Asset;
+use super::GitHub;
+use super::Release;
+use super::has_build_files;
+use super::refused;
+use super::token_allowed;
 use reqwest::StatusCode;
-
-use super::{Asset, GitHub, Release, has_build_files, refused, token_allowed};
-
 fn asset(name: &str, digest: Option<&str>) -> Asset {
     Asset {
         name: name.to_owned(),

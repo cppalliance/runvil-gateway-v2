@@ -18,7 +18,6 @@ mod audio;
 mod backend;
 mod engine;
 mod files;
-mod guidance;
 pub(crate) mod load;
 mod realtime;
 mod routes;
@@ -28,11 +27,10 @@ mod stand_in;
 mod take;
 mod whisper;
 
-use std::sync::atomic::{AtomicBool, Ordering};
-
 use schemars::JsonSchema;
 use serde::Serialize;
-
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::Ordering;
 /// Live transcription's state.
 #[derive(Debug, Default)]
 pub(crate) struct Speech {
@@ -47,11 +45,11 @@ pub(crate) struct Speech {
     /// Asked when the Gateway stops (S-1.24).
     stopping: crate::startup::stop::Stop,
     /// What the speech load needs; none when not set up.
-    setup: Option<load::Setup>,
+    setup: Option<self::load::Setup>,
     /// The runtime the speech load publishes.
-    runtime: runtime::Runtime,
+    runtime: self::runtime::Runtime,
     /// The open live sessions' places (S-23.7).
-    sessions: realtime::registry::Registry,
+    sessions: self::realtime::Registry,
 }
 
 /// `speech` in `/admin/status`, in the existing Gateway's shape (S-23.6).
@@ -79,7 +77,7 @@ impl Speech {
 
     /// Speech for the speech models `setup` names, to load once serving
     /// ([`Self::start`]).
-    pub(crate) fn with_setup(setup: load::Setup) -> Self {
+    pub(crate) fn with_setup(setup: self::load::Setup) -> Self {
         Self {
             models: setup
                 .models
@@ -130,7 +128,7 @@ impl Speech {
 
     /// A session's borrow of the runtime, once speech is ready; `None`
     /// before, and once stopping (S-23.1's 503).
-    fn lease(&self) -> Option<runtime::Lease> {
+    fn lease(&self) -> Option<self::runtime::Lease> {
         self.ready().then(|| self.runtime.active()).flatten()
     }
 
@@ -143,6 +141,47 @@ impl Speech {
     }
 }
 
+/// The most bytes whisper's glossary can hold: the whisper back end's
+/// prompt limit.
+const GLOSSARY_BYTE_LIMIT: usize = self::backend::MAX_PROMPT_CHARS;
+
+/// The separator the glossary puts between terms.
+const TERM_SEPARATOR: &str = ", ";
+
+/// Splits a client prompt into the terms whisper is biased toward.
+///
+/// Terms are comma-separated. Each is trimmed, and empty ones are dropped.
+///
+/// The backend keeps the longest leading run of terms that fits its glossary
+/// and discards the rest, one term per rebuild, so every term it would
+/// discard only adds cost. This stops once the terms alone would overflow the
+/// glossary, which bounds both the term count and the bytes copied on every
+/// decode however large the prompt is. The configured vocabulary comes first
+/// and only shrinks the room left, so no term that could fit is dropped.
+pub(crate) fn prompt_terms(prompt: &str) -> Vec<String> {
+    let mut terms = Vec::new();
+    let mut joined_len = 0;
+    for term in prompt
+        .split(',')
+        .map(str::trim)
+        .filter(|term| !term.is_empty())
+    {
+        joined_len += term.len();
+        if !terms.is_empty() {
+            joined_len += TERM_SEPARATOR.len();
+        }
+        if joined_len > GLOSSARY_BYTE_LIMIT {
+            break;
+        }
+        terms.push(term.to_owned());
+    }
+    terms
+}
+
 #[cfg(test)]
 #[path = "speech/status-tests.rs"]
 mod status_tests;
+
+#[cfg(test)]
+#[path = "speech-guidance-tests.rs"]
+mod guidance_tests;

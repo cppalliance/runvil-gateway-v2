@@ -1,12 +1,14 @@
-use std::fs;
-
-use time::{Duration, OffsetDateTime};
-
-use super::{KeyScope, NamedKeys, Revoked, hex_encode, sha256};
+use super::KeyScope;
+use super::NamedKeys;
+use super::Revoked;
+use super::hex_encode;
+use super::sha256;
 use crate::http::key::Named;
 use crate::http::registry::Scope;
 use crate::llama::scratch::Scratch;
-
+use std::fs;
+use time::Duration;
+use time::OffsetDateTime;
 /// The file in `scratch`.
 fn file(scratch: &Scratch) -> std::path::PathBuf {
     scratch.join("api-keys.toml")

@@ -1,9 +1,7 @@
+use super::wanted;
 use axum::body::Body;
 use axum::extract::Request;
 use axum::http::StatusCode;
-
-use super::wanted;
-
 fn body(text: &str) -> Request {
     Request::builder()
         .method("POST")
@@ -44,7 +42,10 @@ fn c7_3_the_documented_example_is_a_switch_body() {
 
 #[test]
 fn c7_3_c11_2_a_failed_background_task_is_blocking_task_failed() {
-    let error = super::task_failed("the task panicked");
+    let error = crate::http::error::ApiError::task_failed(
+        "saving the profile selection",
+        "the task panicked",
+    );
     assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
     assert_eq!(
         error.object()["code"],

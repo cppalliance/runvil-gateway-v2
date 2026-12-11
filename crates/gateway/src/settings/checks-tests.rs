@@ -1,10 +1,11 @@
 //! The checks of every section and key (S-2.4, S-2.5, S-2.32), `${NAME}`
 //! references and `.env` (S-2.3), and the rules across entries.
 
+use super::Settings;
+use super::SettingsError;
+use super::parse_with;
+use super::unsaved_key;
 use std::path::Path;
-
-use super::{Settings, SettingsError, parse_with, unsaved_key};
-
 /// The smallest valid file.
 const MINIMAL: &str = "config-version = 0\n[server]\napi_key = \"k\"\n";
 

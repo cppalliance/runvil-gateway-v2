@@ -1,13 +1,14 @@
+use super::Fallback;
+use super::Placement;
+use super::Reason;
+use super::processor_options;
+use crate::llama::find::Source;
+use crate::llama::scratch::Scratch;
 use std::ffi::OsString;
 use std::fs;
 use std::path::Path;
-use std::sync::{Arc, Mutex};
-
-use super::when::Placement;
-use super::{Fallback, Reason, processor_options};
-use crate::llama::find::Source;
-use crate::llama::scratch::Scratch;
-
+use std::sync::Arc;
+use std::sync::Mutex;
 /// An install in `folder` with `libraries` and a record whose choice is
 /// `choice`; its program.
 fn install(folder: &Path, libraries: &[&str], choice: Option<&str>) -> std::path::PathBuf {

@@ -1,13 +1,13 @@
+use super::KEPT_LOGS;
+use super::Sink;
+use crate::startup::places::HOME_VARIABLE;
+use crate::startup::places::Places;
 use std::fs;
 use std::io::Write as _;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
-
+use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::Ordering;
 use tracing_subscriber::fmt::MakeWriter as _;
-
-use super::{KEPT_LOGS, Sink};
-use crate::startup::places::{HOME_VARIABLE, Places};
-
 /// A folder for one test inside the temporary folder, removed at the end.
 pub(crate) struct Scratch(PathBuf);
 

@@ -2,21 +2,28 @@
 //! hold (S-13.9) and a request that goes away before the switch starts
 //! (S-13.34).
 
+use super::Asked;
+use super::CONFIG_FILE;
+use super::ENV;
+use super::NOT_MANAGED;
+use super::RELEASE_UNAVAILABLE;
+use super::RUNNING;
+use super::SwitchRequest;
+use super::parse;
+use crate::llama::find as record;
+use crate::llama::find::Record;
+use crate::llama::find::Source;
+use crate::llama::github::Asset;
+use crate::llama::github::Release;
+use crate::llama::manage::DROPPED;
+use crate::llama::manage::JobState;
+use crate::llama::manage::Manage;
+use crate::llama::manage::Operation;
+use crate::llama::manage::Start;
+use crate::llama::scratch::Scratch;
+use axum::http::StatusCode;
 use std::net::TcpListener;
 use std::time::Duration;
-
-use axum::http::StatusCode;
-
-use super::{
-    Asked, CONFIG_FILE, ENV, NOT_MANAGED, RELEASE_UNAVAILABLE, RUNNING, SwitchRequest, parse,
-};
-use crate::llama::find::Source;
-use crate::llama::github::{Asset, Release};
-use crate::llama::manage::Manage;
-use crate::llama::manage::job::{DROPPED, JobState, Operation, Start};
-use crate::llama::record::{self, Record};
-use crate::llama::scratch::Scratch;
-
 fn asked(backend: &str) -> Asked {
     Asked {
         backend: backend.to_owned(),

@@ -16,23 +16,28 @@
 //! request in progress until the answer (S-10.10). Counts are not recorded
 //! in the request monitor (S-21.14).
 
-use std::time::Duration;
-
+use crate::chat as choose;
+use crate::chat::Chosen;
+use crate::chat::Relay;
+use crate::chat::online;
+use crate::chat::read_object;
+use crate::chat::upstream::read_bounded;
+use crate::chat::with_known;
+use crate::http::Gate;
+use crate::http::error::ApiError;
+use crate::http::error::ErrorType;
+use crate::http::error::json as json_response;
+use crate::library::hide::public_name;
+use crate::library::names::Forms;
+use crate::llama::models::Upstream;
 use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::http::header::CONTENT_TYPE;
 use axum::response::Response;
-use serde_json::{Map, Value, json};
-
-use super::choose::{self, Chosen};
-use super::upstream::read_bounded;
-use super::{Relay, online, read_object, with_known};
-use crate::http::Gate;
-use crate::http::error::{ApiError, ErrorType, json as json_response};
-use crate::library::hide::public_name;
-use crate::library::names::Forms;
-use crate::llama::models::Upstream;
-
+use serde_json::Map;
+use serde_json::Value;
+use serde_json::json;
+use std::time::Duration;
 /// How long each of the two steps may take (S-4.5).
 pub(super) const STEP_LIMIT: Duration = Duration::from_secs(30);
 
@@ -262,7 +267,7 @@ async fn counted(relay: &Relay, upstream: &Upstream, body: Map<String, Value>) -
     match step(
         relay,
         upstream,
-        super::llama_routes::TOKENIZE,
+        crate::chat::llama_routes::TOKENIZE,
         &asked,
         STEP_LIMIT,
     )

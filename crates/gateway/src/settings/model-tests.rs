@@ -1,8 +1,8 @@
-use std::path::Path;
-
-use super::{GpuLayers, Hold, LocalModel};
+use super::GpuLayers;
+use super::Hold;
+use super::LocalModel;
 use crate::settings::parse;
-
+use std::path::Path;
 /// The one `[[local_model]]` entry of a settings file, written `lines`
 /// after its name and source.
 fn entry(lines: &str) -> LocalModel {

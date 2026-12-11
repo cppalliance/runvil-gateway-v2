@@ -2,7 +2,7 @@
 //! it and what changed, without any secret, in
 //! `<home>/.runvil/config-log.jsonl` (a place the test safeguard checks,
 //! R-41.3), one JSON object per line, written by appending; the newest
-//! [`KEPT`] entries are kept, within 8 MiB ([`mod@file`]). An entry is written
+//! `KEPT` entries are kept, within 8 MiB (`file`). An entry is written
 //! for each staging write, revert and apply (dry runs and refused writes
 //! are not logged), and for each hand edit of `gateway.toml` the Gateway
 //! notices. A log that cannot be written never blocks a change: a warning
@@ -18,36 +18,32 @@
 //! id, name and scope and no changes; it keeps no digest, since it changes
 //! no settings file ([`ChangeLog::add_key`]).
 
-use std::io;
-use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
-
+use crate::http::error::ApiError;
+use crate::settings::stage::review::By;
+use crate::settings::stage::review::Change;
+use crate::settings::stage::review::Kind;
+use crate::settings::stage::review::Via;
 use schemars::JsonSchema;
 use serde::Serialize;
-use serde_json::{Value, json};
-use sha2::Digest as _;
-
-use crate::http::error::ApiError;
-use crate::settings::stage::review::by::{By, Kind, Via};
-use crate::settings::stage::review::rows::Change;
-use crate::settings::store::hex_encode;
-
+use serde_json::Value;
+use serde_json::json;
+use std::io;
+use std::path::Path;
+use std::path::PathBuf;
+use std::sync::Mutex;
+use std::sync::PoisonError;
 /// The field of a line that keeps the digest of `gateway.toml`; never
 /// answered.
-const DIGEST: &str = "file";
-
-mod file;
-pub(crate) mod routes;
-
+pub(crate) const DIGEST: &str = "file";
 /// How many entries the log keeps.
 pub(crate) const KEPT: usize = 1000;
 
 /// The most the log's file may hold, in bytes: the oldest entries go
 /// first (the conductor's choice, 14.3 review); nothing reads more.
-const CAP: usize = 8 * 1024 * 1024;
+pub(crate) const CAP: usize = 8 * 1024 * 1024;
 
 /// How many entries `GET /admin/config-log` answers when not told.
-const DEFAULT_LIMIT: usize = 100;
+pub(crate) const DEFAULT_LIMIT: usize = 100;
 
 /// What an entry records (E-1.19's `action`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
@@ -86,7 +82,7 @@ pub(crate) struct Author {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[schemars(rename = "ConfigLogByKind")]
-enum AuthorKind {
+pub(crate) enum AuthorKind {
     /// The sign-in cookie.
     Page,
     /// The Gateway's own key.
@@ -148,7 +144,7 @@ pub(crate) struct KeyFacts {
 
 /// What the log knows of `gateway.toml`.
 #[derive(Debug, Clone, PartialEq, Eq)]
-enum Newest {
+pub(crate) enum Newest {
     /// The log is not read yet.
     Unread,
     /// The digest of `gateway.toml` after the newest entry, or, with no
@@ -158,7 +154,7 @@ enum Newest {
 
 /// The log's state, held while the log is written.
 #[derive(Debug)]
-struct State {
+pub(crate) struct State {
     /// What the log knows of `gateway.toml`.
     newest: Newest,
     /// What was last warned about, so a failure is warned of once.
@@ -217,7 +213,7 @@ impl ChangeLog {
     fn add_holding(&self, state: &mut State, settings_file: &Path, entry: &Entry<'_>) {
         let digest = digest(settings_file);
         let written = line(entry, digest.as_deref())
-            .and_then(|line| file::append(&self.path, self.cap, &line));
+            .and_then(|line| self::append(&self.path, self.cap, &line));
         if let Some(digest) = &digest {
             state.newest = Newest::Digest(digest.clone());
         }
@@ -277,7 +273,7 @@ impl ChangeLog {
     /// noticed later. A log that cannot be written only warns.
     pub(crate) fn add_key(&self, entry: &Entry<'_>) {
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        let written = line(entry, None).and_then(|line| file::append(&self.path, self.cap, &line));
+        let written = line(entry, None).and_then(|line| self::append(&self.path, self.cap, &line));
         if let Err(error) = written {
             let message = format!(
                 "the change log {} could not be written: {error}",
@@ -300,8 +296,8 @@ impl ChangeLog {
     /// Every entry within the cap, oldest first; damaged lines are
     /// skipped.
     fn lines(&self) -> io::Result<Vec<Value>> {
-        let (bytes, _) = file::tail(&self.path, self.cap)?;
-        Ok(file::lines(&bytes)
+        let (bytes, _) = self::tail(&self.path, self.cap)?;
+        Ok(self::lines(&bytes)
             .into_iter()
             .filter_map(|line| serde_json::from_slice::<Value>(line).ok())
             .filter(Value::is_object)
@@ -328,7 +324,7 @@ impl ChangeLog {
 
 /// `entry` as a line, with `digest` (none when `gateway.toml` could not
 /// be read).
-fn line(entry: &Entry<'_>, digest: Option<&str>) -> io::Result<String> {
+pub(crate) fn line(entry: &Entry<'_>, digest: Option<&str>) -> io::Result<String> {
     let at = time::OffsetDateTime::now_utc()
         .format(&time::format_description::well_known::Rfc3339)
         .map_err(io::Error::other)?;
@@ -352,9 +348,9 @@ fn line(entry: &Entry<'_>, digest: Option<&str>) -> io::Result<String> {
 
 /// The digest of `settings_file` now: of its bytes, or `absent`; `None`
 /// when it cannot be read.
-fn digest(settings_file: &Path) -> Option<String> {
+pub(crate) fn digest(settings_file: &Path) -> Option<String> {
     match std::fs::read(settings_file) {
-        Ok(bytes) => Some(hex_encode(&sha2::Sha256::digest(&bytes))),
+        Ok(bytes) => Some(crate::log::digest::sha256_hex(&bytes)),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Some("absent".to_owned()),
         Err(_) => None,
     }
@@ -376,6 +372,85 @@ pub(crate) fn limit(query: &str) -> Result<usize, ApiError> {
         .ok_or_else(|| {
             ApiError::malformed(format!("limit must be a whole number from 1 to {KEPT}"))
         })
+}
+
+use std::fs::File;
+use std::io::Read as _;
+use std::io::Seek as _;
+use std::io::SeekFrom;
+use std::io::Write as _;
+/// The newest whole lines of `path` within `cap` bytes, and the file's
+/// whole length; nothing when there is no file.
+///
+/// # Errors
+///
+/// When the file exists but cannot be read.
+pub(crate) fn tail(path: &Path, cap: usize) -> io::Result<(Vec<u8>, u64)> {
+    let mut file = match File::open(path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok((Vec::new(), 0)),
+        Err(error) => return Err(error),
+    };
+    let length = file.metadata()?.len();
+    let cap = u64::try_from(cap).unwrap_or(u64::MAX);
+    let start = length.saturating_sub(cap);
+    file.seek(SeekFrom::Start(start))?;
+    let mut bytes = Vec::new();
+    file.take(cap).read_to_end(&mut bytes)?;
+    if start > 0 {
+        // The first line read may be cut: it starts after the first break.
+        let cut = bytes
+            .iter()
+            .position(|byte| *byte == b'\n')
+            .map_or(bytes.len(), |at| at + 1);
+        bytes.drain(..cut);
+    }
+    Ok((bytes, length))
+}
+
+/// The lines of `bytes` that are not empty.
+pub(crate) fn lines(bytes: &[u8]) -> Vec<&[u8]> {
+    bytes
+        .split(|byte| *byte == b'\n')
+        .filter(|line| !line.is_empty())
+        .collect()
+}
+
+/// Adds `line` to the log at `path`, held under `cap` bytes and [`KEPT`]
+/// lines.
+///
+/// # Errors
+///
+/// When the file cannot be read or written.
+pub(crate) fn append(path: &Path, cap: usize, line: &str) -> io::Result<()> {
+    let (had, length) = tail(path, cap)?;
+    let kept = lines(&had);
+    let length = usize::try_from(length).unwrap_or(usize::MAX);
+    // A line cut short (a stop while writing) keeps its own line.
+    let start = if length == 0 || had.ends_with(b"\n") {
+        ""
+    } else {
+        "\n"
+    };
+    let adds = start.len() + line.len() + 1;
+    if kept.len() < KEPT && length.saturating_add(adds) <= cap {
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)?;
+        return file.write_all(format!("{start}{line}\n").as_bytes());
+    }
+    let mut kept = kept;
+    kept.push(line.as_bytes());
+    let mut size: usize = kept.iter().map(|line| line.len() + 1).sum();
+    let mut first = 0;
+    while kept.len() - first > 1 && (kept.len() - first > KEPT || size > cap) {
+        size -= kept[first].len() + 1;
+        first += 1;
+    }
+    let mut text = kept[first..].join(&b"\n"[..]);
+    text.push(b'\n');
+    crate::settings::safe_write::replace(path, &text)
 }
 
 #[cfg(test)]

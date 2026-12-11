@@ -1,21 +1,25 @@
 //! The chat route records its requests in the monitor (S-21.14, S-21.24,
 //! S-2.21), through the real route table.
 
-use std::net::SocketAddr;
-use std::sync::Arc;
-
+use crate::http::Gate;
+use crate::http::tests::call;
+use crate::http::tests::gate;
+use crate::llama::models::Fields;
+use crate::llama::models::FileFacts;
+use crate::llama::models::Listing;
+use crate::llama::models::Models;
+use crate::llama::models::Upstream;
+use crate::llama::template_check::Thinking;
+use crate::log::monitor::Status;
 use axum::body::Body;
-use axum::extract::{ConnectInfo, Request};
+use axum::extract::ConnectInfo;
+use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::response::Response;
-use serde_json::{Value, json};
-
-use crate::http::Gate;
-use crate::http::tests::{call, gate};
-use crate::llama::models::{Fields, FileFacts, Listing, Models, Upstream};
-use crate::llama::template::Thinking;
-use crate::log::monitor::row::Status;
-
+use serde_json::Value;
+use serde_json::json;
+use std::net::SocketAddr;
+use std::sync::Arc;
 const HEADER: &str = "x-runvil-monitor-id";
 
 fn chat(body: &str, key: bool) -> Request {
@@ -129,7 +133,7 @@ async fn s21_14_not_json_object_not_recorded() {
 
 #[tokio::test]
 async fn s2_21_request_monitor_change_applies_next_request() {
-    use crate::settings::apply::effects::take_effect;
+    use crate::settings::apply::take_effect;
     use crate::settings::live::Live;
     let gate = Arc::new(gate(true));
     let read = |text: &str| crate::settings::parse(std::path::Path::new("g.toml"), text).unwrap();

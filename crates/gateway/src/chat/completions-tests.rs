@@ -1,17 +1,22 @@
 //! Old-style completions and Responses through the real route table
 //! (S-4.4, S-4.9, S-5.5, S-3.7, S-16.4, S-16.5, S-21.14).
 
+use super::super::fake_server::Answer;
+use super::super::fake_server::asked;
+use super::super::fake_server::error;
+use super::super::fake_server::gate_with;
+use super::super::fake_server::json_reply;
+use super::super::fake_server::model_server;
+use super::super::fake_server::reply;
+use super::super::fake_server::text;
+use super::body;
+use super::check;
+use crate::http::tests::call;
+use serde_json::Map;
+use serde_json::Value;
+use serde_json::json;
 use std::fmt::Write as _;
 use std::sync::Arc;
-
-use serde_json::{Map, Value, json};
-
-use super::super::fake_server::{
-    Answer, asked, error, gate_with, json_reply, model_server, reply, text,
-};
-use super::{body, check};
-use crate::http::tests::call;
-
 fn object(value: Value) -> Map<String, Value> {
     let Value::Object(object) = value else {
         panic!("not an object: {value}");

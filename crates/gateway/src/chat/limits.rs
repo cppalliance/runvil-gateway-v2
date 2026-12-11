@@ -15,15 +15,13 @@
 //! first word only the first-word limit runs, so a long prompt is never cut
 //! by the stall limit. The Gateway's own comments never touch either clock.
 
-use std::time::Duration;
-
+use crate::chat::sse::data;
+use crate::http::error::ApiError;
+use crate::http::error::ErrorType;
 use axum::http::StatusCode;
 use serde_json::Value;
+use std::time::Duration;
 use tokio::time::Instant;
-
-use super::sse::data;
-use crate::http::error::{ApiError, ErrorType};
-
 /// The limits every relayed reply gets, from `[timeouts]` (S-2.22).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Limits {

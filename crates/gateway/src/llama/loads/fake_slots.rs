@@ -2,12 +2,14 @@
 //! conversations: it answers as a handler says and records what it was asked.
 
 use std::fs;
-use std::io::{Read, Write};
+use std::io::Read;
+use std::io::Write;
 use std::net::TcpListener;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::Mutex;
 use std::sync::mpsc;
-use std::sync::{Arc, Mutex};
-
 /// What the fake model server was asked.
 #[derive(Debug, Clone)]
 pub(super) struct Seen {

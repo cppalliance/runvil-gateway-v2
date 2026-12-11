@@ -1,23 +1,36 @@
-use std::fs;
-use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
-use tracing::subscriber::DefaultGuard;
-
-use super::super::fake_slots::{Fake, Reply, lists};
-use super::super::saves::{Fingerprint, Kept, Slot};
-use super::{idle_time, starter, wait_for};
+use super::super::fake_slots::Fake;
+use super::super::fake_slots::Reply;
+use super::super::fake_slots::lists;
+use super::super::saves::Fingerprint;
+use super::super::saves::Kept;
+use super::super::saves::Slot;
+use super::idle_time;
+use super::starter;
+use super::wait_for;
 use crate::library::Library;
 use crate::library::gguf::tests::Builder;
 use crate::llama::loads::Loads;
-use crate::llama::models::{
-    Fields, FileFacts, Launched, Listing, Models, Starter, State, Upstream,
-};
-use crate::llama::options::{Inputs, LoadOptions};
+use crate::llama::models::Fields;
+use crate::llama::models::FileFacts;
+use crate::llama::models::Launched;
+use crate::llama::models::Listing;
+use crate::llama::models::Models;
+use crate::llama::models::Starter;
+use crate::llama::models::State;
+use crate::llama::models::Upstream;
+use crate::llama::options::Inputs;
+use crate::llama::options::LoadOptions;
 use crate::llama::scratch::Scratch;
-use crate::llama::template::Thinking;
-use crate::settings::{Loading, LocalModel};
-
+use crate::llama::template_check::Thinking;
+use crate::settings::Loading;
+use crate::settings::LocalModel;
+use std::fs;
+use std::path::Path;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::time::Duration;
+use tracing::subscriber::DefaultGuard;
 /// What the log got on this thread while the guard lives.
 #[derive(Clone, Default)]
 struct Logs(Arc<Mutex<Vec<u8>>>);

@@ -1,9 +1,7 @@
 //! The page's types, made from the committed OpenAPI document
 //! `docs/openapi.json` (E-2.5; PLAN-38A.md): `web/src/types/api.ts`, one
-//! TypeScript type per named shape (going on in `api-2.ts` and on when one
-//! file would be too long, [`split`]), `web/src/types/operations.ts`, one
-//! per answer and request body (split for the 500-line limit; `api.ts`
-//! exports them all), and
+//! TypeScript type per named shape, `web/src/types/operations.ts`, one
+//! per answer and request body (`api.ts` exports them all), and
 //! `web/src/types/routes.ts`, the documented paths for each method.
 //!
 //! It accepts only the parts of JSON Schema that `schemars` writes for the
@@ -14,8 +12,6 @@
 use std::fmt::Write as _;
 
 use serde_json::{Map, Value};
-
-mod split;
 
 /// The first line of each generated file.
 pub(crate) const HEADER: &str =
@@ -69,13 +65,12 @@ pub(crate) type Files = Vec<(&'static str, String)>;
 ///
 /// When the document has a shape the generator does not know.
 pub(crate) fn generate(document: &Value) -> Result<Files, String> {
-    let (mut shapes, operations) = api(document)?;
-    let more = shapes.split_off(1);
-    let mut files = shapes;
-    files.push(("operations.ts", operations));
-    files.push(("routes.ts", routes(document)?));
-    files.extend(more);
-    Ok(files)
+    let (api_text, operations) = api(document)?;
+    Ok(vec![
+        ("api.ts", api_text),
+        ("operations.ts", operations),
+        ("routes.ts", routes(document)?),
+    ])
 }
 
 /// `text` as a one-line doc comment, or nothing.
@@ -299,12 +294,38 @@ fn json_schema(holder: &Value) -> Option<&Value> {
         .get("schema")
 }
 
-/// `api.ts` (with `api-2.ts` and on when one file would be too long,
-/// [`split`]), each named shape, and `operations.ts`, each operation's
-/// answer and body: split for the 500-line limit, with `api.ts`
-/// exporting all, so the page imports from `api.ts` alone.
-fn api(document: &Value) -> Result<(Files, String), String> {
-    let mut shapes: Vec<(String, String)> = Vec::new();
+/// One named shape rendered as a TypeScript `interface` or `type`.
+fn render_shape(name: &str, shape: &Value) -> Result<String, String> {
+    let mut text = String::from("\n");
+    text.push_str(&comment(shape.get("description"), ""));
+    let is_record = shape.get("type") == Some(&Value::String("object".to_owned()))
+        && shape.get("properties").is_some();
+    if is_record {
+        let Some(shape) = shape.as_object() else {
+            return Err(format!("{name} is not an object"));
+        };
+        if let Some(unknown) = shape.keys().find(|key| !KNOWN_KEYS.contains(&key.as_str())) {
+            return Err(format!(
+                "{name}: the shape key `{unknown}` is not supported"
+            ));
+        }
+        write!(
+            text,
+            "export interface {name} {{\n{}}}\n",
+            fields(shape, name, "  ")?
+        )
+        .map_err(|error| error.to_string())?;
+    } else {
+        writeln!(text, "export type {name} = {};", type_of(shape, name)?)
+            .map_err(|error| error.to_string())?;
+    }
+    Ok(text)
+}
+
+/// `api.ts`, each named shape, and `operations.ts`, each operation's
+/// answer and body, exported from `api.ts` so the page imports from
+/// `api.ts` alone.
+fn api(document: &Value) -> Result<(String, String), String> {
     let Some(schemas) = document
         .pointer("/components/schemas")
         .and_then(Value::as_object)
@@ -313,37 +334,13 @@ fn api(document: &Value) -> Result<(Files, String), String> {
     };
     let mut names: Vec<&String> = schemas.keys().collect();
     names.sort();
-    for name in names {
-        let shape = &schemas[name.as_str()];
-        let mut text = String::from(
-            "
-",
-        );
-        text.push_str(&comment(shape.get("description"), ""));
-        let is_record = shape.get("type") == Some(&Value::String("object".to_owned()))
-            && shape.get("properties").is_some();
-        if is_record {
-            let Some(shape) = shape.as_object() else {
-                return Err(format!("{name} is not an object"));
-            };
-            if let Some(unknown) = shape.keys().find(|key| !KNOWN_KEYS.contains(&key.as_str())) {
-                return Err(format!(
-                    "{name}: the shape key `{unknown}` is not supported"
-                ));
-            }
-            write!(
-                text,
-                "export interface {name} {{
-{}}}
-",
-                fields(shape, name, "  ")?
-            )
-            .map_err(|error| error.to_string())?;
-        } else {
-            writeln!(text, "export type {name} = {};", type_of(shape, name)?)
-                .map_err(|error| error.to_string())?;
-        }
-        shapes.push((name.clone(), text));
+    let mut api_text = String::from(HEADER);
+    api_text.push_str(
+        "// The Gateway's answers and request bodies (E-2.1), as TypeScript types;\n\
+         // each operation's answer and body are in operations.ts, exported from here too.\n",
+    );
+    for name in &names {
+        api_text.push_str(&render_shape(name, &schemas[name.as_str()])?);
     }
     let mut aliases = String::new();
     for (_, path, operation) in operations(document)? {
@@ -382,9 +379,7 @@ fn api(document: &Value) -> Result<(Files, String), String> {
             .map_err(|error| error.to_string())?;
         }
     }
-    let mut sorted: Vec<&String> = schemas.keys().collect();
-    sorted.sort();
-    let used: Vec<&str> = sorted
+    let used: Vec<&str> = names
         .into_iter()
         .map(String::as_str)
         .filter(|name| names_word(&aliases, name))
@@ -401,7 +396,8 @@ fn api(document: &Value) -> Result<(Files, String), String> {
         .map_err(|error| error.to_string())?;
     }
     operations_text.push_str(&aliases);
-    Ok((split::files(&shapes)?, operations_text))
+    api_text.push_str("\nexport * from \"./operations.ts\";\n");
+    Ok((api_text, operations_text))
 }
 
 /// Whether `text` holds `name` as a whole word (not inside a longer name).

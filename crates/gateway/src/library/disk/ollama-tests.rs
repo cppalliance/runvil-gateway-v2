@@ -1,15 +1,20 @@
 //! Stand-in Ollama folders here are made inside each test's own temporary
 //! folder ([`Scratch`]); the real Ollama folders are never named.
 
-use std::fs;
-use std::path::{Path, PathBuf};
-
-use serde_json::{Value, json};
-use sha2::{Digest as _, Sha256};
-
-use super::{ENTRIES, Files, Tag, read, repo_of, tags};
+use super::ENTRIES;
+use super::Files;
+use super::Tag;
+use super::read;
+use super::repo_of;
+use super::tags;
 use crate::llama::scratch::Scratch;
-
+use serde_json::Value;
+use serde_json::json;
+use sha2::Digest as _;
+use sha2::Sha256;
+use std::fs;
+use std::path::Path;
+use std::path::PathBuf;
 /// `bytes` written as a blob of the Ollama folder `folder`; its digest.
 pub(crate) fn blob(folder: &Path, bytes: &[u8]) -> String {
     use std::fmt::Write as _;
@@ -224,7 +229,7 @@ fn s19_11_each_skip_rule() {
 
 #[test]
 fn s19_11_links_and_junctions_under_manifests_are_not_entered() {
-    use crate::library::remove::erase::tests::link_folder;
+    use crate::library::remove::tests::link_folder;
     let scratch = Scratch::new("ollama-links-walk");
     let folder = scratch.join("ollama");
     let elsewhere = scratch.join("elsewhere");

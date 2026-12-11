@@ -1,17 +1,18 @@
-use std::fs;
-use std::path::Path;
-use std::sync::Arc;
-
-use super::erase::tests::link_folder;
-use super::{Failure, Refusal, remove_now, would_free};
+use super::Failure;
+use super::Refusal;
+pub(crate) use super::erase_tests::link_folder;
+use super::remove_now;
+use super::would_free;
 use crate::library::Library;
 use crate::library::disk::Sources;
 use crate::library::found::tests::download;
-use crate::library::known::scan;
+use crate::library::scan;
 use crate::llama::models::Models;
 use crate::llama::scratch::Scratch;
 use crate::settings::LocalModel;
-
+use std::fs;
+use std::path::Path;
+use std::sync::Arc;
 fn entry(name: &str, source: &str) -> LocalModel {
     LocalModel {
         name: name.to_owned(),

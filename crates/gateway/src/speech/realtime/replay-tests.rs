@@ -5,14 +5,16 @@
 //! parts (left out with `metrics.json`, `baseline.json` and the
 //! `jfk-native*` captures in 20.8).
 
-use std::path::{Path, PathBuf};
-
-use serde::de::DeserializeOwned;
-use serde_json::{Value, json};
-
+use super::ReplayError;
+use super::ReplayOutcome;
+use super::ReplayScript;
+use super::ReplayTick;
 use super::run;
-use super::script::{ReplayError, ReplayOutcome, ReplayScript, ReplayTick};
-
+use serde::de::DeserializeOwned;
+use serde_json::Value;
+use serde_json::json;
+use std::path::Path;
+use std::path::PathBuf;
 #[path = "replay/repeats-tests.rs"]
 mod repeats;
 

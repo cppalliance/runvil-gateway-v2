@@ -1,17 +1,22 @@
 //! The model server's own routes through the real route table (S-4.10 to
 //! S-4.12, S-4.1's `model` query parameter, S-9.11's rows).
 
-use std::sync::Arc;
-
-use axum::http::StatusCode;
-use serde_json::{Value, json};
-
-use super::fake_server::{
-    Answer, SERVER_KEY, asked, closed_port, error, gate_with, json_reply, model_server, reply,
-    slow_server, text,
-};
+use super::fake_server::Answer;
+use super::fake_server::SERVER_KEY;
+use super::fake_server::asked;
+use super::fake_server::closed_port;
+use super::fake_server::error;
+use super::fake_server::gate_with;
+use super::fake_server::json_reply;
+use super::fake_server::model_server;
+use super::fake_server::reply;
+use super::fake_server::slow_server;
+use super::fake_server::text;
 use crate::http::tests::call;
-
+use axum::http::StatusCode;
+use serde_json::Value;
+use serde_json::json;
+use std::sync::Arc;
 /// A model server answering every request with `{"seen": <path>}`.
 fn echo() -> Answer {
     Arc::new(|_, path, _| json_reply(200, &json!({"seen": path})))

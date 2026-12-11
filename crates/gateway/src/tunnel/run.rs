@@ -6,19 +6,23 @@
 //! holds: ending the job ends it, and Windows ends it with the Gateway
 //! however the Gateway ends, so it never outlives it. Its standard output
 //! and error are read line by line on threads of their own, for the
-//! address ([`super::address`]) and then for the log, so it never blocks
+//! address (`super::address`) and then for the log, so it never blocks
 //! on a full pipe.
 
-use std::io::{BufRead as _, BufReader, Read};
+use crate::llama::job::Tree;
+use crate::llama::job::spawn_tree;
+use std::io::BufRead as _;
+use std::io::BufReader;
+use std::io::Read;
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::process::Child;
+use std::process::Command;
+use std::process::Stdio;
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::PoisonError;
 use std::time::Duration;
-
 use tokio::sync::mpsc;
-
-use crate::llama::job::{Tree, spawn_tree};
-
 /// How long `cloudflared` gets to report its address (S-3.21's plan: 30 s).
 pub(crate) const ADDRESS_LIMIT: Duration = Duration::from_secs(30);
 
@@ -139,7 +143,7 @@ pub(crate) async fn address(mut heard: Lines, limit: Duration) -> Result<String,
     let found = tokio::time::timeout(limit, async {
         while let Some(line) = heard.recv().await {
             tracing::debug!("cloudflared: {line}");
-            if let Some(address) = super::address::find(&line) {
+            if let Some(address) = crate::tunnel::find(&line) {
                 return Ok(address);
             }
         }

@@ -11,19 +11,24 @@
 //! owner's answer to question 1, over S-11.4's 8,192). An Ollama tag loads
 //! through links to its blobs (S-19.12, [`Source::Ollama`]).
 
-use std::path::{Path, PathBuf};
+use crate::library as facts;
+use crate::library::FOUND_CONTEXT;
+use crate::library::Known;
+use crate::library::Library;
+use crate::library::disk::ollama::Tag;
+use crate::library::hide::is_location;
+use crate::library::names::Forms;
+use crate::library::names::Missing;
+use crate::library::names::Reached;
+use crate::library::shared::Outcome;
+use crate::settings::FIRST_RUN_MEMORY_FORMAT;
+use crate::settings::LocalModel;
+use crate::settings::Written;
+use std::path::Path;
+use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
-
-use super::disk::ollama::Tag;
-use super::forgiving::Missing;
-use super::hide::is_location;
-use super::known::Known;
-use super::names::{Forms, Reached};
-use super::shared::Outcome;
-use super::{FOUND_CONTEXT, Library, facts};
-use crate::settings::{FIRST_RUN_MEMORY_FORMAT, LocalModel, Written};
-
+use std::time::Duration;
+use std::time::Instant;
 /// How long a load waits for its model file's header, which gives its
 /// own maximum context.
 pub(super) const HEADER_WAIT: Duration = Duration::from_secs(60);

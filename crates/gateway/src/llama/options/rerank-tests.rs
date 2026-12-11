@@ -1,10 +1,8 @@
 //! S-15.44: rerank models start in rerank mode.
 
-use std::ffi::OsString;
-
 use super::Inputs;
 use crate::settings::LocalModel;
-
+use std::ffi::OsString;
 /// The arguments of a load of the entry `lines`, the model being a
 /// classifier or not.
 fn args(lines: &str, rerank: bool) -> Vec<String> {

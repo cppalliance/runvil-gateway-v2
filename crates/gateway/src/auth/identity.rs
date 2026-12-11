@@ -1,5 +1,5 @@
 //! Proving it's the real server (S-3.17): `POST /admin/identity` (its
-//! route is in [`routes`]) with a random challenge answers HMAC-SHA256 of
+//! route is in `routes`) with a random challenge answers HMAC-SHA256 of
 //! the challenge keyed with the Gateway's key, so a desktop app that knows
 //! the key can check it talks to this Gateway before it sends the key. For
 //! this computer only (S-3.4), and it needs no key or cookie whatever
@@ -7,15 +7,13 @@
 //! that is presented is still judged, and a website on the allow-list must
 //! send the key (S-3.19). It changes nothing.
 
-mod routes;
-
-use hmac::{Hmac, KeyInit as _, Mac as _};
-use serde_json::Value;
-use sha2::Sha256;
-
 use crate::http::error::ApiError;
 use crate::settings::store::hex_encode;
-
+use hmac::Hmac;
+use hmac::KeyInit as _;
+use hmac::Mac as _;
+use serde_json::Value;
+use sha2::Sha256;
 /// The shortest challenge, in characters.
 const SHORTEST: usize = 16;
 
@@ -28,7 +26,7 @@ const LONGEST: usize = 512;
 ///
 /// 400 `malformed_request`: not a JSON object, or a challenge missing, not
 /// text, shorter than 16 or longer than 512 characters.
-fn challenge(bytes: &[u8]) -> Result<String, ApiError> {
+pub(in crate::auth) fn challenge(bytes: &[u8]) -> Result<String, ApiError> {
     let wrong = match serde_json::from_slice::<Value>(bytes) {
         Ok(Value::Object(object)) => match object.get("challenge") {
             Some(Value::String(text)) if (SHORTEST..=LONGEST).contains(&text.chars().count()) => {

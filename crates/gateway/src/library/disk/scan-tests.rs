@@ -2,17 +2,18 @@
 //! ([`Scratch`]); no real folder is ever named. Each test checks the scan
 //! folder is untouched (every file's name, size and modified time).
 
-use std::fs;
-use std::path::{Path, PathBuf};
-use std::time::SystemTime;
-
-use super::{ScanDir, checked_on_disk, found};
+use super::ScanDir;
+use super::checked_on_disk;
+use super::found;
 use crate::library::disk::hf_cache::tests::snapshot;
 use crate::library::disk::ollama::tests::pulled;
 use crate::library::found::tests::download;
-use crate::library::remove::erase::tests::link_folder;
+use crate::library::remove::tests::link_folder;
 use crate::llama::scratch::Scratch;
-
+use std::fs;
+use std::path::Path;
+use std::path::PathBuf;
+use std::time::SystemTime;
 /// Writes `bytes` at `path` (with `/`) under `root`; the file.
 fn write(root: &Path, path: &str, bytes: &[u8]) -> PathBuf {
     let place = path
@@ -380,7 +381,7 @@ fn s19_17_the_walk_stops_64_folders_down() {
 #[test]
 #[cfg(windows)]
 fn s1_5_s2_18_a_scan_dir_on_a_letter_with_no_device_does_not_exist() {
-    use crate::library::browse::drives::{Fake, StandIn};
+    use crate::library::browse::{Fake, StandIn};
     let fake = Fake::here();
     let text = format!(r"{}:\models", fake.no_device_letter());
     let _stand_in = StandIn::put(std::sync::Arc::new(fake));

@@ -1,14 +1,14 @@
-use std::net::SocketAddr;
-use std::sync::Arc;
-
-use axum::body::Body;
-use axum::extract::{ConnectInfo, Request};
-use serde_json::{Value, json};
-
 use super::Speech;
 use crate::http::Gate;
-use crate::http::tests::{call, gate};
-
+use crate::http::tests::call;
+use crate::http::tests::gate;
+use axum::body::Body;
+use axum::extract::ConnectInfo;
+use axum::extract::Request;
+use serde_json::Value;
+use serde_json::json;
+use std::net::SocketAddr;
+use std::sync::Arc;
 /// `GET path`'s JSON from a program on this computer, with the key.
 async fn get(gate: &Arc<Gate>, path: &str) -> Value {
     let mut request = Request::get(path)
@@ -119,7 +119,7 @@ async fn s9_3_c5_1_a_ready_speech_model_s_entry_has_exactly_three_fields() {
 async fn s10_24_a_row_is_ready_for_a_listed_kind_and_provisioning_for_a_loading_one() {
     use crate::library::Library;
     use crate::llama::models::{Fields, FileFacts, Listing, ModelKind, Models, Upstream};
-    use crate::llama::template::Thinking;
+    use crate::llama::template_check::Thinking;
     use crate::settings::LocalModel;
     use crate::settings::online::{Online, OnlineModel};
 
@@ -189,7 +189,7 @@ async fn s9_6_s9_3_a_ready_speech_model_is_found_by_the_single_model_route() {
 async fn s9_4_s10_24_status_models_leave_out_a_speech_id_a_local_model_has() {
     use crate::library::Library;
     use crate::llama::models::{Fields, FileFacts, Listing, Models, Upstream};
-    use crate::llama::template::Thinking;
+    use crate::llama::template_check::Thinking;
 
     let models = Models::new(["ears".to_owned()], 0);
     let library =

@@ -2,11 +2,11 @@
 //! a start that a stop overtook never touches a newer start, and a
 //! deliberate stop leaves the state `off`.
 
-use std::time::{Duration, Instant};
-
-use super::{State, Tunnel};
+use super::State;
+use super::Tunnel;
 use crate::llama::scratch::Scratch;
-
+use std::time::Duration;
+use std::time::Instant;
 /// A tunnel keeping its program in `scratch`.
 fn tunnel(scratch: &Scratch) -> std::sync::Arc<Tunnel> {
     std::sync::Arc::new(Tunnel::new(scratch.join("cloudflared"), None))

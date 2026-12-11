@@ -7,17 +7,18 @@
 //! `tunnel::tries`): the tests that send many refused requests give each a
 //! caller of its own (`CF-Connecting-IP`).
 
+use super::Listener;
+use super::Served;
+use super::respond;
+use super::tests::gate;
+use super::tests::real_table;
+use axum::body::Body;
+use axum::extract::ConnectInfo;
+use axum::extract::Request;
+use axum::http::StatusCode;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
-
-use axum::body::Body;
-use axum::extract::{ConnectInfo, Request};
-use axum::http::StatusCode;
-
-use super::tests::{gate, real_table};
-use super::{Listener, Served, respond};
-
 const ADDRESS: &str = "https://calm-river.trycloudflare.com";
 const NAME: &str = "calm-river.trycloudflare.com";
 

@@ -18,24 +18,33 @@
 //! version whose checksum fails gets no record, so it never becomes a
 //! model.
 
+use crate::download::fetch;
+use crate::download::fetch::part_path;
+use crate::download::hub::Hub;
+use crate::download::hub::Retry;
+use crate::download::list;
+use crate::download::list::Advice;
+use crate::download::list::RepoFile;
+use crate::download::pick;
+use crate::download::pick::HfSource;
+use crate::download::record as mark;
+use crate::download::record;
+use crate::download::record::Copies;
+use crate::download::record::inside;
+use crate::downloads::job::Job;
+use crate::downloads::job::Jobs;
+use crate::downloads::job::Status;
+use crate::library::Library;
+use crate::library::found;
+use crate::llama::server::CANCELLED;
+use crate::settings::LocalModel;
 use std::cell::OnceCell;
 use std::fmt;
 use std::fs;
 use std::panic::AssertUnwindSafe;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 use std::sync::Arc;
-
-use super::job::{Job, Jobs, Status};
-use crate::download::fetch::{self, part_path};
-use crate::download::hub::{Hub, Retry};
-use crate::download::list::{self, Advice, RepoFile};
-use crate::download::mark;
-use crate::download::pick::{self, HfSource};
-use crate::download::record::{self, Copies, inside};
-use crate::library::{Library, found};
-use crate::llama::server::CANCELLED;
-use crate::settings::LocalModel;
-
 /// Bytes in a GB (10⁹), for the free-space message.
 const GB: f64 = 1_000_000_000.0;
 
@@ -162,7 +171,7 @@ fn run(job: &Job, work: &Work, jobs: &Jobs) {
     let cancelled = status == Status::Cancelled || !job.end(status);
     if cancelled {
         let files: &[RepoFile] = picked.get().map_or(&[], Vec::as_slice);
-        mark::write(&repo_dir, &source.repo_name(), &source.quant, files);
+        mark::write_mark(&repo_dir, &source.repo_name(), &source.quant, files);
         tracing::info!("download {} of {} was cancelled", job.id, job.source);
     } else {
         mark::remove(&repo_dir, &source.quant);

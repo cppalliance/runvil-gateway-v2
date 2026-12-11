@@ -1,12 +1,13 @@
 //! `cloudflared` is stood in for by a batch file (no real tunnel ever runs
 //! in a test, REQUIREMENTS.md); Windows only, as the batch file is.
 
-use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
-
-use super::{args, start};
+use super::args;
+use super::start;
 use crate::llama::scratch::Scratch;
-
+use std::path::Path;
+use std::path::PathBuf;
+use std::time::Duration;
+use std::time::Instant;
 /// A stand-in at `folder` that records its arguments in `args.txt`, then
 /// runs `body` (batch lines).
 fn stand_in(folder: &Path, body: &str) -> PathBuf {

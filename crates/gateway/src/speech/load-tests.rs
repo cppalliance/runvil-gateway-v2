@@ -1,15 +1,18 @@
-use std::fs;
-use std::sync::Arc;
-use std::time::{Duration, Instant};
-
-use super::{Step, cuda_message, failure_line};
+use super::Step;
+use super::cuda_message;
+use super::failure_line;
 use crate::llama::scratch::Scratch;
-use crate::settings::speech::Backend;
+use crate::settings::Backend;
 use crate::speech::Speech;
 use crate::speech::engine::EnginePolicy;
-use crate::speech::runtime::{Silero, SpeechRuntime};
-use crate::speech::stand_in::{Loudness, StandInFactory};
-
+use crate::speech::runtime::Silero;
+use crate::speech::runtime::SpeechRuntime;
+use crate::speech::stand_in::Loudness;
+use crate::speech::stand_in::StandInFactory;
+use std::fs;
+use std::sync::Arc;
+use std::time::Duration;
+use std::time::Instant;
 #[test]
 fn s23_5_a_failure_line_names_the_step_that_failed() {
     let lines = [

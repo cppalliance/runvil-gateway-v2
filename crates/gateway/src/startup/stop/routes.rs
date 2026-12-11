@@ -1,20 +1,25 @@
 //! The route the stop signs up: `POST /shutdown` (C-3.7), for callers on
 //! this computer with the key or the sign-in cookie.
 
-use std::net::SocketAddr;
-use std::sync::Arc;
-
-use axum::extract::{ConnectInfo, Request};
+use crate::http::Gate;
+use crate::http::error::bare;
+use crate::http::registry::Access;
+use crate::http::registry::ROUTES;
+use crate::http::registry::Route;
+use crate::http::registry::Scope;
+use crate::http::registry::operation::Answer;
+use crate::http::registry::operation::Content;
+use crate::http::registry::operation::Marks;
+use crate::http::registry::operation::Operation;
+use crate::http::registry::operation::Tag;
+use axum::extract::ConnectInfo;
+use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::response::Response;
 use futures_util::future::BoxFuture;
 use linkme::distributed_slice;
-
-use crate::http::Gate;
-use crate::http::error::bare;
-use crate::http::registry::operation::{Answer, Content, Marks, Operation, Tag};
-use crate::http::registry::{Access, ROUTES, Route, Scope};
-
+use std::net::SocketAddr;
+use std::sync::Arc;
 #[distributed_slice(ROUTES)]
 #[expect(
     unsafe_code,

@@ -7,7 +7,7 @@
 //! (S-21.12); a quoted value after a plain secret name (S-21.29); the
 //! password in an address, the value after `Bearer `, after a key option,
 //! and after a key name (S-21.11); then the well-known key shapes (S-21.13,
-//! S-21.26, [`shapes`]).
+//! S-21.26, `shapes`).
 //! Matching works on ASCII bytes only, so a line is only ever cut where a
 //! character starts.
 //!
@@ -15,10 +15,6 @@
 //! a quoted value is hidden up to its closing quote, also after an option
 //! or `Bearer`, with quotes written with a backslash, with spaces or tabs
 //! beside `=` or `:`, and with a value quoted differently from its name.
-
-mod shapes;
-
-use shapes::key_shape;
 
 /// What a hidden value is replaced by.
 pub(crate) const REDACTED: &str = "<redacted>";
@@ -78,7 +74,7 @@ pub(crate) fn mask(line: &str, secrets: &[String]) -> String {
     }
     // The key shapes last; they remember where a web token cannot start, so
     // a long line is read through once (`shapes::Seen`).
-    let mut seen = shapes::Seen::default();
+    let mut seen = self::Seen::default();
     rewrite(&text, |bytes, at| key_shape(bytes, at, &mut seen))
 }
 
@@ -94,7 +90,7 @@ pub(crate) fn hide_values(text: &str, secrets: &[String]) -> String {
         }
     }
     if text.contains("rvgw-") {
-        text = rewrite(&text, shapes::named_key);
+        text = rewrite(&text, self::named_key);
     }
     text
 }
@@ -440,6 +436,126 @@ fn after_name(bytes: &[u8], at: usize) -> Option<(usize, usize)> {
         }
     }
     Some((start, end))
+}
+
+/// Key prefixes followed by at least 16 key characters (S-21.13, S-21.26),
+/// longest first where one starts another.
+const PREFIXES: &[&str] = &[
+    "github_pat_",
+    "ghp_",
+    "gho_",
+    "ghu_",
+    "ghs_",
+    "ghr_",
+    "glpat-",
+    "hf_",
+    "sk-",
+    "gsk_",
+    "xai-",
+    NAMED_KEY,
+];
+
+/// The Gateway's own named keys (S-3.16): `rvgw-` and 48 hexadecimal
+/// digits. The Gateway keeps only their hash, so it hides them by their
+/// shape (proposed decision 2 of PLAN-27.md).
+const NAMED_KEY: &str = "rvgw-";
+
+/// A named key at `at`, for the places that otherwise hide keys by their
+/// value only (the request monitor).
+pub(crate) fn named_key(bytes: &[u8], at: usize) -> Option<(usize, usize)> {
+    bytes[at..]
+        .starts_with(NAMED_KEY.as_bytes())
+        .then(|| min_run(bytes, at, at + NAMED_KEY.len()))
+        .flatten()
+}
+
+/// How many key characters must follow a prefix.
+const MIN_KEY_RUN: usize = 16;
+
+/// What one line's reading has learnt so far: before which place no web
+/// token can start. A web token's first part runs to the end of its run of
+/// key characters, so every `eyJ` inside the same run reaches the same
+/// parts: when one fails, the others do too, and are not read again.
+#[derive(Debug, Default)]
+pub(crate) struct Seen {
+    no_token_before: usize,
+}
+
+/// S-21.13 and S-21.26: a well-known key shape starting at `at`, the
+/// places of one line asked in order with the same `seen`.
+pub(crate) fn key_shape(bytes: &[u8], at: usize, seen: &mut Seen) -> Option<(usize, usize)> {
+    let rest = &bytes[at..];
+    for prefix in PREFIXES {
+        if rest.starts_with(prefix.as_bytes()) {
+            return min_run(bytes, at, at + prefix.len());
+        }
+    }
+    if rest.starts_with(b"xox")
+        && rest.get(3).is_some_and(u8::is_ascii_alphabetic)
+        && rest.get(4) == Some(&b'-')
+    {
+        return min_run(bytes, at, at + 5);
+    }
+    if rest.starts_with(b"AIza") {
+        return fixed_run(bytes, at, at + 4, 35, is_key_char);
+    }
+    if rest.starts_with(b"AKIA") || rest.starts_with(b"ASIA") {
+        return fixed_run(bytes, at, at + 4, 16, |byte| {
+            byte.is_ascii_uppercase() || byte.is_ascii_digit()
+        });
+    }
+    if rest.starts_with(b"eyJ") {
+        if at < seen.no_token_before {
+            return None;
+        }
+        let found = web_token(bytes, at);
+        if found.is_none() {
+            seen.no_token_before = run_end(bytes, at, is_key_char);
+        }
+        return found;
+    }
+    None
+}
+
+/// A prefix at `at` followed, from `start`, by at least [`MIN_KEY_RUN`] key
+/// characters, taken to the end of the run.
+fn min_run(bytes: &[u8], at: usize, start: usize) -> Option<(usize, usize)> {
+    let end = run_end(bytes, start, is_key_char);
+    (end - start >= MIN_KEY_RUN).then_some((at, end))
+}
+
+/// A prefix at `at` followed, from `start`, by exactly `length` characters
+/// `keep` accepts.
+fn fixed_run(
+    bytes: &[u8],
+    at: usize,
+    start: usize,
+    length: usize,
+    keep: impl Fn(u8) -> bool,
+) -> Option<(usize, usize)> {
+    let part = bytes.get(start..start + length)?;
+    part.iter()
+        .all(|&byte| keep(byte))
+        .then_some((at, start + length))
+}
+
+/// A JSON web token at `at`: three base64url parts joined by `.`.
+fn web_token(bytes: &[u8], at: usize) -> Option<(usize, usize)> {
+    let mut end = at;
+    for part in 0..3 {
+        if part > 0 {
+            if bytes.get(end) != Some(&b'.') {
+                return None;
+            }
+            end += 1;
+        }
+        let part_end = run_end(bytes, end, is_key_char);
+        if part_end == end {
+            return None;
+        }
+        end = part_end;
+    }
+    Some((at, end))
 }
 
 #[cfg(test)]

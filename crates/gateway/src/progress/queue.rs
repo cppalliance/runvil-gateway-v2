@@ -6,15 +6,16 @@
 //! command, oldest first. Dropping the slot takes the command off.
 //!
 //! Cancelling is not done here: [`Queue::at`] says which command a place
-//! names and what it is, and the cancel routes ([`routes`])
+//! names and what it is, and the cancel routes (`routes`)
 //! ask the owner of that kind of command to cancel it.
 
-mod routes;
-
-use std::sync::atomic::{AtomicU8, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{SystemTime, UNIX_EPOCH};
-
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::PoisonError;
+use std::sync::atomic::AtomicU8;
+use std::sync::atomic::Ordering;
+use std::time::SystemTime;
+use std::time::UNIX_EPOCH;
 /// What a command is, which says how it is cancelled.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Kind {

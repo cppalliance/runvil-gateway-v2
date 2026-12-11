@@ -1,5 +1,8 @@
-use super::{file_label, is_quant, looks_like_quant, preferred, valid_version};
-
+use super::file_label;
+use super::is_quant;
+use super::looks_like_quant;
+use super::preferred;
+use super::valid_version;
 #[test]
 fn s9_14_a_file_s_label_is_the_first_quant_in_its_name() {
     for (path, label) in [

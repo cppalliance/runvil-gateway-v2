@@ -1,12 +1,14 @@
-use std::fs;
-use std::time::Duration;
-
-use serde_json::{Value, json};
-
-use super::{Counts, Jobs, KEPT_FINISHED, Row, Status};
+use super::Counts;
+use super::Jobs;
+use super::KEPT_FINISHED;
+use super::Row;
+use super::Status;
 use crate::download::pick::parse_source;
 use crate::llama::scratch::Scratch;
-
+use serde_json::Value;
+use serde_json::json;
+use std::fs;
+use std::time::Duration;
 fn row(done: u64, total: u64, running_for: Option<Duration>) -> Value {
     let row = Row::new(
         Some(1),

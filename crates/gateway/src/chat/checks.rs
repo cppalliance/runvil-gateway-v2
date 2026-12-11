@@ -4,24 +4,21 @@
 //! the contract's envelope; the first problem found is the answer.
 //!
 //! [`before_switch`] is S-5.3's checks and then S-5.8's, [`before_load`]
-//! S-5.9, S-5.10 and S-5.11 in that order, [`template::refused`] S-5.12,
+//! S-5.9, S-5.10 and S-5.11 in that order, `template::refused` S-5.12,
 //! and [`kind`] the model's kind (C-11.3, S-16.5) for every route that
 //! needs a chat model. The whole numbers and booleans of S-5.3 are read as
-//! S-5.6 says ([`super::read`]).
+//! S-5.6 says (`super::read`).
 
-mod template;
-
-use serde_json::{Map, Value};
-
-use super::online::{unknown_parts, unsupported};
-use super::read::boolean;
+pub(super) use self::refused as tools_refused;
+use crate::chat::boolean;
+use crate::chat::online::unknown_parts;
+use crate::chat::online::unsupported;
 use crate::http::Gate;
 use crate::http::error::ApiError;
 use crate::library::hide::public_name;
 use crate::llama::models::ModelKind;
-
-pub(super) use template::refused as tools_refused;
-
+use serde_json::Map;
+use serde_json::Value;
 /// The roles a message may have (S-5.3).
 const ROLES: [&str; 5] = ["system", "user", "assistant", "tool", "developer"];
 
@@ -43,8 +40,8 @@ fn given<'a>(request: &'a Map<String, Value>, key: &str) -> Option<&'a Value> {
 /// that needs one (C-11.3, S-16.5's words); a model whose kind is not
 /// known yet passes.
 pub(super) fn kind(gate: &Gate, name: &str) -> Result<(), ApiError> {
-    match super::embeddings::kind_of(gate, name) {
-        Some(found) if found != ModelKind::Chat => Err(super::embeddings::kind_mismatch(
+    match crate::chat::embeddings::kind_of(gate, name) {
+        Some(found) if found != ModelKind::Chat => Err(crate::chat::embeddings::kind_mismatch(
             &public_name(name),
             found,
             ModelKind::Chat,
@@ -233,6 +230,126 @@ pub(super) fn tool_or_format(request: &Map<String, Value>) -> bool {
     offers_tools(request) || tool_history(request) || json_reply
 }
 
+use crate::llama::template_check::takes_tools;
+use crate::settings::LocalModel;
+use crate::settings::TemplateFile;
+use std::sync::Arc;
+use std::time::Duration;
+/// The largest template file read, in bytes (S-9.19's header limit).
+const LARGEST: u64 = 512 * 1024;
+
+/// How long reading a template file may take.
+const READ_LIMIT: Duration = Duration::from_secs(5);
+
+/// The refusal of `request` for `name` when it offers tools or holds tool
+/// history and the model's template cannot use them.
+pub(in crate::chat) async fn refused(
+    gate: &Gate,
+    name: &str,
+    request: &Map<String, Value>,
+) -> Result<(), ApiError> {
+    if !(offers_tools(request) || tool_history(request)) {
+        return Ok(());
+    }
+    if usable(gate, name).await == Some(false) {
+        return Err(unsupported(
+            "Client-supplied tools or tool-call history require a GGUF chat template with tool-call support; the current model/template does not advertise tools.",
+            None,
+        ));
+    }
+    Ok(())
+}
+
+/// Whether the template of `name` can use tools; `None` when unknown.
+async fn usable(gate: &Gate, name: &str) -> Option<bool> {
+    if let Some(upstream) = gate.models.find(name).and_then(|found| found.upstream) {
+        return upstream.template.map(|template| template.takes_tools);
+    }
+    let entry = gate
+        .library
+        .local_models()
+        .iter()
+        .find(|entry| entry.name == name)
+        .cloned();
+    if let Some(entry) = &entry {
+        match template_given(entry) {
+            Given::Text(text) => return Some(takes_tools(&text)),
+            Given::File(path) => return read(&path).await.map(|text| takes_tools(&text)),
+            Given::Unknown => return None,
+            Given::Nothing => {}
+        }
+    }
+    let header = Arc::clone(&gate.library).chat_template(name).await;
+    header.ok().flatten().map(|text| takes_tools(&text))
+}
+
+/// What a model's load settings give the model server as its template.
+enum Given {
+    /// A template as text.
+    Text(String),
+    /// A template file's path.
+    File(String),
+    /// A template that cannot be read here (a built-in name, or a path
+    /// starting with `~`).
+    Unknown,
+    /// None: the model file's own counts.
+    Nothing,
+}
+
+/// The template `entry`'s load settings give (S-11.18, S-11.19).
+fn template_given(entry: &LocalModel) -> Given {
+    let last = entry
+        .extra_args
+        .iter()
+        .enumerate()
+        .rev()
+        .find(|(_, arg)| matches!(arg.as_str(), "--chat-template" | "--chat-template-file"));
+    if let Some((at, option)) = last {
+        return match entry.extra_args.get(at + 1) {
+            Some(path) if option == "--chat-template-file" => file(path),
+            _ => Given::Unknown,
+        };
+    }
+    if let Some(text) = entry.chat_template() {
+        return Given::Text(text.to_owned());
+    }
+    match entry.template_file() {
+        TemplateFile::Path(path) => file(path),
+        TemplateFile::Builtin => Given::Unknown,
+        TemplateFile::NotSet => Given::Nothing,
+    }
+}
+
+/// A template file at `path`, unless it starts with `~`.
+fn file(path: &str) -> Given {
+    if path.starts_with('~') {
+        Given::Unknown
+    } else {
+        Given::File(path.to_owned())
+    }
+}
+
+/// The text of the template file at `path`; `None` when it cannot be read
+/// in time, is not text or is over [`LARGEST`].
+async fn read(path: &str) -> Option<String> {
+    let path = path.to_owned();
+    let reading = tokio::task::spawn_blocking(move || {
+        if std::fs::metadata(&path).ok()?.len() > LARGEST {
+            return None;
+        }
+        std::fs::read_to_string(&path).ok()
+    });
+    tokio::time::timeout(READ_LIMIT, reading)
+        .await
+        .ok()?
+        .ok()
+        .flatten()
+}
+
 #[cfg(test)]
 #[path = "checks-tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "checks-template-tests.rs"]
+mod template_tests;

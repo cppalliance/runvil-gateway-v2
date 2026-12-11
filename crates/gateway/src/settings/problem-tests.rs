@@ -1,8 +1,10 @@
+use super::Kept;
+use super::Place;
+use super::Problem;
+use super::Problems;
+use crate::settings::SettingsError;
+use crate::settings::parse;
 use std::path::Path;
-
-use super::{Kept, Place, Problem, Problems};
-use crate::settings::{SettingsError, parse};
-
 #[test]
 fn e1_5_a_pointer_follows_keys_and_places_as_sent() {
     let pointer = |place: Place| place.pointer(Some("/config"));

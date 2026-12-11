@@ -3,21 +3,31 @@
 //! unfinished file begun for another pin. Split from `link-tests.rs` to
 //! keep each file under 500 lines.
 
+use super::super::fetch::part_path;
+use super::super::hub::Hub;
+use super::super::hub::Redirects;
+use super::Address;
+use super::FOLDER;
+use super::Pinned;
+use super::address;
+use super::check_path;
+use super::ensure;
+use super::file_name;
+use super::pin_path;
+use super::place_of;
+use super::tests::LINK;
+use super::tests::bytes;
+use super::tests::ensure_from;
+use super::tests::serving;
+use super::tests::sha256_hex;
+use crate::llama::scratch::Scratch;
+use crate::llama::server::CANCELLED;
 use std::cell::Cell;
 use std::fs;
 use std::path::Path;
-
-use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+use tokio::io::AsyncReadExt as _;
+use tokio::io::AsyncWriteExt as _;
 use tokio::net::TcpListener;
-
-use super::super::fetch::part_path;
-use super::super::hub::{Hub, Redirects};
-use super::place::FOLDER;
-use super::tests::{LINK, bytes, ensure_from, serving, sha256_hex};
-use super::{Address, Pinned, address, check_path, ensure, file_name, pin_path, place_of};
-use crate::llama::scratch::Scratch;
-use crate::llama::server::CANCELLED;
-
 /// 16 MiB: 16 chunks of the check's reading.
 const BIG: usize = 16 << 20;
 

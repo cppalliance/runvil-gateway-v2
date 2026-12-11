@@ -2,8 +2,10 @@
 //! (S-11.9, S-11.13): a split of `options-tests.rs`, which would pass 500
 //! lines.
 
-use super::common_tests::{HELP, LEFT_OUT, OLDER_HELP, own};
-
+use super::common_tests::HELP;
+use super::common_tests::LEFT_OUT;
+use super::common_tests::OLDER_HELP;
+use super::common_tests::own;
 /// A help with neither checkpoint option nor `--cache-ram`.
 const BARE_HELP: &str = "-b,    --batch-size N                   logical maximum batch size\n";
 

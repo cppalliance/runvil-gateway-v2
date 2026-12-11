@@ -1,8 +1,7 @@
-use std::sync::Arc;
-
-use super::{Cell, Words};
+use super::Cell;
+use super::Words;
 use crate::library::gguf::Source;
-
+use std::sync::Arc;
 fn source(tokens: &[&str]) -> Source {
     Source {
         tokens: tokens.iter().map(|token| (*token).to_owned()).collect(),

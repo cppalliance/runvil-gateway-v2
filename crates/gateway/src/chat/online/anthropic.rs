@@ -1,6 +1,6 @@
 //! An OpenAI-style chat translated to Anthropic's Messages format and
 //! back (S-16.15 to S-16.17, S-16.22): the request ([`request`]), the plain
-//! reply ([`reply`]) and the stream ([`stream`]).
+//! reply (`reply`) and the stream (`stream`).
 //!
 //! The request (S-16.15): `model` is the model's `upstream`; `system` and
 //! `developer` turns are joined into `system`; assistant turns keep their
@@ -14,13 +14,11 @@
 //! `tool_choice` are carried over in Anthropic's terms, and every other
 //! field is left out.
 
-pub(super) mod reply;
-pub(super) mod stream;
-
-use serde_json::{Map, Value, json};
-
-use super::shapes::{given, texts};
-
+use crate::chat::online::translate::given;
+use crate::chat::online::translate::texts;
+use serde_json::Map;
+use serde_json::Value;
+use serde_json::json;
 /// The reply length asked for when the chat gives none (S-16.15).
 const DEFAULT_MAX_TOKENS: u64 = 4096;
 
@@ -200,6 +198,260 @@ fn tool_choice(choice: &Value) -> Option<Value> {
     }
 }
 
+use crate::chat::online::translate::usage;
+/// Anthropic's `message` as a chat completion for the public model
+/// `model`, made at `created` (Unix seconds).
+pub(in crate::chat::online) fn reply(message: &Value, model: &str, created: u64) -> Value {
+    let (mut text, mut thinking, mut calls) = (String::new(), String::new(), Vec::new());
+    for block in message
+        .get("content")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let field = |name: &str| block.get(name).and_then(Value::as_str).unwrap_or_default();
+        match block.get("type").and_then(Value::as_str) {
+            Some("text") => text.push_str(field("text")),
+            Some("thinking") => thinking.push_str(field("thinking")),
+            Some("tool_use") => {
+                let input = block.get("input").cloned().unwrap_or_else(|| json!({}));
+                calls.push(json!({
+                    "id": block.get("id").cloned().unwrap_or(Value::Null),
+                    "type": "function",
+                    "function": {
+                        "name": block.get("name").cloned().unwrap_or(Value::Null),
+                        "arguments": input.to_string(),
+                    },
+                }));
+            }
+            _ => {}
+        }
+    }
+    let mut answer = Map::new();
+    answer.insert("role".to_owned(), json!("assistant"));
+    let content = if text.is_empty() && !calls.is_empty() {
+        Value::Null
+    } else {
+        Value::String(text)
+    };
+    answer.insert("content".to_owned(), content);
+    if !thinking.is_empty() {
+        answer.insert("reasoning_content".to_owned(), Value::String(thinking));
+    }
+    if !calls.is_empty() {
+        answer.insert("tool_calls".to_owned(), Value::Array(calls));
+    }
+    let counts = message.get("usage");
+    let count = |name: &str| {
+        counts
+            .and_then(|usage| usage.get(name))
+            .and_then(Value::as_u64)
+    };
+    json!({
+        "id": message.get("id").cloned().unwrap_or(Value::Null),
+        "object": "chat.completion",
+        "created": created,
+        "model": model,
+        "choices": [{
+            "index": 0,
+            "message": answer,
+            "finish_reason": finish_reason(message.get("stop_reason").and_then(Value::as_str)),
+        }],
+        "usage": usage(count("input_tokens"), count("output_tokens")),
+    })
+}
+
+/// The `finish_reason` for Anthropic's `stop_reason` (S-16.16).
+pub(in crate::chat::online) fn finish_reason(stop_reason: Option<&str>) -> &'static str {
+    match stop_reason {
+        Some("max_tokens") => "length",
+        Some("tool_use") => "tool_calls",
+        Some("refusal") => "content_filter",
+        _ => "stop",
+    }
+}
+
+use std::collections::HashMap;
+
+use crate::chat::online::translate::DONE;
+use crate::chat::online::translate::Event;
+use crate::chat::online::translate::chunk;
+use crate::chat::online::translate::stream_error;
+
+use crate::chat::online::translate::usage_chunk;
+
+/// The id used until `message_start` gives the message's own (S-16.17).
+const NO_ID: &str = "chatcmpl-anthropic";
+
+/// Translates one Anthropic stream.
+#[derive(Debug)]
+pub(in crate::chat::online) struct Translator {
+    /// The chunks' `id`.
+    id: String,
+    /// The chunks' `created`.
+    created: u64,
+    /// The public model's name.
+    model: String,
+    /// Whether the usage chunk is sent.
+    usage: bool,
+    /// `message_start`'s input token count.
+    input: Option<u64>,
+    /// `message_delta`'s output token count.
+    output: Option<u64>,
+    /// The `finish_reason` kept from `message_delta`.
+    finish: Option<&'static str>,
+    /// Each `tool_use` block's tool index, by Anthropic's block index.
+    tools: HashMap<u64, u64>,
+    /// The next tool index.
+    next_tool: u64,
+    /// Whether the stream is over.
+    finished: bool,
+}
+
+impl Translator {
+    /// A stream for the public model `model`, started at `created` (Unix
+    /// seconds); `usage` when the chat asked for the usage chunk.
+    pub(in crate::chat::online) fn new(model: &str, created: u64, usage: bool) -> Self {
+        Self {
+            id: NO_ID.to_owned(),
+            created,
+            model: model.to_owned(),
+            usage,
+            input: None,
+            output: None,
+            finish: None,
+            tools: HashMap::new(),
+            next_tool: 0,
+            finished: false,
+        }
+    }
+
+    /// What `event` sends, each an event written out.
+    pub(in crate::chat::online) fn event(&mut self, event: &Event) -> Vec<String> {
+        if self.finished {
+            return Vec::new();
+        }
+        let data = event
+            .data
+            .as_deref()
+            .and_then(|data| serde_json::from_str::<Value>(data).ok())
+            .unwrap_or(Value::Null);
+        let kind = event
+            .name
+            .as_deref()
+            .filter(|name| !name.is_empty())
+            .or_else(|| data.get("type").and_then(Value::as_str))
+            .unwrap_or_default();
+        let number = |value: Option<&Value>| value.and_then(Value::as_u64);
+        match kind {
+            "message_start" => {
+                let message = data.get("message");
+                if let Some(id) = message.and_then(|m| m.get("id")).and_then(Value::as_str) {
+                    id.clone_into(&mut self.id);
+                }
+                let usage = message.and_then(|m| m.get("usage"));
+                if let Some(input) = number(usage.and_then(|u| u.get("input_tokens"))) {
+                    self.input = Some(input);
+                }
+                vec![self.chunk(&json!({"role": "assistant", "content": ""}), None)]
+            }
+            "content_block_start" => self.block_start(&data),
+            "content_block_delta" => self.delta(&data),
+            "message_delta" => {
+                let stop = data.get("delta").and_then(|d| d.get("stop_reason"));
+                if let Some(stop) = stop {
+                    self.finish = Some(finish_reason(stop.as_str()));
+                }
+                let output = data.get("usage").and_then(|u| u.get("output_tokens"));
+                if let Some(output) = number(output) {
+                    self.output = Some(output);
+                }
+                Vec::new()
+            }
+            "message_stop" => self.end(),
+            "error" => {
+                self.finished = true;
+                vec![stream_error(data.get("error"))]
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// The provider's stream ended: the ending, unless already sent.
+    pub(in crate::chat::online) fn end(&mut self) -> Vec<String> {
+        if std::mem::replace(&mut self.finished, true) {
+            return Vec::new();
+        }
+        let mut out = vec![self.chunk(&json!({}), Some(self.finish.unwrap_or("stop")))];
+        if self.usage {
+            let usage = usage(self.input, self.output);
+            out.push(usage_chunk(&self.id, self.created, &self.model, &usage));
+        }
+        out.push(DONE.to_owned());
+        out
+    }
+
+    /// Whether the stream is over (ended, or ended by an error event), so
+    /// nothing more from the provider is read.
+    pub(in crate::chat::online) fn finished(&self) -> bool {
+        self.finished
+    }
+
+    /// `content_block_start`: a `tool_use` block gets the next tool index.
+    fn block_start(&mut self, data: &Value) -> Vec<String> {
+        let block = data.get("content_block");
+        let field = |name: &str| block.and_then(|b| b.get(name));
+        if field("type").and_then(Value::as_str) != Some("tool_use") {
+            return Vec::new();
+        }
+        let index = self.next_tool;
+        self.next_tool = self.next_tool.saturating_add(1);
+        if let Some(block) = data.get("index").and_then(Value::as_u64) {
+            self.tools.insert(block, index);
+        }
+        let call = json!({
+            "index": index,
+            "id": field("id").cloned().unwrap_or(Value::Null),
+            "type": "function",
+            "function": {
+                "name": field("name").cloned().unwrap_or(Value::Null),
+                "arguments": "",
+            },
+        });
+        vec![self.chunk(&json!({"tool_calls": [call]}), None)]
+    }
+
+    /// `content_block_delta`: text, thinking and tool arguments.
+    fn delta(&self, data: &Value) -> Vec<String> {
+        let Some(delta) = data.get("delta") else {
+            return Vec::new();
+        };
+        let text = |name: &str| delta.get(name).cloned().unwrap_or_else(|| json!(""));
+        let sent = match delta.get("type").and_then(Value::as_str) {
+            Some("text_delta") => json!({"content": text("text")}),
+            Some("thinking_delta") => json!({"reasoning_content": text("thinking")}),
+            Some("input_json_delta") => {
+                let index = data
+                    .get("index")
+                    .and_then(Value::as_u64)
+                    .and_then(|block| self.tools.get(&block).copied())
+                    .unwrap_or(0);
+                json!({"tool_calls": [{
+                    "index": index,
+                    "function": {"arguments": text("partial_json")},
+                }]})
+            }
+            _ => return Vec::new(),
+        };
+        vec![self.chunk(&sent, None)]
+    }
+
+    /// One chunk with `delta` and `finish`, written out.
+    fn chunk(&self, delta: &Value, finish: Option<&str>) -> String {
+        chunk(&self.id, self.created, &self.model, delta, finish)
+    }
+}
+
 #[cfg(test)]
 #[path = "anthropic-tests.rs"]
 mod tests;
@@ -207,3 +459,11 @@ mod tests;
 #[cfg(test)]
 #[path = "anthropic-fields-tests.rs"]
 mod fields_tests;
+
+#[cfg(test)]
+#[path = "anthropic-reply-tests.rs"]
+mod reply_tests;
+
+#[cfg(test)]
+#[path = "anthropic-stream-tests.rs"]
+mod stream_tests;

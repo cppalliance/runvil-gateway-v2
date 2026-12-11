@@ -1,9 +1,11 @@
+use super::HOME_VARIABLE;
+use super::NoHome;
+use super::Placed;
+use super::Places;
 use std::collections::HashMap;
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
-
-use super::{HOME_VARIABLE, NoHome, Placed, Places};
-
+use std::path::Path;
+use std::path::PathBuf;
 fn places(vars: &[(&str, &str)]) -> Result<Places, NoHome> {
     let map: HashMap<String, OsString> = vars
         .iter()

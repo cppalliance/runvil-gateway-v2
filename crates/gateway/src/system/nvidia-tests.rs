@@ -1,10 +1,13 @@
+use super::PROGRAM;
+use super::Places;
+use super::ask;
+use super::cuda_version;
+use super::generations;
+use super::program_on;
+use crate::llama::scratch::Scratch;
 use std::ffi::OsString;
 use std::fs;
 use std::time::Duration;
-
-use super::{PROGRAM, Places, ask, cuda_version, generations, program_on};
-use crate::llama::scratch::Scratch;
-
 const PLAIN: &str = "\
 Sat Nov 21 20:00:00 2026
 +-----------------------------------------------------------------------------------------+

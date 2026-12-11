@@ -1,14 +1,19 @@
-use std::net::{IpAddr, Ipv4Addr};
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
-
-use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+use super::Checked;
+use super::Checks;
+use super::LIMIT;
+use super::Status;
+use super::WAIT;
+use crate::download::hub;
+use std::net::IpAddr;
+use std::net::Ipv4Addr;
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::time::Duration;
+use std::time::Instant;
+use tokio::io::AsyncReadExt as _;
+use tokio::io::AsyncWriteExt as _;
 use tokio::net::TcpListener;
 use tokio::sync::watch;
-
-use super::{Checked, Checks, LIMIT, Status, WAIT};
-use crate::download::hub;
-
 /// A stand-in Hugging Face: it records each request's head, then, once
 /// `open` says so, sends `answer` and closes the connection.
 struct Stand {

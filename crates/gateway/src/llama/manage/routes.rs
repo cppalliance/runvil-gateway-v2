@@ -7,30 +7,43 @@
 //! that change the install take the llama.cpp job here and run the change
 //! on a thread that may block.
 
-use std::sync::Arc;
+use crate::auth::query_value;
+use crate::http::Gate;
+use crate::http::body::read_json;
+use crate::http::error::ApiError;
+use crate::http::error::ErrorType;
+use crate::http::error::json;
+use crate::http::registry::Access;
+use crate::http::registry::ROUTES;
+use crate::http::registry::Route;
+use crate::http::registry::Scope;
+use crate::http::registry::now;
+use crate::http::registry::operation::Answer;
+use crate::http::registry::operation::Content;
+use crate::http::registry::operation::Marks;
+use crate::http::registry::operation::Operation;
+use crate::http::registry::operation::Parameter;
+use crate::http::registry::operation::RequestBody;
+use crate::http::registry::operation::Tag;
+use crate::http::registry::operation::schema;
+use crate::llama::manage::Builds;
+use crate::llama::manage::Check;
+use crate::llama::manage::install_route;
+use crate::llama::manage::install_route::InstallRequest;
+use crate::llama::manage::install_route::Started;
+use crate::llama::manage::notes as query;
+use crate::llama::manage::notes::Notes;
+use crate::llama::manage::switch;
+use crate::llama::manage::switch::SwitchRequest;
+use crate::llama::manage::switch::Switched;
 
+use crate::llama::manage::update::{self, UpdateRequest};
 use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::response::Response;
 use futures_util::future::BoxFuture;
 use linkme::distributed_slice;
-
-use super::builds::Builds;
-use super::install_route::{self, InstallRequest, Started};
-use super::notes::answer::Notes;
-use super::notes::query;
-use super::switch::{self, SwitchRequest, Switched};
-use super::update::{self, UpdateRequest};
-use super::update_check::Check;
-use crate::auth::query_value;
-use crate::http::Gate;
-use crate::http::body::read_json;
-use crate::http::error::{ApiError, ErrorType, json};
-use crate::http::registry::operation::{
-    Answer, Content, Marks, Operation, Parameter, RequestBody, Tag, schema,
-};
-use crate::http::registry::{Access, ROUTES, Route, Scope, now};
-
+use std::sync::Arc;
 #[distributed_slice(ROUTES)]
 #[expect(
     unsafe_code,

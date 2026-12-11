@@ -1,7 +1,8 @@
-use super::{Applies, SETTINGS};
+use super::Applies;
+use super::SETTINGS;
 use crate::settings::keys::shape;
-use crate::settings::schema::{Rule, Shape};
-
+use crate::settings::schema::Rule;
+use crate::settings::schema::Shape;
 /// The keys of E-1.23 and E-3.1, which S-2.6 does not list (ENHANCEMENTS.md;
 /// their entries come with those enhancements; the log level's came with
 /// 37a-e).

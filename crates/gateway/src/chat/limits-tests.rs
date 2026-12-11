@@ -1,10 +1,11 @@
-use std::time::Duration;
-
+use super::Clock;
+use super::Expired;
+use super::Kind;
+use super::Limits;
+use super::kind;
 use serde_json::json;
+use std::time::Duration;
 use tokio::time::Instant;
-
-use super::{Clock, Expired, Kind, Limits, kind};
-
 const SECOND: Duration = Duration::from_secs(1);
 
 fn limits(first_word: Option<u64>, stall: u64) -> Limits {

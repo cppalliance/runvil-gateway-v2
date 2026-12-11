@@ -3,19 +3,23 @@
 //! ([`Scratch`]); the real ones are never named. A place outside the
 //! temporary folder or inside a private folder is only named as text.
 
-use std::fs;
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::time::SystemTime;
-
-use serde_json::{Value, json};
-
-use super::{OtherApps, existing};
+use super::OtherApps;
+use super::existing;
 use crate::library::Library;
-use crate::library::disk::ollama::tests::{blob, blob_file, layer, manifest, pulled};
+use crate::library::disk::ollama::tests::blob;
+use crate::library::disk::ollama::tests::blob_file;
+use crate::library::disk::ollama::tests::layer;
+use crate::library::disk::ollama::tests::manifest;
+use crate::library::disk::ollama::tests::pulled;
 use crate::llama::models::Models;
 use crate::llama::scratch::Scratch;
-
+use serde_json::Value;
+use serde_json::json;
+use std::fs;
+use std::path::Path;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::SystemTime;
 /// Writes `bytes` at `path` (with `/`) under `root`; the file.
 fn write(root: &Path, path: &str, bytes: &[u8]) -> PathBuf {
     let place = path
@@ -282,8 +286,8 @@ fn s19_1_each_list_keeps_folders_that_exist_once_each() {
 #[tokio::test]
 #[cfg(windows)]
 async fn s2_18_s19_11_an_ollama_folder_on_another_computer_s_drive_is_never_read() {
-    use crate::library::browse::drives::{Fake, StandIn};
-    use crate::library::remove::erase::tests::link_folder;
+    use crate::library::browse::{Fake, StandIn};
+    use crate::library::remove::tests::link_folder;
     let scratch = Scratch::new("others-mapped-drive");
     let far = scratch.join("far");
     pulled(&far, "registry.ollama.ai/library/tiny/latest", b"tiny");

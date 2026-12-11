@@ -2,7 +2,7 @@
 //! on this computer checked against a pin before each load.
 //!
 //! A link's file goes into the models folder, one place per link
-//! ([`place`]): `<models>/.runvil-links/<16 hex>/<the link's file name>`
+//! (`place`): `<models>/.runvil-links/<16 hex>/<the link's file name>`
 //! (OVERNIGHT-DECISIONS.md 330), so two links whose files share a name
 //! never collide and an unfinished file begun from another link is never
 //! resumed. No link or junction inside that place is ever followed.
@@ -28,23 +28,28 @@
 //! path, and follow redirects only on this computer, so a test never
 //! reaches the internet; the real Gateway never reads that variable.
 
-mod place;
-
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
-use std::sync::{Arc, LazyLock, Mutex, PoisonError};
-
-use reqwest::Url;
-
-use super::fetch::{self, Job, Origin, part_path, sha256_unless};
-use super::hub::{Hub, Redirects, on_loopback};
-use crate::library::browse::drives::without_device;
-use crate::library::disk::links::followable;
+use crate::download::fetch;
+use crate::download::fetch::Job;
+use crate::download::fetch::Origin;
+use crate::download::fetch::part_path;
+use crate::download::fetch::sha256_unless;
+use crate::download::hub::Hub;
+use crate::download::hub::Redirects;
+use crate::download::hub::on_loopback;
+use crate::library::browse::without_device;
+use crate::library::disk::followable;
 use crate::llama::server::CANCELLED;
+use crate::settings::is_network_path;
+use crate::settings::network_path_problem;
 use crate::settings::protected::private_problem;
-use crate::settings::{is_network_path, network_path_problem};
-pub(crate) use place::{file_name, link_folder, own_copy, pin_path, place_of};
-
+use reqwest::Url;
+use std::collections::HashMap;
+use std::path::Path;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::LazyLock;
+use std::sync::Mutex;
+use std::sync::PoisonError;
 /// The test-only setting naming the stand-in for every link's host (R-49).
 pub(crate) const ORIGIN_VARIABLE: &str = "RUNVIL_GATEWAY_TEST_LINK_ORIGIN";
 
@@ -194,7 +199,7 @@ pub(crate) async fn ensure(
     let shown = file_name(pinned.link);
     let lock = place_lock(&target);
     let _held = lock.lock().await;
-    if !place::plain_place(models_dir, &target) {
+    if !self::plain_place(models_dir, &target) {
         return Err(refused_place(&target));
     }
     if let Ok(meta) = std::fs::symlink_metadata(&target)
@@ -214,7 +219,7 @@ pub(crate) async fn ensure(
             .map_err(|error| format!("saving {}: {error}", folder.display()))?;
     }
     // Made just now: judged again before anything is written there.
-    if !place::plain_place(models_dir, &target) {
+    if !self::plain_place(models_dir, &target) {
         return Err(refused_place(&target));
     }
     start_for_pin(&target, pinned.pin)?;
@@ -275,6 +280,146 @@ pub(crate) fn check_path(
         Ok(None) => Err(CANCELLED.to_owned()),
         Err(error) => Err(format!("reading {shown}: {error}")),
     }
+}
+
+/// The folder inside the models folder that holds the links' files.
+pub(crate) const FOLDER: &str = ".runvil-links";
+
+/// A link's file name when its own is not a plain file name.
+pub(crate) const FALLBACK_NAME: &str = "model.gguf";
+
+/// `text` with each `%XX` turned into its byte; `None` when that is not
+/// UTF-8.
+fn percent_decoded(text: &str) -> Option<String> {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut at = 0;
+    while let Some(&byte) = bytes.get(at) {
+        let hex = bytes
+            .get(at + 1..at + 3)
+            .and_then(|pair| std::str::from_utf8(pair).ok())
+            .and_then(|pair| u8::from_str_radix(pair, 16).ok());
+        if let (b'%', Some(decoded)) = (byte, hex) {
+            out.push(decoded);
+            at += 3;
+        } else {
+            out.push(byte);
+            at += 1;
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
+/// Whether `stem` (a name before its first `.`, spaces after it removed) is
+/// a Windows device name, any letter case: `CON`, `PRN`, `AUX`, `NUL`,
+/// `CONIN$`, `CONOUT$`, and `COM` or `LPT` with a digit 1 to 9 or a
+/// superscript ¹, ² or ³.
+fn is_device(stem: &str) -> bool {
+    let upper = stem.to_uppercase();
+    let numbered = ["COM", "LPT"].iter().any(|start| {
+        upper.strip_prefix(start).is_some_and(|rest| {
+            matches!(
+                rest,
+                "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+            )
+        })
+    });
+    numbered
+        || matches!(
+            upper.as_str(),
+            "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+        )
+}
+
+/// Whether `name` is a plain file name on every system: not empty, at most
+/// 200 bytes, no separator, `:`, wildcard, quote or control character, not
+/// starting with `.` (so never `..` or one of the Gateway's own `.runvil-`
+/// files), not ending with `.` or a space, and not a Windows device name.
+fn plain_name(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or(name).trim_end();
+    !name.is_empty()
+        && name.len() <= 200
+        && !name.starts_with('.')
+        && !name.ends_with(['.', ' '])
+        && !name
+            .chars()
+            .any(|c| c.is_control() || "<>:\"/\\|?*".contains(c))
+        && !is_device(stem)
+}
+
+/// The name of `link`'s file: its last path part, percent-decoded, when
+/// that is a plain file name; else [`FALLBACK_NAME`].
+pub(crate) fn file_name(link: &str) -> String {
+    Url::parse(link)
+        .ok()
+        .and_then(|url| {
+            url.path_segments()
+                .and_then(|mut parts| parts.next_back().map(str::to_owned))
+        })
+        .and_then(|last| percent_decoded(&last))
+        .filter(|name| plain_name(name))
+        .unwrap_or_else(|| FALLBACK_NAME.to_owned())
+}
+
+/// The folder of `link`'s file in `models_dir`: [`FOLDER`], then the first
+/// 16 hex digits of the link's SHA-256.
+pub(crate) fn link_folder(models_dir: &Path, link: &str) -> PathBuf {
+    let digest = crate::log::digest::sha256(link.as_bytes());
+    models_dir
+        .join(FOLDER)
+        .join(crate::log::digest::hex_encode(&digest[..8]))
+}
+
+/// Where `link`'s file goes in `models_dir`: its [`link_folder`], then
+/// [`file_name`].
+pub(crate) fn place_of(models_dir: &Path, link: &str) -> PathBuf {
+    link_folder(models_dir, link).join(file_name(link))
+}
+
+/// `<target>.part.pin`: the pin the unfinished file beside it was begun
+/// for.
+pub(crate) fn pin_path(target: &Path) -> PathBuf {
+    let mut name = part_path(target).into_os_string();
+    name.push(".pin");
+    PathBuf::from(name)
+}
+
+/// Whether `path` is not a link or junction: nothing there counts; any
+/// other answer than "not found" refuses.
+fn not_a_link(path: &Path) -> bool {
+    match std::fs::symlink_metadata(path) {
+        Ok(meta) => !meta.file_type().is_symlink(),
+        Err(error) => error.kind() == std::io::ErrorKind::NotFound,
+    }
+}
+
+/// Whether the place of the file `target` in `models_dir` may be used: the
+/// models folder's own links may be followed (S-2.18, S-2.19), and no part
+/// from `.runvil-links` down to the file and its companions is a link or
+/// junction.
+pub(crate) fn plain_place(models_dir: &Path, target: &Path) -> bool {
+    let Some(folder) = target.parent() else {
+        return false;
+    };
+    followable(models_dir)
+        && [
+            models_dir.join(FOLDER),
+            folder.to_path_buf(),
+            target.to_path_buf(),
+            part_path(target),
+            pin_path(target),
+        ]
+        .iter()
+        .all(|path| not_a_link(path))
+}
+
+/// `link`'s file in `models_dir`, when it is there in a plain place
+/// ([`plain_place`]).
+pub(crate) fn own_copy(models_dir: &Path, link: &str) -> Option<PathBuf> {
+    let target = place_of(models_dir, link);
+    let there = plain_place(models_dir, &target)
+        && std::fs::symlink_metadata(&target).is_ok_and(|meta| meta.is_file());
+    there.then_some(target)
 }
 
 #[cfg(test)]

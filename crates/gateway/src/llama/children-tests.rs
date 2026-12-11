@@ -1,11 +1,16 @@
+use super as identity;
+use super::Entry;
+use super::RECORD_FILE;
+use super::Record;
+#[cfg(windows)]
+use super::resident;
+use super::same_program;
+use crate::llama::scratch::Scratch;
 use std::fs;
 use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
-
-use super::{Entry, RECORD_FILE, Record, same_program};
-use crate::llama::identity;
-use crate::llama::scratch::Scratch;
-
+use std::process::Child;
+use std::process::Command;
+use std::process::Stdio;
 /// A process a test started that runs for half a minute unless ended.
 fn sleeper() -> Child {
     Command::new("ping")
@@ -196,4 +201,19 @@ fn s1_14_s1_15_a_record_that_cannot_be_read_before_anything_is_known_is_left_as_
     record.add(&entry(2));
     drop(held);
     assert_eq!(record.entries(), vec![entry(1)]);
+}
+
+#[test]
+#[cfg(windows)]
+fn s1_11_a_running_programs_resident_memory_is_read() {
+    let mut child = Command::new("cmd")
+        .args(["/C", "ping -n 3 127.0.0.1 >NUL"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    let bytes = resident(&child);
+    child.kill().unwrap();
+    child.wait().unwrap();
+    assert!(bytes.is_some_and(|bytes| bytes > 0), "{bytes:?}");
 }

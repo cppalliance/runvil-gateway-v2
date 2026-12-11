@@ -1,8 +1,8 @@
+use super::fraction;
+use super::parse;
+use crate::llama::models::LoadProgress;
+use crate::llama::models::State;
 use axum::http::StatusCode;
-
-use super::{fraction, parse};
-use crate::llama::models::{LoadProgress, State};
-
 fn refused(bytes: &[u8], flags: &[&str]) -> serde_json::Value {
     let error = parse(bytes, flags).unwrap_err();
     assert_eq!(error.status(), StatusCode::BAD_REQUEST);

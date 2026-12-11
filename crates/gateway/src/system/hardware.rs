@@ -14,15 +14,14 @@
 //! [`LIMITS`]; one that is missing, fails or runs too long adds nothing.
 //! Nothing is looked at on macOS.
 
+use crate::llama::place::run_with_limit;
+use crate::system::nvidia;
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+use std::path::PathBuf;
 use std::process::Command;
 use std::sync::OnceLock;
 use std::time::Duration;
-
-use super::nvidia;
-use crate::llama::place::run_with_limit;
-
 /// How long each tool, and the adapter read, may take.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Limits {

@@ -1,8 +1,10 @@
 //! Tests for whole-window interim revision and accepted-hypothesis retention.
 
-use super::{MAX_PENDING_ACCEPTED_HYPOTHESES, WholeWindowState};
-use crate::speech::take::final_outcome::{FinalRangeOutcome, SkipReason, assemble_completion};
-
+use super::MAX_PENDING_ACCEPTED_HYPOTHESES;
+use super::WholeWindowState;
+use crate::speech::take::finalization::FinalRangeOutcome;
+use crate::speech::take::finalization::SkipReason;
+use crate::speech::take::finalization::assemble_completion;
 #[test]
 fn s23_7_whole_window_revision_replaces_an_unpromoted_leading_phrase() {
     let mut state = WholeWindowState::default();
@@ -253,7 +255,7 @@ fn s23_7_accepted_ranges_remain_absolute_beyond_native_indices() {
 #[test]
 fn s23_7_pending_accepted_hypotheses_have_an_exact_bound() {
     let mut state = WholeWindowState::default();
-    let live_prefix = crate::speech::take::live_prefix::LivePrefixSnapshot::for_test("", 0, None);
+    let live_prefix = crate::speech::take::LivePrefixSnapshot::for_test("", 0, None);
     for index in 0..=MAX_PENDING_ACCEPTED_HYPOTHESES {
         let start = u64::try_from(index).expect("test index fits") * 2;
         let result = state.try_next(&live_prefix, start, start, start + 1, "word");

@@ -21,17 +21,18 @@
 //! or config file longer than [`JSON_BYTES`] reads as not JSON
 //! (OVERNIGHT-DECISIONS.md, proposed). Every link on the way to a manifest,
 //! a config file or a blob is judged by its target's text before it is
-//! followed ([`super::links`]). Nothing here writes, renames or locks
+//! followed (`super::links`). Nothing here writes, renames or locks
 //! anything.
 
-use std::fs;
-use std::path::{Path, PathBuf};
-
-use serde_json::Value;
-
-use super::links::{followable, is_real_folder, json_object, read_judged};
+use crate::library::disk::followable;
+use crate::library::disk::is_real_folder;
+use crate::library::disk::json_object;
+use crate::library::disk::read_judged;
 use crate::settings::protected::never_walked;
-
+use serde_json::Value;
+use std::fs;
+use std::path::Path;
+use std::path::PathBuf;
 /// The most bytes of a manifest or a config file read.
 pub(crate) const JSON_BYTES: u64 = 4 * 1024 * 1024;
 

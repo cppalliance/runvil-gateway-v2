@@ -1,11 +1,15 @@
+use super::RECOMMENDED_SPEECH_MODELS;
+use super::Speech;
+use super::default_profile_models;
+use super::first_run_text;
+use crate::llama::scratch::Scratch;
+use crate::settings::FIRST_RUN_MODEL;
+use crate::settings::load_or_create;
+use crate::settings::parse;
+use crate::settings::unsaved_key;
 use std::cell::Cell;
 use std::fs;
 use std::path::Path;
-
-use super::{RECOMMENDED_SPEECH_MODELS, Speech, default_profile_models, first_run_text};
-use crate::llama::scratch::Scratch;
-use crate::settings::{FIRST_RUN_MODEL, load_or_create, parse, unsaved_key};
-
 const KEY: &str = "abababababababababababababababababababababababababababababababab";
 
 /// The recommended speech models exactly as S-23.3 writes them, in S-2.1's

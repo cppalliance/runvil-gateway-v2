@@ -9,7 +9,6 @@
 use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::Value;
-
 /// When a change takes effect (S-2.6).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -253,7 +252,7 @@ pub(crate) struct Entry {
     pub(crate) changeable: bool,
     /// A secret's state (S-2.12); only for secrets.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) status: Option<super::secrets::Status>,
+    pub(crate) status: Option<crate::settings::view::Status>,
     /// A secret's hint (S-2.12), null when there is none; only for secrets.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[expect(
@@ -263,11 +262,11 @@ pub(crate) struct Entry {
     pub(crate) hint: Option<Option<String>>,
     /// The Hugging Face cache's report (S-2.17); only for `hf.cache_dir`.
     #[serde(flatten, skip_serializing_if = "Option::is_none")]
-    pub(crate) cache: Option<super::hf_cache::Report>,
+    pub(crate) cache: Option<crate::settings::view::HfCacheReport>,
     /// Each scan folder in effect, with its status and models (S-19.18);
     /// only for `local.scan_dirs`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) folders: Option<Vec<crate::library::disk::scan_report::Folder>>,
+    pub(crate) folders: Option<Vec<crate::library::disk::scan::Folder>>,
     /// The public address's `state`, `address` and `error` (S-3.21);
     /// only for `server.public_tunnel`.
     #[serde(flatten, skip_serializing_if = "Option::is_none")]

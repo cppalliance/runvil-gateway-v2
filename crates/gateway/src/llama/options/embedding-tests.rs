@@ -1,10 +1,8 @@
 //! S-15.33: embedding models start in embedding mode.
 
-use std::ffi::OsString;
-
 use super::Inputs;
 use crate::settings::LocalModel;
-
+use std::ffi::OsString;
 /// The entry written `lines` after its name and source.
 fn entry(lines: &str) -> LocalModel {
     toml::from_str(&format!(

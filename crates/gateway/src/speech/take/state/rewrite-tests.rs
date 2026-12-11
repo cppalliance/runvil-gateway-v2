@@ -1,14 +1,15 @@
 //! Tests for the aligned rewrite of natural finals over displayed interim text.
 
-use std::sync::Mutex;
-
-use super::super::TakeState;
+use crate::speech::take::AnchoredSuffix;
 use crate::speech::take::InterimSnapshot;
-use crate::speech::take::final_outcome::{FinalRangeOutcome, SkipReason};
+use crate::speech::take::TakeState;
+use crate::speech::take::finalization::FinalRangeOutcome;
+use crate::speech::take::finalization::SkipReason;
 use crate::speech::take::finalization::record_outcome;
-use crate::speech::take::live_prefix::AnchoredSuffix;
-use crate::speech::take::window::{AcceptedHypothesis, ShownHypotheses, WholeWindowState};
-
+use crate::speech::take::window::AcceptedHypothesis;
+use crate::speech::take::window::ShownHypotheses;
+use crate::speech::take::window::WholeWindowState;
+use std::sync::Mutex;
 const FINAL_END: u64 = 32_000;
 const HALF_SECOND: u64 = 8_000;
 const FINALIZED: &str = "Ask not what your country";

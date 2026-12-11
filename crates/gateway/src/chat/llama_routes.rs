@@ -1,5 +1,5 @@
 //! The model server's own routes for one local model (S-4.10, S-4.12;
-//! `GET /props`, S-4.11, in [`mod@props`]).
+//! `GET /props`, S-4.11, in `props`).
 //!
 //! `POST /tokenize` and `POST /detokenize` choose their model as chat does
 //! (S-4.1), by exact or public name, and with the key or the cookie by a
@@ -18,29 +18,30 @@
 //! pairs, within 30 seconds, and its status, `Content-Type` and body pass
 //! on unchanged.
 
-mod props;
-
-use std::time::Duration;
-
+use crate::auth::decode;
+use crate::chat as choose;
+use crate::chat::Ask;
+use crate::chat::Chosen;
+use crate::chat::held;
+use crate::chat::online;
+use crate::chat::read_object;
+use crate::chat::relayed;
+use crate::chat::with_known;
+use crate::http::Gate;
+use crate::http::error::ApiError;
+use crate::http::error::ErrorType;
+use crate::http::registry::Credential;
+use crate::library::hide::public_name;
+use crate::library::names::Forms;
+use crate::startup::causes;
 use axum::body::Body;
 use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::http::header::CONTENT_TYPE;
 use axum::response::Response;
-use serde_json::{Map, Value};
-
-use super::choose::{self, Chosen};
-use super::{Ask, held, online, read_object, relayed, with_known};
-use crate::auth::decode;
-use crate::http::Gate;
-use crate::http::error::{ApiError, ErrorType};
-use crate::http::registry::Credential;
-use crate::library::hide::public_name;
-use crate::library::names::Forms;
-use crate::startup::causes;
-
-pub(super) use props::props;
-
+use serde_json::Map;
+use serde_json::Value;
+use std::time::Duration;
 /// The Gateway's own fields, which never reach a model server (S-4.3's
 /// list, S-8.17's among them; the conductor's ruling 2 of feature 14).
 const OWN_FIELDS: [&str; 7] = [
@@ -55,7 +56,7 @@ const OWN_FIELDS: [&str; 7] = [
 
 /// The model server's tokenizer path, which the chat count also asks
 /// (S-4.5).
-pub(super) const TOKENIZE: &str = "/tokenize";
+pub(in crate::chat) const TOKENIZE: &str = "/tokenize";
 
 /// How long `/metrics` and `/slots` may take (S-4.12).
 const STATISTICS_LIMIT: Duration = Duration::from_secs(30);
@@ -64,7 +65,7 @@ const STATISTICS_LIMIT: Duration = Duration::from_secs(30);
 const STATISTICS_BODY_LIMIT: usize = 16 * 1024 * 1024;
 
 /// Whether `credential` is the key or the sign-in cookie.
-pub(super) fn with_key(credential: Option<Credential>) -> bool {
+pub(in crate::chat) fn with_key(credential: Option<Credential>) -> bool {
     matches!(
         credential,
         Some(Credential::Key | Credential::NamedKey(..) | Credential::Cookie)
@@ -72,7 +73,11 @@ pub(super) fn with_key(credential: Option<Credential>) -> bool {
 }
 
 /// Answers `POST /tokenize` or `POST /detokenize` (`path`).
-pub(super) async fn tokenizer(gate: &Gate, request: Request, path: &'static str) -> Response {
+pub(in crate::chat) async fn tokenizer(
+    gate: &Gate,
+    request: Request,
+    path: &'static str,
+) -> Response {
     let credential = request.extensions().get::<Credential>().copied();
     let answer = async {
         let body = read_object(request).await?;
@@ -90,13 +95,13 @@ pub(super) async fn tokenizer(gate: &Gate, request: Request, path: &'static str)
 /// names only when `forgiving` (S-4.1, S-9.11); an online model is
 /// refused, a keyless caller by S-3.7, others with `model_not_local`
 /// (S-4.10, S-4.11).
-pub(super) fn local_model(
+pub(in crate::chat) fn local_model(
     gate: &Gate,
     credential: Option<Credential>,
     request: &Map<String, Value>,
     (forms, forgiving): (Forms, bool),
 ) -> Result<String, ApiError> {
-    match super::chosen(gate, request, forgiving, forms)? {
+    match crate::chat::chosen(gate, request, forgiving, forms)? {
         Chosen::Local(name) => Ok(name),
         Chosen::Online(_) if !with_key(credential) => Err(online::needs_the_key()),
         Chosen::Online(name) => Err(online::not_local(&name, false)),
@@ -106,7 +111,10 @@ pub(super) fn local_model(
 /// The body sent on for `request` (S-4.2): the Gateway's own fields
 /// removed, every other field kept in its place, and `model` set to
 /// `started_as`, where it was or last.
-pub(super) fn passed(request: &Map<String, Value>, started_as: &str) -> Map<String, Value> {
+pub(in crate::chat) fn passed(
+    request: &Map<String, Value>,
+    started_as: &str,
+) -> Map<String, Value> {
     let mut body = request.clone();
     for field in OWN_FIELDS {
         body.shift_remove(field);
@@ -123,7 +131,11 @@ pub(super) fn passed(request: &Map<String, Value>, started_as: &str) -> Map<Stri
 
 /// Answers `GET /metrics` or `GET /slots` (`path`, without any trailing
 /// `/`).
-pub(super) async fn statistics(gate: &Gate, request: Request, path: &'static str) -> Response {
+pub(in crate::chat) async fn statistics(
+    gate: &Gate,
+    request: Request,
+    path: &'static str,
+) -> Response {
     let query = request.uri().query().unwrap_or_default().to_owned();
     statistics_within(gate, &query, path, STATISTICS_LIMIT)
         .await
@@ -132,7 +144,7 @@ pub(super) async fn statistics(gate: &Gate, request: Request, path: &'static str
 
 /// The answer to `path` with the query `query`, asked of the model
 /// server within `limit`.
-pub(super) async fn statistics_within(
+pub(in crate::chat) async fn statistics_within(
     gate: &Gate,
     query: &str,
     path: &'static str,
@@ -247,7 +259,7 @@ fn broke(path: &str, reason: &str) -> ApiError {
 /// The `model` query parameter (S-4.1): its first value, decoded; a value
 /// that does not decode is kept as written, so it names no model (404)
 /// rather than counting as absent.
-pub(super) fn model_asked(query: &str) -> Option<String> {
+pub(in crate::chat) fn model_asked(query: &str) -> Option<String> {
     query.split('&').find_map(|field| {
         let (name, value) = field.split_once('=').unwrap_or((field, ""));
         (decode(name).as_deref() == Some("model"))

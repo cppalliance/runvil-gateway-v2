@@ -1,11 +1,10 @@
 //! Counting the work in hand so a stop can wait for it (S-1.24, S-23.5).
 
-use std::sync::atomic::Ordering;
-use std::sync::{Arc, mpsc};
-use std::time::Duration;
-
 use super::AdmissionGate;
-
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::sync::mpsc;
+use std::time::Duration;
 #[test]
 fn s23_5_admission_counts_sessions_and_passes_until_each_ends() {
     let gate = Arc::new(AdmissionGate::default());

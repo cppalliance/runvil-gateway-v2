@@ -1,12 +1,12 @@
 //! What the tests of S-11.9's and S-11.10's options share.
 
+use super::LoadOptions;
+use super::of;
+use crate::llama::help::Help;
+use crate::settings::Hold;
+use crate::settings::LocalModel;
 use std::ffi::OsString;
 use std::path::Path;
-
-use super::{LoadOptions, of};
-use crate::llama::help::Help;
-use crate::settings::{Hold, LocalModel};
-
 /// A help listing S-11.9's options, the memory options, `--load-mode` and
 /// `--kv-unified`.
 pub(super) const HELP: &str = "\

@@ -1,13 +1,15 @@
 //! The binding's checks that need no whisper.cpp runtime (S-23.5). The
 //! checks with a real runtime are in `real-tests.rs` (milestone 20.13).
 
-use std::time::Duration;
-
+use super::FullParams;
+use super::SamplingStrategy;
+use super::VadContext;
+use super::WhisperError;
+use super::WhisperLibrary;
 use super::context::TokenSpan;
-use super::library::system_info_has_gpu;
-use super::{FullParams, SamplingStrategy, VadContext, WhisperError, WhisperLibrary};
+use super::system_info_has_gpu;
 use crate::llama::scratch::Scratch;
-
+use std::time::Duration;
 #[test]
 fn s23_5_a_runtime_on_a_graphics_card_is_read_from_its_system_line() {
     assert!(system_info_has_gpu("CUDA = 1 | CPU = 1"));

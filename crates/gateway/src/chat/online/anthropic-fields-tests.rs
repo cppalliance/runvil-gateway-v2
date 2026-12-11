@@ -1,11 +1,11 @@
 //! S-16.15's other fields: the model, lengths, sampling, stops, tools and
 //! the tool choice; everything else left out.
 
-use serde_json::{Map, Value, json};
-
 use super::request;
-use crate::chat::online::shapes::wants_usage;
-
+use crate::chat::online::translate::wants_usage;
+use serde_json::Map;
+use serde_json::Value;
+use serde_json::json;
 fn object(value: Value) -> Map<String, Value> {
     match value {
         Value::Object(map) => map,

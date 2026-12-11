@@ -1,8 +1,8 @@
+use super::Candidates;
+use super::How;
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
-
-use super::{Candidates, How};
-
+use std::path::Path;
+use std::path::PathBuf;
 fn candidates() -> Candidates {
     Candidates {
         command_line: None,
@@ -93,7 +93,7 @@ fn c12_1_an_empty_variable_counts_as_not_set() {
 fn s2_18_c12_1_no_place_on_another_computer_is_looked_at_when_choosing() {
     use std::sync::{Arc, Mutex};
 
-    use crate::library::browse::drives::{Fake, REMOTE, StandIn};
+    use crate::library::browse::{Fake, REMOTE, StandIn};
     let mut fake = Fake::here();
     fake.drives.push((
         'Z',

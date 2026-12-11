@@ -1,6 +1,6 @@
 use super::download_request;
-use crate::llama::github::{Asset, GitHub};
-
+use crate::llama::github::Asset;
+use crate::llama::github::GitHub;
 #[test]
 fn s13_8_a_file_download_never_carries_the_token() {
     let github = GitHub::new(None, Some("secret-token")).unwrap();

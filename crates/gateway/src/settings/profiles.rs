@@ -14,16 +14,15 @@
 //! over the old one, [`super::safe_write`], S-2.33) or deletes the file for "no profile", and
 //! loads or unloads nothing (S-10.26).
 
+use crate::settings::safe_write;
+use serde::Deserialize;
 use std::fmt::Write as _;
 use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
-
-use serde::Deserialize;
-
-use super::safe_write;
-
+use std::path::Path;
+use std::path::PathBuf;
+use std::sync::Mutex;
+use std::sync::PoisonError;
 /// The variable that chooses the profile for one run (C-12.2).
 pub(crate) const VARIABLE: &str = "RUNVIL_PROFILE";
 

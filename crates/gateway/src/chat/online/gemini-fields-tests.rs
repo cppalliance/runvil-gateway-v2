@@ -1,10 +1,11 @@
 //! S-16.18's other fields: generationConfig, tools, toolConfig, the
 //! fields left out, and the address.
 
-use serde_json::{Map, Value, json};
-
-use super::{address, request};
-
+use super::address;
+use super::request;
+use serde_json::Map;
+use serde_json::Value;
+use serde_json::json;
 /// The Gemini body for the chat `chat` (an object).
 fn translated(chat: Value) -> Value {
     match chat {

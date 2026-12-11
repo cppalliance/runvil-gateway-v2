@@ -1,20 +1,26 @@
-use std::fs;
-use std::path::Path;
-use std::sync::Arc;
-
-use axum::http::StatusCode;
-
-use super::opener::{Command, Opener, Part, System, command};
-use super::routes::{RevealRequest, asked, refused};
-use super::{Asked, Blocked, by_file, place_of};
+use super::Asked;
+use super::Blocked;
+use super::Command;
+use super::Opener;
+use super::Part;
+use super::System;
+use super::by_file;
+use super::command;
+use super::place_of;
 use crate::library::Library;
 use crate::library::disk::Sources;
 use crate::library::found::tests::download;
-use crate::library::known::scan;
+use crate::library::routes::RevealRequest;
+use crate::library::routes::asked;
+use crate::library::routes::reveal_refused as refused;
+use crate::library::scan;
 use crate::llama::models::Models;
 use crate::llama::scratch::Scratch;
 use crate::settings::LocalModel;
-
+use axum::http::StatusCode;
+use std::fs;
+use std::path::Path;
+use std::sync::Arc;
 fn entry(name: &str, source: &Path) -> LocalModel {
     LocalModel {
         name: name.to_owned(),
@@ -282,7 +288,7 @@ fn s19_29_places_of_a_repo_and_a_version() {
 
 #[test]
 fn s19_31_bodies_and_e2_2_the_documented_example() {
-    let example = include_str!("reveal/examples/reveal_model-request.json");
+    let example = include_str!("examples/reveal_model-request.json");
     let typed: RevealRequest = serde_json::from_str(example).unwrap();
     let read = asked(example.as_bytes()).unwrap();
     assert_eq!(typed.path, None);

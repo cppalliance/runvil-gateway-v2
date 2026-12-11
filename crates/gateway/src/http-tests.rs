@@ -1,19 +1,25 @@
-use std::net::SocketAddr;
-use std::sync::Arc;
-
-use axum::body::Body;
-use axum::extract::{ConnectInfo, Request};
-use axum::http::StatusCode;
-use axum::response::Response;
-use futures_util::future::BoxFuture;
-
+use super::Gate;
+use super::Served;
 use super::error::json;
-use super::registry::{Access, Found, Params, REFUSED_PATHS, ROUTES, Route, Table};
-use super::{Gate, Served, respond};
+use super::registry::Access;
+use super::registry::Found;
+use super::registry::Params;
+use super::registry::REFUSED_PATHS;
+use super::registry::ROUTES;
+use super::registry::Route;
+use super::registry::Table;
+use super::respond;
 use crate::progress::Progress;
 use crate::settings::ApiKey;
 use crate::startup::stop::Stop;
-
+use axum::body::Body;
+use axum::extract::ConnectInfo;
+use axum::extract::Request;
+use axum::http::StatusCode;
+use axum::response::Response;
+use futures_util::future::BoxFuture;
+use std::net::SocketAddr;
+use std::sync::Arc;
 pub(crate) fn gate(check_host: bool) -> Gate {
     let models = crate::llama::models::Models::new([], 0);
     let library = Arc::new(
@@ -41,8 +47,8 @@ pub(crate) fn gate(check_host: bool) -> Gate {
             )
             .unwrap(),
         ),
-        request_limit: std::sync::atomic::AtomicUsize::new(crate::http::body::BODY_LIMIT),
-        allowed_sites: crate::http::sites::AllowList::default(),
+        request_limit: std::sync::atomic::AtomicUsize::new(super::body::BODY_LIMIT),
+        allowed_sites: super::sites::AllowList::default(),
         llama: Arc::new(crate::llama::manage::Manage::for_tests()),
         loads: Arc::new(crate::llama::loads::Loads::for_tests(
             models.clone(),
@@ -184,10 +190,10 @@ static NAMED: [Route; 1] = [Route {
     method: "GET",
     pattern: "/things/{owner}/{*rest}",
     access: Access::Open,
-    scope: crate::http::registry::Scope::None,
+    scope: super::registry::Scope::None,
     handler: echo,
     lists_problems: false,
-    doc: crate::http::registry::operation::FOR_TESTS,
+    doc: super::registry::operation::FOR_TESTS,
 }];
 
 /// Answers with the request's named pieces `owner` and `rest`.
@@ -305,10 +311,10 @@ static CROSS_SITE: [Route; 1] = [Route {
     method: "GET",
     pattern: "/relayed",
     access: Access::Open,
-    scope: crate::http::registry::Scope::None,
+    scope: super::registry::Scope::None,
     handler: cross_site,
     lists_problems: false,
-    doc: crate::http::registry::operation::FOR_TESTS,
+    doc: super::registry::operation::FOR_TESTS,
 }];
 
 /// Answers as a model server or provider might: with its own cross-site

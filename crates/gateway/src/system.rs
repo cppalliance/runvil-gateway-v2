@@ -3,7 +3,7 @@
 //!
 //! The processor, memory and drives are read through `windows-sys`
 //! ([`machine`]); the free disk space is the drive with the least of it
-//! among the program's own folders ([`disk`]); the cards come from the
+//! among the program's own folders (`disk`); the cards come from the
 //! model server program's device list ([`cards`]), detected again when the
 //! last detection ended over 5 seconds ago or was of another program
 //! (S-12.9).
@@ -14,25 +14,28 @@
 //! never keeps an answer past Workshop's 30-second limit (C-8.4).
 
 pub(crate) mod cards;
-mod disk;
 pub(crate) mod hardware;
 mod machine;
 pub(crate) mod nvidia;
 mod routes;
 
-use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, Instant};
-
+use self::cards::Card;
+use self::cards::Listed;
+use self::machine::Cpu;
+use self::machine::Disk;
+use self::machine::Ram;
+use self::machine::SystemDrives;
+use crate::startup::places::Places;
 use schemars::JsonSchema;
 use serde::Serialize;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::MutexGuard;
+use std::sync::PoisonError;
+use std::time::Duration;
+use std::time::Instant;
 use tokio::sync::watch;
-
-use crate::startup::places::Places;
-use cards::{Card, Listed};
-use disk::Disk;
-use machine::{Cpu, Ram, SystemDrives};
-
 /// How old a card detection may be and still be used (S-12.9).
 pub(crate) const FRESH: Duration = Duration::from_secs(5);
 
@@ -115,8 +118,8 @@ pub(crate) fn folders(places: &Places) -> Vec<PathBuf> {
 /// itself or its nearest existing parent (S-18.20), as `GET /admin/system`
 /// reads drives; `None` when it cannot be read.
 pub(crate) fn free_space(folder: &std::path::Path) -> Option<u64> {
-    use disk::Drives as _;
-    let located = disk::locate(folder)?;
+    use self::machine::Drives as _;
+    let located = self::machine::locate(folder)?;
     let mount = SystemDrives.mount_point(&located)?;
     SystemDrives
         .space(&mount)
@@ -128,8 +131,8 @@ pub(crate) fn free_space(folder: &std::path::Path) -> Option<u64> {
 /// [`free_space`] reads drives (S-19.36); `None` when they cannot be read.
 /// The caller judges the folder before it is touched.
 pub(crate) fn drive_space(folder: &std::path::Path) -> Option<(u64, u64)> {
-    use disk::Drives as _;
-    let located = disk::locate(folder)?;
+    use self::machine::Drives as _;
+    let located = self::machine::locate(folder)?;
     let mount = SystemDrives.mount_point(&located)?;
     SystemDrives
         .space(&mount)
@@ -165,9 +168,9 @@ impl System {
         let folders = self.folders.clone();
         let reading = tokio::task::spawn_blocking(move || {
             (
-                machine::cpu(),
-                machine::ram(),
-                disk::reading(&folders, &SystemDrives),
+                self::machine::cpu(),
+                self::machine::ram(),
+                self::machine::reading(&folders, &SystemDrives),
             )
         });
         let (found, read) = tokio::join!(self.cards(), reading);
@@ -203,7 +206,7 @@ impl System {
     async fn cards(&self) -> Found {
         let Some(program) = locked(&self.program).clone() else {
             return Found {
-                backend: cards::backend_without_program(),
+                backend: self::cards::backend_without_program(),
                 source: "none",
                 note: None,
                 cards: Vec::new(),
@@ -232,7 +235,7 @@ impl System {
             _ => None,
         }
         .unwrap_or_else(|| Found {
-            backend: cards::backend(&program),
+            backend: self::cards::backend(&program),
             source: "none",
             note: Some(STILL_RUNNING.to_owned()),
             cards: Vec::new(),
@@ -278,8 +281,8 @@ fn start(detections: Arc<Mutex<Detections>>, program: PathBuf) -> watch::Receive
 /// Detects the cards of the model server program at `program`: its
 /// build, then its device list (S-12.1, S-12.6).
 fn detect(program: &std::path::Path) -> Found {
-    let backend = cards::backend(program);
-    match cards::list_devices(program) {
+    let backend = self::cards::backend(program);
+    match self::cards::list_devices(program) {
         Listed::Cards(cards) => Found {
             backend,
             source: "list-devices",

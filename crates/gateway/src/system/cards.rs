@@ -6,15 +6,12 @@
 //! library) are not asked in the MVP (PLAN-MVP2.md, "Library, loading and
 //! hardware"): the device list is the source the MVP's build already gives.
 
+use crate::llama::place::run_with_limit;
+use schemars::JsonSchema;
+use serde::Serialize;
 use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
-
-use schemars::JsonSchema;
-use serde::Serialize;
-
-use crate::llama::place::run_with_limit;
-
 /// How long the device list may take (S-12.2).
 pub(crate) const LIST_LIMIT: Duration = Duration::from_secs(30);
 

@@ -1,5 +1,7 @@
-use super::{Card, backend_of, parse, vendor};
-
+use super::Card;
+use super::backend_of;
+use super::parse;
+use super::vendor;
 #[test]
 fn s12_6_s12_8_device_list_lines_are_cards_and_other_lines_are_ignored() {
     let output = "\

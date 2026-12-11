@@ -1,10 +1,8 @@
+use super::unpack;
+use crate::llama::scratch::Scratch;
 use std::fs;
 use std::io::Write as _;
 use std::path::Path;
-
-use super::unpack;
-use crate::llama::scratch::Scratch;
-
 /// Writes a deflated zip at `path` holding `entries` (name, bytes; a name
 /// ending in `/` is a folder).
 pub(crate) fn write_zip(path: &Path, entries: &[(&str, &[u8])]) {

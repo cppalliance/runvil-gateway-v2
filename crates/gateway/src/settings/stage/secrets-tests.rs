@@ -1,11 +1,14 @@
-use std::fs;
-
-use serde_json::{Value, json};
-
-use super::{Current, Key, Plan, Typed, plan};
+use super::Current;
+use super::Key;
+use super::Plan;
+use super::Typed;
+use super::plan;
 use crate::llama::scratch::Scratch;
-use crate::settings::store::{Raw, Store};
-
+use crate::settings::store::Raw;
+use crate::settings::store::Store;
+use serde_json::Value;
+use serde_json::json;
+use std::fs;
 /// A store in a test's own folder.
 fn store(scratch: &Scratch) -> Store {
     fs::create_dir_all(scratch.join("state")).unwrap();

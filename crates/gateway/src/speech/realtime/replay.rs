@@ -11,23 +11,20 @@
 //! hypothesis with the tick's `at_ms`; each natural final, once applied,
 //! sends the session's update for landed text, stamped with its `at_ms`.
 
-#[path = "replay/script.rs"]
-mod script;
-
-use std::ops::Range;
-use std::time::Duration;
-
-use base64::Engine as _;
-
-use super::result_mailbox::{ItemFailure, ItemResult};
-use super::session::Session;
-use super::session::fixture::{finish, on, runtime_with};
+use crate::speech::engine::ScriptedDecoder;
+use crate::speech::engine::ScriptedModelFactory;
 use crate::speech::engine::SpeechDetector;
-use crate::speech::engine::scripted::{ScriptedDecoder, ScriptedModelFactory};
+use crate::speech::realtime::ItemFailure;
+use crate::speech::realtime::ItemResult;
+use crate::speech::realtime::session::Session;
+use crate::speech::realtime::session::fixture::finish;
+use crate::speech::realtime::session::fixture::on;
+use crate::speech::realtime::session::fixture::runtime_with;
 use crate::speech::runtime::Runtime;
 use crate::speech::segment::FRAME_SAMPLES;
-use script::{ReplayError, ReplayFinal, ReplayOutcome, ReplayScript, ReplaySnapshot, ReplayTick};
-use script::{SAMPLES_PER_MS, Step, millis_to_samples, speech_detector, speech_ranges, timeline};
+use base64::Engine as _;
+use std::ops::Range;
+use std::time::Duration;
 
 const FRAME: u64 = FRAME_SAMPLES as u64;
 const SPEECH_SAMPLE: i16 = 16_384;
@@ -310,7 +307,10 @@ const fn input_samples(output: u64) -> u64 {
     output / 2 * 3 + output % 2
 }
 
-fn snapshot(at_ms: u64, event: &super::wire::ServerEvent) -> Result<ReplaySnapshot, ReplayError> {
+fn snapshot(
+    at_ms: u64,
+    event: &crate::speech::realtime::wire::ServerEvent,
+) -> Result<ReplaySnapshot, ReplayError> {
     let mut fields = serde_json::to_value(event)?;
     let object = fields
         .as_object_mut()
@@ -331,6 +331,204 @@ fn diverged(at_ms: u64, detail: impl Into<String>) -> ReplayError {
         at_ms,
         detail: detail.into(),
     }
+}
+
+use crate::speech::engine::EnginePolicy;
+use crate::speech::engine::ScriptedDetector;
+use serde::Deserialize;
+
+use crate::speech::realtime::session::SessionError;
+pub(crate) const SAMPLES_PER_MS: u64 = (EnginePolicy::SAMPLE_RATE / 1_000) as u64;
+
+/// One scripted take: where its audio holds speech, the interim texts and
+/// the accurate texts.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ReplayScript {
+    /// The interim window in seconds; the Gateway's default when left out.
+    #[serde(default = "default_window_seconds")]
+    pub(crate) window_seconds: u64,
+    /// Half-open 16 kHz sample ranges with speech; the rest is silent.
+    pub(crate) speech_samples: Vec<[u64; 2]>,
+    /// One interim text per tick.
+    pub(crate) ticks: Vec<ReplayTick>,
+    /// The accurate texts in take order; the latest is the commit's.
+    pub(crate) finals: Vec<ReplayFinal>,
+}
+
+/// One interim tick: the interim pass's text for one window.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ReplayTick {
+    /// When the pass's text is taken.
+    pub(crate) at_ms: u64,
+    /// Where the window the take chooses starts.
+    pub(crate) audio_start_ms: u64,
+    /// The audio appended before the tick, where its window ends.
+    pub(crate) audio_end_ms: u64,
+    /// The interim pass's text.
+    pub(crate) transcript: String,
+}
+
+/// One accurate pass over a range the take finalizes.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ReplayFinal {
+    /// When the pass is applied.
+    pub(crate) at_ms: u64,
+    /// The first 16 kHz sample the take decodes for it.
+    pub(crate) sample_start: u64,
+    /// The end of the decoded range, exclusive.
+    pub(crate) sample_end: u64,
+    /// The pass's text, or empty for a range the take skips without one.
+    pub(crate) text: String,
+}
+
+/// One hypothesis event, as the saved results hold it.
+#[derive(Clone, Debug, Eq, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ReplaySnapshot {
+    /// The `at_ms` of the tick or natural final that sent it.
+    pub(crate) at_ms: u64,
+    pub(crate) revision: u64,
+    pub(crate) transcript: String,
+    pub(crate) finalized: String,
+    pub(crate) agreed: String,
+    pub(crate) tentative: String,
+    pub(crate) audio_start_ms: u64,
+    pub(crate) audio_end_ms: u64,
+}
+
+/// What a replayed take sent: its hypotheses and its completed text.
+#[derive(Clone, Debug, Eq, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ReplayOutcome {
+    pub(crate) snapshots: Vec<ReplaySnapshot>,
+    pub(crate) completed: String,
+}
+
+/// Why a replay failed.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum ReplayError {
+    /// The script cannot describe one take.
+    #[error("replay script is invalid: {0}")]
+    InvalidScript(String),
+    /// The take did not do what the script says.
+    #[error("replay diverged from its script at {at_ms} ms: {detail}")]
+    Diverged { at_ms: u64, detail: String },
+    /// A session step failed.
+    #[error(transparent)]
+    Session(#[from] SessionError),
+    /// An event did not read as a hypothesis.
+    #[error(transparent)]
+    Event(#[from] serde_json::Error),
+}
+
+pub(crate) enum Step<'a> {
+    Tick(&'a ReplayTick),
+    Final(&'a ReplayFinal),
+}
+
+impl Step<'_> {
+    const fn at_ms(&self) -> u64 {
+        match self {
+            Self::Tick(tick) => tick.at_ms,
+            Self::Final(step) => step.at_ms,
+        }
+    }
+}
+
+/// Every event in time order, and the commit's final split off.
+pub(crate) fn timeline(
+    script: &ReplayScript,
+) -> Result<(Vec<Step<'_>>, &ReplayFinal), ReplayError> {
+    if let Some(pair) = script
+        .finals
+        .windows(2)
+        .find(|pair| pair[0].at_ms > pair[1].at_ms)
+    {
+        return Err(invalid(format!(
+            "finals must be listed in ascending at_ms order; found the final at {} ms before the one at {} ms",
+            pair[0].at_ms, pair[1].at_ms
+        )));
+    }
+    let mut steps = script
+        .ticks
+        .iter()
+        .map(Step::Tick)
+        .chain(script.finals.iter().map(Step::Final))
+        .collect::<Vec<_>>();
+    steps.sort_by_key(Step::at_ms);
+    if let Some(pair) = steps
+        .windows(2)
+        .find(|pair| pair[0].at_ms() == pair[1].at_ms())
+    {
+        return Err(invalid(format!(
+            "two events share at_ms {}; every tick and final needs its own time",
+            pair[0].at_ms()
+        )));
+    }
+    let commit = match steps.pop() {
+        Some(Step::Final(commit)) => commit,
+        Some(Step::Tick(tick)) => {
+            return Err(invalid(format!(
+                "the latest event is the tick at {} ms; a take ends with its commit's final",
+                tick.at_ms
+            )));
+        }
+        None => return Err(invalid("the script has no events")),
+    };
+    for step in &steps {
+        if let Step::Tick(tick) = step
+            && (tick.audio_start_ms > tick.audio_end_ms
+                || millis_to_samples(tick.audio_end_ms) > commit.sample_end)
+        {
+            return Err(invalid(format!(
+                "the tick at {} ms needs audio_start_ms <= audio_end_ms <= the commit at sample {}, found {}..{} ms",
+                tick.at_ms, commit.sample_end, tick.audio_start_ms, tick.audio_end_ms
+            )));
+        }
+    }
+    Ok((steps, commit))
+}
+
+pub(crate) fn speech_ranges(
+    script: &ReplayScript,
+    commit_end: u64,
+) -> Result<Vec<Range<u64>>, ReplayError> {
+    script
+        .speech_samples
+        .iter()
+        .map(|&[start, end]| {
+            if start < end && end <= commit_end {
+                Ok(start..end)
+            } else {
+                Err(invalid(format!(
+                    "speech run {start}..{end} must be nonempty and end by the commit at sample {commit_end}"
+                )))
+            }
+        })
+        .collect()
+}
+
+/// A detector that hears speech exactly in `speech`, whatever the
+/// synthesized audio's loudness.
+pub(crate) fn speech_detector(speech: &[Range<u64>]) -> Box<dyn SpeechDetector> {
+    let index = |sample: u64| usize::try_from(sample).unwrap_or(usize::MAX);
+    let runs = speech.iter().map(|run| (index(run.start), index(run.end)));
+    Box::new(ScriptedDetector::new(runs))
+}
+
+pub(crate) const fn millis_to_samples(millis: u64) -> u64 {
+    millis.saturating_mul(SAMPLES_PER_MS)
+}
+
+const fn default_window_seconds() -> u64 {
+    15
+}
+
+fn invalid(detail: impl Into<String>) -> ReplayError {
+    ReplayError::InvalidScript(detail.into())
 }
 
 #[cfg(test)]

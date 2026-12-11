@@ -137,6 +137,19 @@ impl ApiError {
         }
     }
 
+    /// 500 `blocking_task_failed` when `work` failed for `reason` (C-11.2),
+    /// logged as an error.
+    pub(crate) fn task_failed(work: &str, reason: &str) -> Self {
+        let message = format!("{work} failed: {reason}");
+        tracing::error!("{message}");
+        Self::new(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            ErrorType::Server,
+            "blocking_task_failed",
+            message,
+        )
+    }
+
     /// The same failure, about the request field `param` (S-5.1).
     pub(crate) fn with_param(mut self, param: &'static str) -> Self {
         self.param = Some(param);

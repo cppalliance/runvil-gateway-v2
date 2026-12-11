@@ -1,6 +1,8 @@
-use super::{HfSource, is_model_file, parse_source, version_files};
+use super::HfSource;
+use super::is_model_file;
+use super::parse_source;
+use super::version_files;
 use crate::download::list::RepoFile;
-
 fn listed(paths: &[&str]) -> Vec<RepoFile> {
     paths
         .iter()

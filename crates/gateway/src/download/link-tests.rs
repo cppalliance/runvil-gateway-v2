@@ -1,16 +1,21 @@
-use std::fs;
-use std::sync::{Arc, Mutex};
-
-use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
-use tokio::net::TcpListener;
-
 use super::super::What;
-use super::super::fetch::{part_path, sha256_of};
+use super::super::fetch::part_path;
+use super::super::fetch::sha256_of;
 use super::super::hub::Hub;
 use super::super::hub::Redirects;
-use super::{Address, Pinned, address, check_path, file_name, place_of};
+use super::Address;
+use super::Pinned;
+use super::address;
+use super::check_path;
+use super::file_name;
+use super::place_of;
 use crate::llama::scratch::Scratch;
-
+use std::fs;
+use std::sync::Arc;
+use std::sync::Mutex;
+use tokio::io::AsyncReadExt as _;
+use tokio::io::AsyncWriteExt as _;
+use tokio::net::TcpListener;
 /// A link whose file is `model.gguf`.
 pub(super) const LINK: &str = "https://files.example/org/repo/resolve/main/model.gguf";
 

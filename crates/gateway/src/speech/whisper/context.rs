@@ -1,16 +1,19 @@
 //! A loaded speech model and its decoding states.
 
-use std::ffi::{CStr, CString, c_int};
+use crate::speech::whisper::FullParams;
+use crate::speech::whisper::LibraryInner;
+use crate::speech::whisper::WhisperError;
+use crate::speech::whisper::WhisperLibrary;
+use crate::speech::whisper::raw;
+use std::ffi::CStr;
+use std::ffi::CString;
+use std::ffi::c_int;
 use std::fmt;
 use std::path::Path;
 use std::ptr::NonNull;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
-
-use super::library::{LibraryInner, WhisperLibrary};
-use super::{FullParams, WhisperError, raw};
-
 /// The model's pointer, freed on drop; it keeps the library loaded.
 struct ContextInner {
     pointer: NonNull<raw::Context>,

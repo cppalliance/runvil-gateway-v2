@@ -1,20 +1,22 @@
 //! Tests for final-segment handoff, pipeline completion, and queue capacity.
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::Duration;
-
+use super::ClosedRange;
+use super::FINAL_SEGMENT_CAPACITY;
+use super::FinalCommand;
+use super::FinalPipeline;
+use super::FinalSegmentOwner;
+use super::run_final_pipeline;
 use crate::speech::engine::DecodeRequest;
-use tokio::sync::{mpsc, oneshot};
-
-use super::{
-    ClosedRange, FINAL_SEGMENT_CAPACITY, FinalCommand, FinalPipeline, FinalSegmentOwner,
-    run_final_pipeline,
-};
+use crate::speech::take::Take;
+use crate::speech::take::TakeFailure;
 use crate::speech::take::state::TakeState;
 use crate::speech::take::window::AcceptedHypothesis;
-use crate::speech::take::{Take, TakeFailure};
-
+use std::sync::Arc;
+use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+use tokio::sync::mpsc;
+use tokio::sync::oneshot;
 pub(super) fn queue(
     commands: mpsc::Sender<FinalCommand>,
     task: tokio::task::JoinHandle<()>,

@@ -1,13 +1,13 @@
 //! Named API keys (S-3.16): the owner gives each program its own key, with
 //! an expiry date and a scope (`read`, `stage` or `admin`, E-1.17), and
-//! revokes one without changing the others. Their routes are [`routes`].
+//! revokes one without changing the others. Their routes are `routes`.
 //!
 //! A key is `rvgw-` followed by 48 lower-case hexadecimal digits (192
 //! random bits from the operating system) and is shown only once, in the
 //! answer that creates it. `<home>/.runvil/api-keys.toml` keeps each key
 //! only as its SHA-256 hash, with its id (16 random hexadecimal digits;
 //! names may repeat), name, hint (S-2.12), scope, creation time, expiry and
-//! when it last admitted a request, to the minute ([`mod@file`]); it is
+//! when it last admitted a request, to the minute (`file`); it is
 //! written through the safe writer, readable by its owner only on Linux and
 //! macOS (S-2.33). A presented key is hashed and compared in constant time
 //! with every stored hash. Keys are created and revoked at once, not
@@ -19,27 +19,24 @@
 //! When a key was last used is saved at most once a minute per key, off the
 //! request's path: a failed write only logs a warning (proposed decision 4).
 
-mod file;
-pub(crate) mod routes;
-
-use std::fmt;
-use std::path::PathBuf;
-use std::sync::Arc;
-use std::sync::{Condvar, Mutex, PoisonError};
-use std::time::Duration;
-
+use crate::http::key::KeyId;
+use crate::http::key::Named;
+use crate::http::registry::Scope;
+use crate::log::digest::hex_encode;
+use crate::log::digest::sha256;
 use rand::TryRng as _;
 use schemars::JsonSchema;
 use serde::Serialize;
-use sha2::{Digest as _, Sha256};
+use std::fmt;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::Condvar;
+use std::sync::Mutex;
+use std::sync::PoisonError;
+use std::time::Duration;
 use subtle::ConstantTimeEq as _;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
-
-use crate::http::key::{KeyId, Named};
-use crate::http::registry::Scope;
-use crate::settings::store::hex_encode;
-
 /// The file's name, in the state folder.
 pub(crate) const FILE_NAME: &str = "api-keys.toml";
 
@@ -199,7 +196,7 @@ impl NamedKeys {
     /// The keys in the file at `path`: none when there is no file; none,
     /// and writes refused, when it cannot be read (logged).
     pub(crate) fn load(path: PathBuf) -> Self {
-        let state = match file::read(&path) {
+        let state = match self::read(&path) {
             Ok(keys) => State {
                 keys,
                 unreadable: None,
@@ -309,7 +306,7 @@ impl NamedKeys {
         let mut keys = state.keys.clone();
         keys.push(entry.clone());
         drop(state);
-        file::write(&self.path, &keys, true)?;
+        self::write(&self.path, &keys, true)?;
         self.state().keys.push(entry.clone());
         Ok(Created {
             row: entry.row(now),
@@ -336,7 +333,7 @@ impl NamedKeys {
             .cloned()
             .collect();
         drop(state);
-        file::write(&self.path, &keys, true)?;
+        self::write(&self.path, &keys, true)?;
         self.state().keys.retain(|entry| entry.id.as_str() != id);
         Ok(Revoked::Done(name, scope))
     }
@@ -404,7 +401,7 @@ impl NamedKeys {
             }
             state.keys.clone()
         };
-        if let Err(failed) = file::write(&self.path, &keys, false) {
+        if let Err(failed) = self::write(&self.path, &keys, false) {
             tracing::warn!(
                 "when the named API keys were last used was not saved: {}",
                 failed.0
@@ -452,7 +449,7 @@ fn refused(why: &str) -> WriteError {
 
 /// The key's hint (S-2.12).
 fn hint(key: &str) -> String {
-    crate::settings::view::secrets::hint(Some(key)).unwrap_or_default()
+    crate::settings::view::hint(Some(key)).unwrap_or_default()
 }
 
 /// `time` as RFC 3339.
@@ -469,9 +466,156 @@ fn random<const N: usize>() -> Result<[u8; N], WriteError> {
     Ok(bytes)
 }
 
-/// The SHA-256 of `bytes`.
-fn sha256(bytes: &[u8]) -> [u8; 32] {
-    Sha256::digest(bytes).into()
+use serde::Deserialize;
+use std::path::Path;
+
+/// The file's opening comment.
+const HEADER: &str = "# Named API keys (S-3.16), written by the Gateway: each key is kept only as\n\
+                      # its SHA-256 hash. Create and revoke them from the Gateway, not here.\n\n";
+
+/// One key as the file holds it.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Written {
+    id: String,
+    name: String,
+    sha256: String,
+    hint: String,
+    #[serde(default)]
+    scope: Option<String>,
+    created_at: String,
+    #[serde(default)]
+    expires_at: Option<String>,
+    #[serde(default)]
+    last_used_at: Option<String>,
+}
+
+/// The file.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct File {
+    #[serde(default)]
+    key: Vec<Written>,
+}
+
+/// The keys in the file at `path`; none when there is none.
+fn read(path: &Path) -> Result<Vec<Entry>, String> {
+    let unreadable = |why: String| format!("{} cannot be read: {why}", path.display());
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(unreadable(error.to_string())),
+    };
+    let file: File =
+        toml::from_str(&text).map_err(|error| unreadable(error.message().to_owned()))?;
+    let keys: Vec<Entry> = file
+        .key
+        .into_iter()
+        .map(entry)
+        .collect::<Result<_, _>>()
+        .map_err(unreadable)?;
+    // Two keys with one id (a hand edit) cannot be told apart to revoke.
+    for (at, entry) in keys.iter().enumerate() {
+        if keys[..at].iter().any(|earlier| earlier.id == entry.id) {
+            return Err(unreadable(format!(
+                "two keys have the id {}",
+                entry.id.as_str()
+            )));
+        }
+    }
+    Ok(keys)
+}
+
+/// Writes `keys` as the whole file at `path`, making its folder when
+/// `make_folder` (a save of when keys were last used never makes one: a
+/// folder removed since is not made again in the background).
+fn write(path: &Path, keys: &[Entry], make_folder: bool) -> Result<(), WriteError> {
+    let mut tables = toml_edit::ArrayOfTables::new();
+    for entry in keys {
+        tables.push(table(entry));
+    }
+    let mut file = toml_edit::DocumentMut::new();
+    file.insert("key", toml_edit::Item::ArrayOfTables(tables));
+    let failed = |error: std::io::Error| {
+        WriteError(format!("{} could not be written: {error}", path.display()))
+    };
+    if let Some(folder) = path
+        .parent()
+        .filter(|folder| make_folder && !folder.as_os_str().is_empty())
+    {
+        std::fs::create_dir_all(folder).map_err(failed)?;
+    }
+    let bytes = format!("{HEADER}{file}");
+    crate::settings::safe_write::replace_private(path, bytes.as_bytes()).map_err(failed)
+}
+
+/// `entry` as the file writes it: no `expires_at` for never, no
+/// `last_used_at` for never used.
+fn table(entry: &Entry) -> toml_edit::Table {
+    let mut table = toml_edit::Table::new();
+    table.insert("id", toml_edit::value(entry.id.as_str()));
+    table.insert("name", toml_edit::value(entry.name.as_str()));
+    table.insert("sha256", toml_edit::value(hex_encode(&entry.hash)));
+    table.insert("hint", toml_edit::value(entry.hint.as_str()));
+    table.insert("scope", toml_edit::value(entry.scope.name()));
+    table.insert("created_at", toml_edit::value(rfc3339(entry.created_at)));
+    if let Some(expires_at) = entry.expires_at {
+        table.insert("expires_at", toml_edit::value(rfc3339(expires_at)));
+    }
+    if let Some(last_used_at) = entry.last_used_at {
+        table.insert("last_used_at", toml_edit::value(rfc3339(last_used_at)));
+    }
+    table
+}
+
+/// The entry `written` gives, or why it cannot be one.
+fn entry(written: Written) -> Result<Entry, String> {
+    let id: [u8; 16] = written
+        .id
+        .as_bytes()
+        .try_into()
+        .ok()
+        .filter(|id: &[u8; 16]| id.iter().all(u8::is_ascii_hexdigit))
+        .ok_or_else(|| format!("the id {:?} is not 16 hexadecimal digits", written.id))?;
+    let hash = decode_hash(&written.sha256)
+        .ok_or_else(|| format!("the key {} has no SHA-256 hash", written.id))?;
+    let time = |text: &str| {
+        OffsetDateTime::parse(text, &Rfc3339)
+            .map_err(|_| format!("the key {}: {text:?} is not an RFC 3339 time", written.id))
+    };
+    let scope = match written.scope.as_deref() {
+        None => KeyScope::Admin,
+        Some(text) => KeyScope::named(text).ok_or_else(|| {
+            format!(
+                "the key {}: its scope {text:?} is not read, stage or admin",
+                written.id
+            )
+        })?,
+    };
+    Ok(Entry {
+        id: KeyId(id),
+        created_at: time(&written.created_at)?,
+        expires_at: written.expires_at.as_deref().map(time).transpose()?,
+        last_used_at: written.last_used_at.as_deref().map(time).transpose()?,
+        scope,
+        name: written.name,
+        hash,
+        hint: written.hint,
+    })
+}
+
+/// The 32 bytes that 64 hexadecimal digits give.
+fn decode_hash(text: &str) -> Option<[u8; 32]> {
+    let bytes = text.as_bytes();
+    if bytes.len() != 64 {
+        return None;
+    }
+    let mut hash = [0u8; 32];
+    for (at, pair) in bytes.chunks(2).enumerate() {
+        let pair = std::str::from_utf8(pair).ok()?;
+        *hash.get_mut(at)? = u8::from_str_radix(pair, 16).ok()?;
+    }
+    Some(hash)
 }
 
 #[cfg(test)]

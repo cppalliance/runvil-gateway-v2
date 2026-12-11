@@ -4,21 +4,21 @@
 //! inside the test's own temporary folder ([`Scratch`]); the real caches
 //! are never named.
 
-use std::fs;
-use std::path::Path;
-use std::sync::Arc;
-
-use serde_json::{Value, json};
-
 use super::Sources;
+use super::hf_cache::tests::snapshot;
 use crate::library::Library;
-use crate::library::disk::hf_cache::tests::snapshot;
 use crate::library::found::tests::download;
-use crate::library::remove::{Failure, Refusal, remove_now};
+use crate::library::remove::Failure;
+use crate::library::remove::Refusal;
+use crate::library::remove::remove_now;
 use crate::llama::models::Models;
 use crate::llama::scratch::Scratch;
 use crate::settings::LocalModel;
-
+use serde_json::Value;
+use serde_json::json;
+use std::fs;
+use std::path::Path;
+use std::sync::Arc;
 fn library(models_dir: &Path, entries: Vec<LocalModel>) -> Library {
     let names: Vec<String> = entries.iter().map(|model| model.name.clone()).collect();
     Library::new(models_dir.to_path_buf(), entries, Models::new(names, 0)).unwrap()

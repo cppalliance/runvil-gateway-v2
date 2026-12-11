@@ -1,15 +1,22 @@
+use super as cipher;
+use super as key_file;
+use super::HF_TOKEN;
+use super::KEY_LEN;
+use super::KeyFile;
+use super::NONCE_LEN;
+use super::Saved;
+use super::Status;
+use super::Store;
+use super::hex_decode;
+use super::hex_encode;
+use super::hf_token;
+use crate::llama::scratch::Scratch;
+use crate::startup::places::HOME_VARIABLE;
+use crate::startup::places::Places;
 use std::fs;
 use std::io::Write as _;
 use std::path::PathBuf;
-
 use tracing_subscriber::fmt::MakeWriter as _;
-
-use super::cipher::{self, KEY_LEN, NONCE_LEN};
-use super::key_file::{self, KeyFile};
-use super::{HF_TOKEN, Saved, Status, Store, hex_decode, hex_encode, hf_token};
-use crate::llama::scratch::Scratch;
-use crate::startup::places::{HOME_VARIABLE, Places};
-
 /// A store in a test's own folder.
 struct Folder {
     scratch: Scratch,
@@ -41,7 +48,7 @@ impl Folder {
 
     /// The key in the key file.
     fn key(&self) -> [u8; KEY_LEN] {
-        match key_file::read(&self.key_path()) {
+        match key_file::read_key_file(&self.key_path()) {
             KeyFile::Key(key) => key.0,
             other => panic!("no key: {other:?}"),
         }
@@ -170,7 +177,10 @@ fn s2_13_the_key_file_is_64_hex_and_never_replaced() {
     // Upper-case or short keys are damaged.
     for damaged in [hex.to_uppercase(), hex[..63].to_owned()] {
         fs::write(folder.key_path(), &damaged).unwrap();
-        assert_eq!(key_file::read(&folder.key_path()), KeyFile::Damaged);
+        assert_eq!(
+            key_file::read_key_file(&folder.key_path()),
+            KeyFile::Damaged
+        );
     }
 }
 
@@ -207,11 +217,11 @@ fn s2_13_a_damaged_key_file_refuses_the_save_and_is_kept() {
 fn s2_13_the_key_file_is_readable_by_its_owner_only() {
     let folder = Folder::new("owner-only");
     folder.store.save(HF_TOKEN, "private").unwrap();
-    assert!(super::owner_only::only_owner(&folder.key_path()).unwrap());
+    assert!(crate::settings::owner_only::only_owner(&folder.key_path()).unwrap());
     // A file made the ordinary way is not, so the check means something.
     let ordinary = folder.scratch.join("ordinary.txt");
     fs::write(&ordinary, "x").unwrap();
-    assert!(!super::owner_only::only_owner(&ordinary).unwrap());
+    assert!(!crate::settings::owner_only::only_owner(&ordinary).unwrap());
 }
 
 #[test]
@@ -353,13 +363,13 @@ fn s2_13_hexadecimal_round_trips() {
 fn s2_13_a_key_file_is_owner_only_and_unshared_from_its_creation() {
     let folder = Folder::new("from-start");
     let path = folder.scratch.join("new.key");
-    let file = super::owner_only::create(&path).unwrap();
+    let file = crate::settings::owner_only::create(&path).unwrap();
     // Locked to the owner from the moment it exists, and no one else (this
     // process included) can open it while it is being written.
-    assert!(super::owner_only::only_owner_file(&file).unwrap());
+    assert!(crate::settings::owner_only::only_owner_file(&file).unwrap());
     assert!(fs::File::open(&path).is_err(), "shared while being written");
     drop(file);
-    assert!(super::owner_only::only_owner(&path).unwrap());
+    assert!(crate::settings::owner_only::only_owner(&path).unwrap());
     // A file already there is never opened or followed.
-    assert!(super::owner_only::create(&path).is_err());
+    assert!(crate::settings::owner_only::create(&path).is_err());
 }

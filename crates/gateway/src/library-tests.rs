@@ -1,16 +1,18 @@
-use serde_json::{Value, json};
-use std::fs;
-use std::path::Path;
-use std::sync::Arc;
-use std::time::{Duration, Instant};
-
+use super::FOUND_CONTEXT;
+use super::Library;
 use super::found::tests::download;
-use super::gguf::tests::{Builder, qwen3};
-use super::{FOUND_CONTEXT, Library};
+use super::gguf::tests::Builder;
+use super::gguf::tests::qwen3;
 use crate::llama::models::Models;
 use crate::llama::scratch::Scratch;
 use crate::settings::LocalModel;
-
+use serde_json::Value;
+use serde_json::json;
+use std::fs;
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
+use std::time::Instant;
 fn plain_upstream() -> crate::llama::models::Upstream {
     crate::llama::models::Upstream {
         port: 1,
@@ -96,7 +98,7 @@ async fn s9_7_s19_7_s19_14_the_settings_models_then_the_downloads() {
 #[tokio::test]
 async fn s11_4_s12_37_s9_7_a_loaded_model_below_32768_tokens_carries_the_note() {
     use crate::llama::models::{Fields, Listing};
-    use crate::llama::template::Thinking;
+    use crate::llama::template_check::Thinking;
     let scratch = Scratch::new("library-note");
     let models_dir = scratch.join("models");
     for repo in ["Small-GGUF", "Big-GGUF"] {
@@ -400,7 +402,7 @@ async fn s19_3_a_settings_file_spelled_another_way_is_listed_once() {
 #[tokio::test]
 async fn s9_10_a_public_name_finds_the_loaded_model_first() {
     use crate::llama::models::{Fields, Listing};
-    use crate::llama::template::Thinking;
+    use crate::llama::template_check::Thinking;
     let scratch = Scratch::new("library-public");
     let first = scratch.join("a").join("Same.gguf");
     let second = scratch.join("b").join("Same.gguf");

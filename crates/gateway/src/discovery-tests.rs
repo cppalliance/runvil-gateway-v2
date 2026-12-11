@@ -1,11 +1,18 @@
+use super::InstanceLock;
+use super::Published;
+use super::live_elsewhere;
+use super::publish;
+use super::save;
+use super::take_instance_lock;
+use super::withdraw;
+use crate::startup::places::HOME_VARIABLE;
+use crate::startup::places::Places;
 use std::fs;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::{Duration, UNIX_EPOCH};
-
-use super::{InstanceLock, Published, live_elsewhere, publish, save, take_instance_lock, withdraw};
-use crate::startup::places::{HOME_VARIABLE, Places};
-
+use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+use std::time::UNIX_EPOCH;
 /// A folder for one test inside the temporary folder, removed at the end.
 struct Scratch(PathBuf);
 

@@ -20,25 +20,25 @@
 //! - Reads list each entry with `pending`, how it differs from what runs
 //!   (E-1.6); an entry gone once applied is listed last as `removed`.
 //!
-//! The routes are [`routes`].
+//! The routes are `routes`.
 
+use crate::http::error::ApiError;
+use crate::http::error::ErrorItem;
+use crate::http::error::ErrorType;
+pub(crate) use crate::library::target::OnDisk;
+use crate::settings::resources::merge_patch;
+use crate::settings::stage::review::Change;
 use axum::http::StatusCode;
 use schemars::JsonSchema;
 use serde::Serialize;
-use serde_json::{Map, Value, json};
-
-use super::merge_patch;
-use crate::http::error::{ApiError, ErrorItem, ErrorType};
-pub(crate) use crate::library::target::OnDisk;
-use crate::settings::stage::review::rows::Change;
-
-pub(crate) mod routes;
-
+use serde_json::Map;
+use serde_json::Value;
+use serde_json::json;
 /// The settings' list of local model entries.
-const SECTION: &str = "local_model";
+pub(crate) const SECTION: &str = "local_model";
 
 /// The lists whose entries' names are model names (S-2.4).
-const MODEL_LISTS: &[&str] = &["local_model", "model", "stt_model"];
+pub(crate) const MODEL_LISTS: &[&str] = &["local_model", "model", "stt_model"];
 
 /// How an entry differs from what runs (E-1.6).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
@@ -90,7 +90,7 @@ pub(crate) fn not_found(name: &str) -> ApiError {
 }
 
 /// 409 `local_model_exists` for `name` (E-1.8).
-fn exists(name: &str) -> ApiError {
+pub(crate) fn exists(name: &str) -> ApiError {
     ApiError::new(
         StatusCode::CONFLICT,
         ErrorType::InvalidRequest,
@@ -105,7 +105,7 @@ fn exists(name: &str) -> ApiError {
 /// of entries (a hand-written `[local_model]` table): a write never drops
 /// it, so it must be corrected by hand first. About the request as a whole
 /// (pointer `""`): the problem is in the file, not in the body.
-fn list_of(doc: &Map<String, Value>) -> Result<(), ApiError> {
+pub(crate) fn list_of(doc: &Map<String, Value>) -> Result<(), ApiError> {
     match doc.get(SECTION) {
         None | Some(Value::Array(_)) => Ok(()),
         Some(_) => Err(ApiError::new(
@@ -119,7 +119,7 @@ fn list_of(doc: &Map<String, Value>) -> Result<(), ApiError> {
 }
 
 /// 400 `malformed_request` about the body's `name`.
-fn bad_name(message: String) -> ApiError {
+pub(crate) fn bad_name(message: String) -> ApiError {
     ApiError::malformed(message.clone()).with_errors(vec![ErrorItem::new(
         "/name".to_owned(),
         message,
@@ -128,12 +128,15 @@ fn bad_name(message: String) -> ApiError {
 }
 
 /// The entry's name, when it has one.
-fn name_of(entry: &Map<String, Value>) -> Option<&str> {
+pub(crate) fn name_of(entry: &Map<String, Value>) -> Option<&str> {
     entry.get("name").and_then(Value::as_str)
 }
 
 /// The entries of the list `section` in `doc`.
-fn entries<'a>(doc: &'a Map<String, Value>, section: &str) -> Vec<&'a Map<String, Value>> {
+pub(crate) fn entries<'a>(
+    doc: &'a Map<String, Value>,
+    section: &str,
+) -> Vec<&'a Map<String, Value>> {
     doc.get(section)
         .and_then(Value::as_array)
         .into_iter()
@@ -144,7 +147,7 @@ fn entries<'a>(doc: &'a Map<String, Value>, section: &str) -> Vec<&'a Map<String
 
 /// Where the local model entry `name` is in `doc`'s list (its place, as a
 /// refusal's pointer gives it).
-fn index_of(doc: &Map<String, Value>, name: &str) -> Option<usize> {
+pub(crate) fn index_of(doc: &Map<String, Value>, name: &str) -> Option<usize> {
     doc.get(SECTION)?
         .as_array()?
         .iter()
@@ -152,7 +155,7 @@ fn index_of(doc: &Map<String, Value>, name: &str) -> Option<usize> {
 }
 
 /// The local model entry `name` of `doc`, and where it is.
-fn entry_mut<'a>(
+pub(crate) fn entry_mut<'a>(
     doc: &'a mut Map<String, Value>,
     name: &str,
 ) -> Result<(usize, &'a mut Value), ApiError> {
@@ -222,7 +225,11 @@ pub(crate) fn add(
 /// Refuses a `name` sent for the entry `name` that is not its own: an entry
 /// is never renamed (decision 417). `null_is_absent` for a `PUT`, where a
 /// null key is one left out.
-fn same_name(sent: Option<&Value>, name: &str, null_is_absent: bool) -> Result<(), ApiError> {
+pub(crate) fn same_name(
+    sent: Option<&Value>,
+    name: &str,
+    null_is_absent: bool,
+) -> Result<(), ApiError> {
     match sent {
         None => Ok(()),
         Some(Value::Null) if null_is_absent => Ok(()),
@@ -333,7 +340,11 @@ pub(crate) fn drop_from_profiles(doc: &mut Map<String, Value>, name: &str) -> Ve
 
 /// How the entry `name` of the settings as they will be differs from
 /// `ran`, the entries running, with the rows `rows` from what runs to them.
-fn pending_of(name: Option<&str>, ran: &[&Map<String, Value>], rows: &[Change]) -> Option<Pending> {
+pub(crate) fn pending_of(
+    name: Option<&str>,
+    ran: &[&Map<String, Value>],
+    rows: &[Change],
+) -> Option<Pending> {
     let name = name?;
     if !ran.iter().any(|entry| name_of(entry) == Some(name)) {
         return Some(Pending::Added);
@@ -406,6 +417,308 @@ pub(crate) fn one(
     Some((item, Some(runs)))
 }
 
+use crate::settings::resources::resource_dtos;
+resource_dtos! {
+    /// An entry, or a merge patch of one, sent to a write, for the OpenAPI
+    /// document only: the routes read the body themselves.
+    values pub(crate) EntryValues(
+        "LocalModelValues",
+        "A [[local_model]] entry's keys, as get_config's config has them (name, source, load settings, sampling defaults, companions)."
+    );
+    /// The list (E-1.8).
+    list pub(crate) ListAnswer("LocalModels") {
+        /// The entries in file order, then those the staged edit removes.
+        pub(crate) local_models: Vec<Item>,
+    }
+    /// One entry (E-1.8).
+    one pub(crate) OneAnswer("LocalModel") {
+        /// The entry as it will be once applied.
+        pub(crate) local_model: Item,
+        /// The entry as in effect now; null when it does not run.
+        running: Option<Map<String, Value>>,
+    }
+    /// A read's answers.
+    read pub(crate) ReadAnswer("LocalModelsRead", ListAnswer, /// The one `?name=` names.
+        OneAnswer);
+    /// A write's answer (E-1.6).
+    staged pub(crate) StagedAnswer("LocalModelStaged") {
+        /// The entry as staged.
+        pub(crate) local_model: Item,
+    }
+    /// A removal's answer (E-1.8).
+    staged pub(crate) RemovedAnswer("LocalModelRemovedStaged") {
+        /// The entry removed, the profiles changed and the aliases removed.
+        pub(crate) removed: Removed,
+    }
+    /// A write's answers, for the OpenAPI document only.
+    result pub(crate) WriteResult("LocalModelWriteResult", /// The entry is staged.
+        Staged(StagedAnswer));
+    /// A removal's answers, for the OpenAPI document only.
+    result pub(crate) RemoveResult("LocalModelRemoveResult", /// The removal is staged.
+        Removed(RemovedAnswer));
+}
+
+use crate::http::Gate;
+use crate::http::body::read_json;
+use crate::settings::resources::asked;
+use crate::settings::resources::body_of;
+use crate::settings::resources::current;
+use crate::settings::resources::object_body;
+use crate::settings::resources::routes::name_asked;
+use crate::settings::resources::routes::now;
+use crate::settings::stage::DryRunAnswer;
+use crate::settings::stage::review::By;
+use crate::settings::stage::routes::Done;
+use crate::settings::stage::routes::Failed;
+use crate::settings::stage::routes::Outcome;
+use crate::settings::stage::routes::ok;
+use crate::settings::stage::routes::pending_error;
+use crate::settings::stage::routes::server_error;
+use crate::settings::stage::routes::staging_write;
+use crate::settings::stage::routes::texts;
+use crate::settings::view::Staging;
+use crate::settings::view::View;
+use axum::extract::Request;
+use axum::response::Response;
+use futures_util::future::BoxFuture;
+use std::sync::Arc;
+use std::sync::OnceLock;
+/// What a write does.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum How {
+    /// `POST`: adds an entry.
+    Add,
+    /// `PUT`: replaces one whole.
+    Replace,
+    /// `PATCH`: a merge patch into one.
+    Patch,
+    /// `DELETE`: removes one.
+    Remove,
+}
+
+/// `POST /admin/local-models` (E-1.8).
+pub(crate) fn post_model(gate: Arc<Gate>, request: Request) -> BoxFuture<'static, Response> {
+    Box::pin(write_model(gate, request, How::Add))
+}
+
+/// `PUT /admin/local-models?name=` (E-1.8).
+pub(crate) fn put_model(gate: Arc<Gate>, request: Request) -> BoxFuture<'static, Response> {
+    Box::pin(write_model(gate, request, How::Replace))
+}
+
+/// `PATCH /admin/local-models?name=` (E-1.8).
+pub(crate) fn patch_model(gate: Arc<Gate>, request: Request) -> BoxFuture<'static, Response> {
+    Box::pin(write_model(gate, request, How::Patch))
+}
+
+/// `DELETE /admin/local-models?name=` (E-1.8).
+pub(crate) fn delete_model(gate: Arc<Gate>, request: Request) -> BoxFuture<'static, Response> {
+    Box::pin(write_model(gate, request, How::Remove))
+}
+
+/// The entry's name a write is about, from `?name=` (or, for `POST`, the
+/// body `sent`).
+///
+/// # Errors
+///
+/// 400 `malformed_request`: `?name=` on a `POST`, or none on the others.
+fn named(how: How, given: Option<String>, sent: &Map<String, Value>) -> Result<String, ApiError> {
+    match (how, given) {
+        (How::Add, Some(_)) => Err(ApiError::malformed(
+            "add_local_model takes the entry's name in the body, not ?name=",
+        )),
+        (How::Add, None) => Ok(sent
+            .get("name")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned()),
+        (_, Some(name)) => Ok(name),
+        (_, None) => Err(ApiError::malformed(
+            "?name= must name the local model entry",
+        )),
+    }
+}
+
+/// 500 `config_read_error` when the settings cannot be read for a write.
+fn read_error(reason: &str) -> ApiError {
+    tracing::error!("the settings cannot be read for a local model write: {reason}");
+    ApiError::new(
+        StatusCode::INTERNAL_SERVER_ERROR,
+        ErrorType::Server,
+        "config_read_error",
+        "the settings file cannot be read; the Gateway's log says why",
+    )
+}
+
+/// 500 when the models on disk cannot be read (or not in time) for a
+/// `POST`, which then stages nothing: `name` and `reason` go only to the
+/// log.
+fn disk_error(name: &str, reason: &str) -> ApiError {
+    tracing::error!("looking for {name:?} on disk failed: {reason}");
+    ApiError::new(
+        StatusCode::INTERNAL_SERVER_ERROR,
+        ErrorType::Server,
+        "config_read_error",
+        "the models on disk could not be read; the Gateway's log says why",
+    )
+}
+
+/// The entry as a write left it, read under the same lock: none when it
+/// is gone; why, when the settings cannot be read.
+type Read = Result<Option<Item>, String>;
+
+/// What a write found under the edit lock, for its answer.
+#[derive(Default)]
+struct Found {
+    /// Where the entry is in the list staged (for a refusal's pointers).
+    at: OnceLock<usize>,
+    /// What a removal removed.
+    removed: OnceLock<Removed>,
+}
+
+/// A local model write (E-1.6, E-1.8): the name, the revision and the
+/// body checked first, a model found on disk looked for (`POST`), then
+/// staged as every staging write is.
+async fn write_model(gate: Arc<Gate>, request: Request, how: How) -> Response {
+    let (parts, body) = request.into_parts();
+    let caller = By::of(&parts.extensions);
+    let given = match name_asked(&parts) {
+        Ok(given) => given,
+        Err(error) => return error.into_response(),
+    };
+    let asked = match asked(&parts) {
+        Ok(asked) => asked,
+        Err(error) => return error.structured().into_response(),
+    };
+    let sent = if how == How::Remove {
+        Ok(Map::new())
+    } else {
+        match read_json(&parts, body).await {
+            Ok(bytes) => object_body(&bytes, "a local model entry's keys"),
+            Err(error) => Err(error),
+        }
+    };
+    let sent = match sent {
+        Ok(sent) => sent,
+        Err(error) => return error.structured().into_response(),
+    };
+    let name = match named(how, given, &sent) {
+        Ok(name) => name,
+        Err(error) => return error.structured().into_response(),
+    };
+    let on_disk: Option<OnDisk> = if how == How::Add && !name.is_empty() {
+        match Arc::clone(&gate.library).on_disk(&name).await {
+            Ok(found) => found,
+            Err(reason) => return disk_error(&name, &reason).into_response(),
+        }
+    } else {
+        None
+    };
+    let found = Arc::new(Found::default());
+    let make = {
+        let (found, name) = (Arc::clone(&found), name.clone());
+        move |view: &View, staging: &Staging| {
+            let mut doc =
+                current(view.settings_file(), &staging.store).map_err(|why| read_error(&why))?;
+            match how {
+                How::Add => {
+                    let _ = found.at.set(add(&mut doc, sent, on_disk.as_ref())?);
+                }
+                How::Replace => {
+                    let _ = found.at.set(replace(&mut doc, &name, sent)?);
+                }
+                How::Patch => {
+                    let _ = found.at.set(patch(&mut doc, &name, &Value::Object(sent))?);
+                }
+                How::Remove => {
+                    let _ = found.removed.set(remove(&mut doc, &name)?);
+                }
+            }
+            Ok(body_of(&doc))
+        }
+    };
+    let after = {
+        let name = name.clone();
+        move |view: &View, staging: &Staging, running: Option<&str>| {
+            let read = now(view, staging, running)?;
+            Ok::<_, String>(
+                one(&read.current, &read.running, &read.rows, &name).map(|(item, _)| item),
+            )
+        }
+    };
+    let done = staging_write(&gate, (asked, caller), make, after).await;
+    answer(how, done, &found)
+}
+
+/// The answer of the write `how` that ended as `done`, with what it
+/// found under the edit lock: 201 for an entry added, 200 otherwise; a
+/// refusal points into the entry sent (E-1.5).
+fn answer(how: How, done: Result<Done<Read>, Failed>, found: &Found) -> Response {
+    match done {
+        Ok(Done {
+            outcome: Outcome::DryRun(run),
+            revision,
+            ..
+        }) => ok(&DryRunAnswer {
+            dry_run: true,
+            revision,
+            changes: run.changes,
+            restart_required: run.restart_required,
+            imported: None,
+        }),
+        Ok(Done {
+            outcome: Outcome::Staged(staged, _),
+            revision,
+            after,
+        }) => {
+            tracing::info!("staged a local model edit");
+            let staged = texts(staged);
+            match (how, after, found.removed.get()) {
+                (How::Remove, _, Some(removed)) => ok(&RemovedAnswer {
+                    staged,
+                    revision,
+                    removed: removed.clone(),
+                }),
+                (_, Some(Err(reason)), _) => pending_error(&reason),
+                (How::Add, Some(Ok(Some(local_model))), _) => {
+                    let answer = StagedAnswer {
+                        staged,
+                        revision,
+                        local_model,
+                    };
+                    crate::http::error::json(
+                        StatusCode::CREATED,
+                        serde_json::to_vec(&answer).unwrap_or_default(),
+                    )
+                }
+                (How::Replace | How::Patch, Some(Ok(Some(local_model))), _) => ok(&StagedAnswer {
+                    staged,
+                    revision,
+                    local_model,
+                }),
+                _ => server_error(
+                    "config_write_error",
+                    "a local model write staged without its answer",
+                    "the edit was staged; read the local model entries again",
+                ),
+            }
+        }
+        Err(failed) => {
+            // A removal sends no entry: every problem is about the request
+            // as a whole (`""`, decision 414); `\0` starts no pointer.
+            let from = found.at.get().map_or_else(
+                || "\0".to_owned(),
+                |at| super::pointer(&format!("local_model.{at}")),
+            );
+            failed.repointed(&from).into_response()
+        }
+    }
+}
+
 #[cfg(test)]
 #[path = "local_models-tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "local_models-write-tests.rs"]
+mod write_tests;

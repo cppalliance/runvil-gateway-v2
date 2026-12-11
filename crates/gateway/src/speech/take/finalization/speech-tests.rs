@@ -2,16 +2,17 @@
 //! a commit over loud audio without detected speech decodes nothing,
 //! detected speech still decodes, and a failed detector fails the commit.
 
+use super::FINAL_SEGMENT_CAPACITY;
+use super::FinalPipeline;
+use super::run_final_pipeline;
+use crate::speech::engine::DecodeRequest;
+use crate::speech::engine::EnginePolicy;
+use crate::speech::engine::ScriptedDetector;
+use crate::speech::take::Take;
+use crate::speech::take::TakeFailure;
 use std::sync::Arc;
 use std::sync::atomic::AtomicUsize;
-
-use crate::speech::engine::scripted::ScriptedDetector;
-use crate::speech::engine::{DecodeRequest, EnginePolicy};
 use tokio::sync::mpsc;
-
-use super::{FINAL_SEGMENT_CAPACITY, FinalPipeline, run_final_pipeline};
-use crate::speech::take::{Take, TakeFailure};
-
 const SECOND: usize = EnginePolicy::SAMPLE_RATE;
 const LOUD: f32 = 0.5;
 
