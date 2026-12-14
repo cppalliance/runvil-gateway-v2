@@ -28,6 +28,11 @@ mod system;
 mod tunnel;
 mod web;
 
+// Cargo builds this executable alongside fuzz tests; link the coverage
+// runtime for that instrumented build as well as for the test target.
+#[cfg(fuzzing)]
+use bolero as _;
+
 use std::io::Write as _;
 use std::process::ExitCode;
 

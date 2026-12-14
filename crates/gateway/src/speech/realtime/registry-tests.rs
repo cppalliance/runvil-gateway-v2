@@ -63,3 +63,23 @@ async fn s23_7_a_closed_session_keeps_its_place_until_its_passes_end() {
     assert!(registry.register().is_some());
     drop(places);
 }
+
+#[test]
+fn s23_7_runtime_shutdown_releases_a_disconnected_sessions_place() {
+    let registry = Registry::default();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    {
+        let _entered = runtime.enter();
+        let mut session = registry.register().unwrap();
+        let pass = tokio::spawn(std::future::pending::<()>());
+        session.retire(vec![pass], Vec::<JoinHandle<()>>::new());
+        drop(session);
+        assert_eq!(registry.active(), 1);
+    }
+    // Neither task has been polled: shutdown must drop the transferred
+    // place even when the cleanup task never reaches its final statement.
+    drop(runtime);
+    assert_eq!(registry.active(), 0);
+}

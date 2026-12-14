@@ -12,6 +12,10 @@ repository.workspace = true
 name = "runvil-gateway"
 path = "src/main.rs"
 
+[[test]]
+name = "robustness"
+path = "src/robustness-tests.rs"
+
 [dependencies]
 aws-lc-rs.workspace = true
 axum.workspace = true
@@ -58,10 +62,18 @@ flate2.workspace = true
 tar.workspace = true
 
 [dev-dependencies]
+proptest.workspace = true
+bolero.workspace = true
+loom.workspace = true
 # MIT. Already in the tree (axum's `ws`): the client of the inside test
 # of a session the Gateway ends (close 1011), which no outside test can
 # reach (PLAN-32.md, milestone 20.10).
 tokio-tungstenite = { workspace = true, features = ["connect"] }
+
+# Cargo also builds the executable while selecting the fuzz test. Its
+# instrumented code needs the coverage runtime even though it is not run.
+[target.'cfg(fuzzing)'.dependencies]
+bolero.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 tray-icon.workspace = true

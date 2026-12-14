@@ -13,6 +13,12 @@ repository = "https://github.com/cprevatte/gateway-v2"
 # `name.workspace = true`. Each one is named with its license and reason in
 # the change that adds it.
 [workspace.dependencies]
+# MIT OR Apache-2.0. Generated parser properties with shrinking, test-only.
+proptest = { version = "=1.12.0", default-features = false, features = ["std"] }
+# MIT. Coverage-guided fuzzing of the same parser properties, test-only.
+bolero = "=0.12.0"
+# MIT. Explores interleavings of session-slot ownership, test-only.
+loom = "=0.7.2"
 # MIT OR Apache-2.0. The test safeguard (R-41) asks the operating system for
 # the user's real profile folder (not %USERPROFILE%, which tests replace), so
 # it can say when a place is the real ~/.runvil or Hugging Face cache.
@@ -165,6 +171,7 @@ tray-icon = { version = "=0.26.1", default-features = false }
 windows-registry = "0.6.1"
 
 [workspace.lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(loom)', 'cfg(fuzzing)'] }
 unsafe_code = "deny"
 unsafe_op_in_unsafe_fn = "deny"
 missing_docs = "warn"

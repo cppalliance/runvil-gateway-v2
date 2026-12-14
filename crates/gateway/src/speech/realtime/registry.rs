@@ -4,7 +4,12 @@
 //! `stt/api/src/realtime/registry.rs`, without its test-only clean-up
 //! signal and failure count (a pass that panicked is logged instead).
 
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::PoisonError;
+
+#[cfg(all(test, loom))]
+use loom::sync::{Arc, Mutex, MutexGuard};
+#[cfg(not(all(test, loom)))]
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use tokio::task::JoinHandle;
 
@@ -60,16 +65,24 @@ impl Registration {
         let Ok(runtime) = tokio::runtime::Handle::try_current() else {
             return;
         };
-        let Some(taken) = self.taken.take() else {
+        let Some(registration) = self.take() else {
             return;
         };
         runtime.spawn(async move {
+            // Own the place before the first poll: dropping this future
+            // during runtime shutdown must release it as well as completion.
+            let _registration = registration;
             let panicked = joined(interim).await + joined(finals).await;
             if panicked > 0 {
                 tracing::warn!(panicked, "a closed live session's pass had panicked");
             }
-            release(&taken);
         });
+    }
+
+    /// Transfers the place to cleanup; the disconnected session no longer
+    /// releases it. The new owner releases it even if cleanup is cancelled.
+    fn take(&mut self) -> Option<Self> {
+        self.taken.take().map(|taken| Self { taken: Some(taken) })
     }
 }
 
@@ -98,10 +111,14 @@ fn release(taken: &Mutex<usize>) {
     *taken = taken.saturating_sub(1);
 }
 
-fn lock(taken: &Mutex<usize>) -> std::sync::MutexGuard<'_, usize> {
+fn lock(taken: &Mutex<usize>) -> MutexGuard<'_, usize> {
     taken.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(loom)))]
 #[path = "registry-tests.rs"]
 mod tests;
+
+#[cfg(all(test, loom))]
+#[path = "registry-tests-loom.rs"]
+mod loom_tests;

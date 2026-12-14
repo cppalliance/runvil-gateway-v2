@@ -1,5 +1,13 @@
 # gateway
 
+Runnable property, fuzz, Loom, and finite-state checks are described in
+[TESTING.md](TESTING.md).
+
+Stream parsing does a constant amount of delimiter work per incoming byte,
+so fragmented replies cannot repeatedly rescan the unfinished event.
+Session cleanup owns its registration until completion or cancellation,
+so stopping the runtime cannot leave a disconnected session counted.
+
 The Runvil Gateway executable, `runvil-gateway`. It will hold everything the
 MVP Gateway does; so far (sprint 3, milestone 3.2) it starts up in the
 contract's order, takes `gateway.instance.lock` before touching the log,
