@@ -30,12 +30,12 @@
 //! so a stopped test build stays in it too (S-1.28; 16.23).
 
 use crate::progress::Progress;
-use crate::progress::Summary;
 use crate::startup::cli::Launch;
 use crate::startup::places::Places;
 use crate::startup::registry;
 use crate::startup::registry::Registry;
 use crate::startup::stop::Stop;
+use gateway_platform::Summary;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -251,7 +251,7 @@ impl Actions for Gateway {
             tracing::warn!("Workshop is not beside the Gateway: {WORKSHOP_PROGRAM} was not found");
             return;
         };
-        match crate::startup::detached::start(program) {
+        match gateway_platform::start_detached(program) {
             Ok(()) => tracing::info!("the tray started Workshop ({})", program.display()),
             Err(error) => tracing::warn!("cannot start Workshop ({}): {error}", program.display()),
         }

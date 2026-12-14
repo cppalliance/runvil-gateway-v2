@@ -440,7 +440,7 @@ async fn e1_8_s2_7_a_model_found_on_disk_is_named_exactly_with_the_source_a_new_
 #[test]
 fn e1_8_s2_7_a_disk_that_does_not_answer_in_time_fails_the_lookup() {
     use super::on_disk_in;
-    use crate::library::shared::Outcome;
+    use gateway_platform::Outcome;
     // Never an older list or the settings' models alone (14.5 review).
     assert!(on_disk_in(Outcome::TimedOut, "acme/Late-GGUF:Q4_K_M").is_err());
     assert!(on_disk_in(Outcome::Failed("stopped".to_owned()), "m").is_err());

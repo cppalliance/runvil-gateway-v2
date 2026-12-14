@@ -5,9 +5,8 @@
 //!
 //! - Table A names exactly the fields of `Gate` (`http/gate.rs`).
 //! - Table B names exactly the non-test files under `crates/gateway/src`
-//!   that call a `safe_write` writer or `create_new`; test files (`-tests.rs`,
-//!   `test_*.rs`), comment lines, `settings/safe_write.rs` itself and
-//!   `settings.rs` (its re-export) do not count.
+//!   that call an atomic writer in `gateway_platform`; test files (`-tests.rs`,
+//!   `test_*.rs`) and comment lines do not count.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -23,11 +22,19 @@ const SOURCES: &str = "crates/gateway/src";
 /// Where `Gate` is.
 const GATE: &str = "crates/gateway/src/http/gate.rs";
 
-/// Files that name the writers without being callers of them.
-const NOT_CALLERS: &[&str] = &["settings/safe_write.rs", "settings.rs"];
-
-/// The writers in `safe_write`.
-const WRITERS: &[&str] = &["replace", "create_new", "temp_beside", "link_new"];
+/// The Table B writers in `gateway_platform` / `safe_write` (`atomic_save` is
+/// for area-owned discovery/record/mark files outside Table B).
+const WRITERS: &[&str] = &[
+    "write_atomic",
+    "atomic_replace",
+    "atomic_replace_private",
+    "atomic_create_new",
+    "atomic_link_new",
+    "replace",
+    "create_new",
+    "temp_beside",
+    "link_new",
+];
 
 /// The fields of `Gate` in `text`, whatever their visibility.
 fn gate_fields(text: &str) -> BTreeSet<String> {
@@ -86,22 +93,45 @@ fn first_cells(document: &str, heading: &str) -> BTreeSet<String> {
 /// call or a `use` line (a name, a `{…}` list, an `as` rename), on one line
 /// or split across lines.
 fn writes(text: &str) -> bool {
-    let code: String = text
+    let stripped: String = text
         .lines()
         .filter(|line| !line.trim_start().starts_with("//"))
-        .flat_map(|line| line.split_whitespace())
-        .collect();
+        .collect::<Vec<_>>()
+        .join(" ");
+    let mut aliases = vec![
+        "gateway_platform::".to_owned(),
+        "safe_write::".to_owned(),
+        "atomic_write::".to_owned(),
+    ];
+    for segment in stripped.split("gateway_platform as ").skip(1) {
+        let alias: String = segment
+            .trim_start()
+            .chars()
+            .take_while(|c| c.is_alphanumeric() || *c == '_')
+            .collect();
+        if !alias.is_empty() {
+            aliases.push(format!("{alias}::"));
+        }
+    }
+    let code: String = stripped.split_whitespace().collect();
     let named = |names: &str| {
         names
             .split(',')
             .any(|name| WRITERS.iter().any(|writer| name.starts_with(writer)))
     };
+    let glob_use = code.contains("gateway_platform::*")
+        && WRITERS
+            .iter()
+            .any(|writer| code.contains(&format!("{writer}(")));
     code.contains("settings::create_new(")
-        || code.split("safe_write::").skip(1).any(|after| {
-            after.strip_prefix('{').map_or_else(
-                || named(after.split(',').next().unwrap_or("")),
-                |group| named(group.split('}').next().unwrap_or("")),
-            )
+        || glob_use
+        || aliases.iter().any(|module| {
+            code.split(module.as_str()).skip(1).any(|after| {
+                after.strip_prefix('{').map_or_else(
+                    || named(after.split(',').next().unwrap_or("")),
+                    |group| named(group.split('}').next().unwrap_or("")),
+                )
+            })
         })
 }
 
@@ -117,7 +147,7 @@ fn writers(root: &Path) -> Result<BTreeSet<String>, String> {
             .replace('\\', "/");
         let name = relative.rsplit('/').next().unwrap_or(&relative);
         let test = name.ends_with("-tests.rs") || name.starts_with("test_");
-        if !test && !NOT_CALLERS.contains(&relative.as_str()) && writes(&read(&path)?) {
+        if !test && writes(&read(&path)?) {
             found.insert(relative);
         }
     }

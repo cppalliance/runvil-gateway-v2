@@ -21,10 +21,6 @@ use crate::http::registry::operation::Operation;
 use crate::http::registry::operation::Parameter;
 use crate::http::registry::operation::Tag;
 use crate::http::registry::operation::schema;
-use crate::log::sources as export;
-use crate::log::sources as read;
-use crate::log::sources::LogRead;
-use crate::log::sources::Logs;
 use axum::body::Body;
 use axum::extract::Request;
 use axum::http::HeaderValue;
@@ -36,18 +32,15 @@ use axum::http::header::CONTENT_TYPE;
 use axum::http::header::PRAGMA;
 use axum::response::Response;
 use futures_util::future::BoxFuture;
+use gateway_platform::{LogRead, LogSources, log_export_file_name};
 use linkme::distributed_slice;
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 use std::time::Duration;
 /// How many lines a read gives when `lines` is left out (S-21.6).
 pub(crate) const DEFAULT_LINES: usize = 1000;
 
 /// The most lines a read gives (S-21.6).
 pub(crate) const MAX_LINES: usize = 2000;
-
-/// The reason a read gives past its time limit.
-pub(crate) const TOO_LONG: &str = "Reading the log took too long.";
 
 #[distributed_slice(ROUTES)]
 #[expect(
@@ -77,7 +70,7 @@ static SOURCES: Route = Route {
             status: 200,
             description: "The logs, the one shown first and the log folder.",
             content: Content::Json {
-                schema: schema::<crate::log::sources::Listed>,
+                schema: schema::<LogSources>,
                 example: include_str!("examples/list_log_sources.json"),
             },
         }],
@@ -176,21 +169,6 @@ static EXPORT: Route = Route {
     },
 };
 
-/// Runs `work` off the request threads within `limit` (after the test
-/// delay); `None` past it or when it failed.
-async fn off_thread<T: Send + 'static>(
-    logs: &Arc<Logs>,
-    limit: Duration,
-    work: impl FnOnce(&Logs) -> T + Send + 'static,
-) -> Option<T> {
-    let logs = Arc::clone(logs);
-    let job = tokio::task::spawn_blocking(move || {
-        std::thread::sleep(logs.limits.delay);
-        work(&logs)
-    });
-    tokio::time::timeout(limit, job).await.ok()?.ok()
-}
-
 /// `value` as JSON with status 200.
 fn ok_json(value: &impl serde::Serialize) -> Response {
     json(
@@ -202,8 +180,7 @@ fn ok_json(value: &impl serde::Serialize) -> Response {
 /// `GET /admin/logs/sources` (S-21.5).
 fn sources(gate: Arc<Gate>, _: Request) -> BoxFuture<'static, Response> {
     Box::pin(async move {
-        let limit = gate.logs.limits.read;
-        match off_thread(&gate.logs, limit, Logs::list).await {
+        match gate.logs.list_within().await {
             Some(listed) => ok_json(&listed),
             None => ApiError::new(
                 StatusCode::INTERNAL_SERVER_ERROR,
@@ -242,90 +219,34 @@ fn read_log(gate: Arc<Gate>, request: Request) -> BoxFuture<'static, Response> {
         };
         let source = query_value(&query, "source");
         let cursor = query_value(&query, "cursor");
-        let asked = source.clone();
-        let limit = gate.logs.limits.read;
-        let found = off_thread(&gate.logs, limit, move |logs| {
-            read_one(logs, source.as_deref(), cursor.as_deref(), wanted)
-        })
-        .await;
-        match found {
-            Some(Some(read)) => ok_json(&read),
-            Some(None) => ApiError::new(
+        match gate.logs.read_within(source, cursor, wanted).await {
+            Some(read) => ok_json(&read),
+            None => ApiError::new(
                 StatusCode::NOT_FOUND,
                 ErrorType::InvalidRequest,
                 "log_source_not_found",
                 "Unknown log source.",
             )
             .into_response(),
-            None => {
-                let mut read = LogRead::unreadable(None, TOO_LONG, &gate.logs.secrets.values());
-                read.source_id = asked;
-                ok_json(&read)
-            }
         }
     })
 }
 
-/// The read of `source` (the default when left out) with `cursor`;
-/// `None` when no listed source has that id.
-fn read_one(
-    logs: &Logs,
-    source: Option<&str>,
-    cursor: Option<&str>,
-    wanted: usize,
-) -> Option<LogRead> {
-    let listed = logs.list();
-    let id = match source {
-        Some(id) => id.to_owned(),
-        None => match listed.default_source_id {
-            Some(id) => id,
-            None => return Some(LogRead::none_written()),
-        },
-    };
-    let found = listed.sources.iter().find(|one| one.id == id)?;
-    Some(read::read(
-        found,
-        (cursor, wanted),
-        logs.tag,
-        &logs.secrets.values(),
-    ))
-}
-
-/// Lets the export go when dropped. The export's own work holds it, so an
-/// export past its time limit still keeps another from starting until its
-/// work has ended; a work that never runs drops it too.
-struct Exporting(Arc<Logs>);
-
-impl Drop for Exporting {
-    fn drop(&mut self) {
-        self.0.exporting.store(false, Ordering::Release);
-    }
-}
-
-/// `GET /admin/logs/export` (S-21.10).
+/// `GET /admin/logs/export` (S-21.10). Once an export starts, its worker
+/// holds the single-export guard until it finishes, even when an earlier
+/// request timed out waiting for it.
 fn export_logs(gate: Arc<Gate>, _: Request) -> BoxFuture<'static, Response> {
     Box::pin(async move {
-        let logs = &gate.logs;
-        if logs.exporting.swap(true, Ordering::AcqRel) {
-            return ApiError::new(
+        match gate.logs.export_within().await {
+            Ok(bytes) => zip_answer(bytes),
+            Err(error) if error.is_log_export_busy() => ApiError::new(
                 StatusCode::TOO_MANY_REQUESTS,
                 ErrorType::RateLimit,
                 "log_export_running",
                 "A log export is already running. Wait for it to finish and try again.",
             )
-            .into_response();
-        }
-        let exporting = Exporting(Arc::clone(logs));
-        let limit = logs.limits.export;
-        let built = off_thread(logs, limit, move |logs| {
-            let _exporting = exporting;
-            export::build(&logs.list().sources, &logs.limits, &logs.secrets.values())
-        })
-        .await;
-        match built {
-            Some(Ok(bytes)) => zip_answer(bytes),
-            Some(Err(reason)) => failed(&reason),
-            None => failed("it failed or took too long"),
+            .into_response(),
+            Err(error) => failed(&error.to_string()),
         }
     })
 }
@@ -351,7 +272,7 @@ fn zip_answer(bytes: Vec<u8>) -> Response {
     headers.insert(CONTENT_LENGTH, HeaderValue::from(length));
     if let Ok(value) = HeaderValue::from_str(&format!(
         "attachment; filename=\"{}\"",
-        export::file_name(time::OffsetDateTime::now_utc())
+        log_export_file_name(time::OffsetDateTime::now_utc())
     )) {
         headers.insert(CONTENT_DISPOSITION, value);
     }
@@ -365,11 +286,11 @@ fn zip_answer(bytes: Vec<u8>) -> Response {
 
 use crate::http::registry::Params;
 use crate::http::registry::operation::piece;
-use crate::log::mask::hide_values;
 use crate::log::monitor::Entry;
 use crate::log::monitor::Full;
 use crate::log::monitor::Monitor;
 use crate::log::monitor::now_seconds;
+use gateway_platform::hide_secret_values as hide_values;
 use schemars::JsonSchema;
 use serde::Serialize;
 /// How long reading the monitor may take.

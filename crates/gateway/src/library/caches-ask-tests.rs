@@ -183,13 +183,13 @@ fn s19_48_programs_run_in_the_folder_given_never_the_working_folder() {
 #[cfg(windows)]
 #[test]
 fn s19_48_the_system_asker_with_a_stand_in_on_path() {
-    use crate::library::browse::Fake;
+    use gateway_platform::test_support::FakeDrives as Fake;
     let scratch = Scratch::new("s19_48_the_system_asker");
     let bin = scratch.join("bin");
     stand_in(&bin, "pip", &[r"echo C:\pip-cache"]);
     let ask = super::system(
         Some(bin.clone().into_os_string()),
-        Arc::new(Fake::here()),
+        Fake::here().into_drives(),
         scratch.path().to_path_buf(),
     );
     assert_eq!(ask(Program::Pip).as_deref(), Some(r"C:\pip-cache"));

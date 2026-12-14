@@ -11,7 +11,6 @@
 //! once (showing its percent in the progress summary while the load holds
 //! it), loads it, and runs one discarded pass before it is ready.
 
-use crate::progress::Voice;
 use crate::speech::engine::DecodeMode;
 use crate::speech::engine::DecodeOutput;
 use crate::speech::engine::DecodeRequest;
@@ -25,6 +24,7 @@ use crate::speech::whisper::WhisperContext;
 use crate::speech::whisper::WhisperError;
 use crate::speech::whisper::WhisperLibrary;
 use crate::speech::whisper::WhisperState;
+use gateway_platform::Voice;
 use std::io::Read;
 use std::path::Path;
 use std::path::PathBuf;

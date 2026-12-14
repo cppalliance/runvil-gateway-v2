@@ -22,8 +22,7 @@
 use crate::http::key::KeyId;
 use crate::http::key::Named;
 use crate::http::registry::Scope;
-use crate::log::digest::hex_encode;
-use crate::log::digest::sha256;
+use gateway_platform::{PlatformError, atomic_replace_private, hex_encode, sha256};
 use rand::TryRng as _;
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -546,7 +545,9 @@ fn write(path: &Path, keys: &[Entry], make_folder: bool) -> Result<(), WriteErro
         std::fs::create_dir_all(folder).map_err(failed)?;
     }
     let bytes = format!("{HEADER}{file}");
-    crate::settings::safe_write::replace_private(path, bytes.as_bytes()).map_err(failed)
+    atomic_replace_private(path, bytes.as_bytes())
+        .map_err(PlatformError::into_io)
+        .map_err(failed)
 }
 
 /// `entry` as the file writes it: no `expires_at` for never, no

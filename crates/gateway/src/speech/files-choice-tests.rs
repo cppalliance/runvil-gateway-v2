@@ -5,9 +5,7 @@ use super::chosen;
 use super::gcc12_runtime;
 use crate::llama::scratch::Scratch;
 use crate::settings::Backend;
-use crate::system::nvidia;
-use crate::system::nvidia::Card;
-use std::ffi::OsString;
+use gateway_platform::{HardwareTools, NvidiaCard as Card, NvidiaMigSlice};
 fn card(uuid: &str, driver: u32, kind: &str) -> Card {
     Card {
         uuid: uuid.to_owned(),
@@ -40,7 +38,10 @@ fn visible(cards: Vec<Card>, slices: &[(&str, &str)], visible: &str) -> &'static
             cards,
             slices: slices
                 .iter()
-                .map(|(slice, card)| ((*slice).to_owned(), (*card).to_owned()))
+                .map(|(slice, card)| NvidiaMigSlice {
+                    slice_uuid: (*slice).to_owned(),
+                    card_uuid: (*card).to_owned(),
+                })
                 .collect(),
             visible: Some(visible.to_owned()),
             gcc12: false,
@@ -87,11 +88,8 @@ fn s23_4_a_computer_without_an_nvidia_card_gets_the_cpu_build() {
 fn s23_4_auto_without_nvidia_smi_takes_a_cpu_build_on_this_computer() {
     // RUNVIL_NVIDIA_SMI names a missing file, so no real tool runs.
     let dir = Scratch::new("speech-choice-no-tool");
-    let places = nvidia::Places {
-        variable: Some(OsString::from(dir.join(nvidia::PROGRAM))),
-        ..nvidia::Places::default()
-    };
-    let build = chosen(Backend::Auto, &places).unwrap();
+    let tools = HardwareTools::default().with_nvidia_smi(dir.join("missing-nvidia-smi"));
+    let build = chosen(Backend::Auto, &tools).unwrap();
     assert!(!build.name.ends_with("-cuda"), "{}", build.name);
 }
 

@@ -61,17 +61,12 @@ fn s2_18_a_network_scan_folder_is_a_problem() {
 #[cfg(windows)]
 #[test]
 fn s2_18_a_folder_on_a_mapped_network_drive_is_a_network_folder() {
-    use crate::library::browse::{Fake, StandIn};
+    use gateway_platform::test_support::FakeDrives;
     // A stand-in table with `Z:` mapped to another computer: no real drive
     // is asked about.
-    let mut fake = Fake::here();
-    fake.drives.push((
-        'Z',
-        Some(r"\Device\LanmanRedirector\;Z:01\server\share".to_owned()),
-        3,
-        PathBuf::from(r"Z:\"),
-    ));
-    let _stand_in = StandIn::put(std::sync::Arc::new(fake));
+    let mut fake = FakeDrives::here();
+    fake.push_fixed('Z', r"\Device\LanmanRedirector\;Z:01\server\share", r"Z:\");
+    let _stand_in = fake.install();
     let (folders, problems) = check(r#"['Z:\models', { path = "z:/more" }]"#);
     let message = "A network or device path can't be a scan folder: only folders on this computer's drives may be named (Windows would contact the computer it names).";
     assert_eq!(
@@ -90,8 +85,9 @@ fn s2_18_a_folder_on_a_mapped_network_drive_is_a_network_folder() {
         None,
         &mut problems,
     );
-    let network =
-        |setting: &str, path: &str| crate::settings::network_path_problem(setting, Path::new(path));
+    let network = |setting: &str, path: &str| {
+        gateway_platform::PathPolicy::network_path_problem(setting, Path::new(path))
+    };
     assert_eq!(
         problems.messages(),
         [
@@ -105,12 +101,12 @@ fn s2_18_a_folder_on_a_mapped_network_drive_is_a_network_folder() {
 #[cfg(windows)]
 #[test]
 fn s2_18_folders_on_a_letter_with_no_device_are_answered_by_text() {
-    use crate::library::browse::{Fake, StandIn};
+    use gateway_platform::test_support::FakeDrives;
     // A stand-in table with no device for the letter: no real drive is
     // asked about, and the letter is never touched.
-    let fake = Fake::here();
+    let fake = FakeDrives::here();
     let letter = fake.no_device_letter();
-    let _stand_in = StandIn::put(std::sync::Arc::new(fake));
+    let _stand_in = fake.install();
     let at = |rest: &str| format!(r"{letter}:\{rest}");
     let mut problems = crate::settings::problem::Problems::default();
     Folders::checked(

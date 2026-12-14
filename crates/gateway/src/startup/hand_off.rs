@@ -95,12 +95,13 @@ fn print_line(line: &str) -> io::Result<()> {
 }
 
 /// Opens `url` in the default browser, detached from the Gateway so the
-/// browser stays open after it ([`super::detached`]). Test builds add it
+/// browser stays open after it (`gateway_platform::process`). Test builds add it
 /// to the record the tests read instead (see the module), and the program
 /// and arguments a release build would start for it to a second record.
 #[cfg(debug_assertions)]
 pub(crate) fn open(url: &str, places: &Places) -> Result<(), String> {
-    let (program, args) = crate::startup::detached::browser(url)?;
+    let (program, args) =
+        gateway_platform::browser_command(url).map_err(|error| error.to_string())?;
     let command = std::iter::once(program.into_os_string())
         .chain(args)
         .map(|part| part.to_string_lossy().into_owned())
@@ -124,10 +125,10 @@ fn record(path: &std::path::Path, line: &str, places: &Places) -> Result<(), Str
 }
 
 /// Opens `url` in the default browser, detached from the Gateway so the
-/// browser stays open after it ([`super::detached`]).
+/// browser stays open after it (`gateway_platform::process`).
 #[cfg(not(debug_assertions))]
 pub(crate) fn open(url: &str, _: &Places) -> Result<(), String> {
-    crate::startup::detached::open_url(url)
+    gateway_platform::open_url_detached(url).map_err(|error| error.to_string())
 }
 
 #[cfg(test)]

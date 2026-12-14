@@ -160,8 +160,8 @@ fn guards(system: &System) -> Result<(Located, Vec<Located>, Vec<String>), Refus
 /// device by its text or Windows' own table of drives (S-2.18), and not a
 /// drive letter with no device now.
 fn may_look(place: &Path) -> bool {
-    !crate::settings::is_network_path(&place.to_string_lossy())
-        && !crate::library::browse::without_device(place)
+    !gateway_platform::PathPolicy::is_network_path(&place.to_string_lossy())
+        && !gateway_platform::PathPolicy::without_device(place)
 }
 
 /// Whether a path part is named `name` (letter case ignored on Windows).

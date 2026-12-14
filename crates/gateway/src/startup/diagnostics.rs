@@ -13,10 +13,9 @@
 //! file is the one `--config`, `RUNVIL_GATEWAY_CONFIG` or a `gateway.toml`
 //! beside the program or in the working folder names, else `null`.
 
-use crate::discovery;
-use crate::log::KEPT_LOGS;
 use crate::startup::config_file::Candidates;
 use crate::startup::places::Places;
+use gateway_platform::{KEPT_LOGS, PathPolicy, live_elsewhere};
 use serde::Serialize;
 use std::ffi::OsString;
 use std::fmt;
@@ -127,7 +126,7 @@ pub(crate) fn print(places: Option<&Places>, config_without_home: Option<PathBuf
         places,
         config_without_home,
         exists: &there,
-        running: &|file| discovery::live_elsewhere(file, own_pid).is_some(),
+        running: &|file| live_elsewhere(file, own_pid).is_some(),
     };
     let text = serde_json::to_string_pretty(&report(&facts)).unwrap_or_default();
     let mut out = std::io::stdout().lock();
@@ -138,7 +137,7 @@ pub(crate) fn print(places: Option<&Places>, config_without_home: Option<PathBuf
 /// Whether `path` is there. A path on another computer, a device or a
 /// drive letter with no device now is never looked at (S-2.18): not there.
 fn there(path: &Path) -> bool {
-    !crate::settings::untouchable(path) && path.try_exists().unwrap_or(false)
+    !PathPolicy::untouchable(path) && path.try_exists().unwrap_or(false)
 }
 
 #[cfg(test)]

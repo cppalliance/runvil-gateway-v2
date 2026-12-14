@@ -23,7 +23,7 @@ use std::path::PathBuf;
 /// The parts of `path` as compared for S-2.20: `.` and `..` worked out
 /// from the text, in lower case on Windows.
 fn compared_parts(path: &Path) -> Vec<String> {
-    crate::settings::protected::folded(path)
+    gateway_platform::PathPolicy::folded(path)
         .components()
         .map(|part| {
             let text = part.as_os_str().to_string_lossy();
@@ -232,15 +232,20 @@ impl Places {
     /// before any file call.
     pub(crate) fn command_line_scan_dirs(&self) -> Vec<(String, Result<PathBuf, String>)> {
         use crate::library::disk::scan::COMMAND_LINE;
-        use crate::settings::folders::{early_refusal, placed};
+        use gateway_platform::PathPolicy;
         self.scan_dir_args
             .iter()
             .map(|text| {
                 let text = text.trim();
-                let leads = match early_refusal(COMMAND_LINE, text) {
-                    Some(refusal) => Err(refusal),
-                    None => Ok(placed(text, &self.home, &self.working_dir)),
-                };
+                let leads = PathPolicy::check_scan_dir_early(text, Some(COMMAND_LINE))
+                    .map(|()| {
+                        PathPolicy::folded(
+                            &self
+                                .working_dir
+                                .join(PathPolicy::expand_tilde(text, &self.home)),
+                        )
+                    })
+                    .map_err(|error| error.to_string());
                 (text.to_owned(), leads)
             })
             .collect()
@@ -386,7 +391,7 @@ impl Places {
         all.extend(
             self.command_line_scan_dirs()
                 .into_iter()
-                .filter(|(text, _)| crate::settings::folders::late_refusal(text).is_none())
+                .filter(|(text, _)| gateway_platform::PathPolicy::check_scan_dir_late(text).is_ok())
                 .filter_map(|(_, leads)| leads.ok())
                 .map(|path| place("scan folder named with --scan-dir", &path)),
         );
@@ -414,6 +419,7 @@ impl Places {
 
     /// `gateway.json.<pid>-<counter>.rv-tmp`, a new discovery file before it
     /// is renamed into place (C-1.3), in the run folder.
+    #[cfg(test)]
     pub(crate) fn discovery_temp(&self, pid: u32, counter: u64) -> PathBuf {
         self.run_dir
             .join(format!("gateway.json.{pid}-{counter}.rv-tmp"))
@@ -624,7 +630,7 @@ fn hermes_root(hermes_home: &Path, variable: Option<PathBuf>) -> PathBuf {
 /// The parts of `path` after `.` and `..` are worked out, in lower case on
 /// Windows, where letter case is ignored.
 fn parts(path: &Path) -> Vec<String> {
-    crate::settings::protected::folded(path)
+    gateway_platform::PathPolicy::folded(path)
         .components()
         .filter(|part| !matches!(part, Component::CurDir))
         .map(|part| {

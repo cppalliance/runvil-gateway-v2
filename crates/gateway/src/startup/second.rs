@@ -15,11 +15,7 @@
 //! limit (C-2.3). It never takes `gateway.json.lock` (C-3.4). (PLAN.md, the
 //! conductor's sprint-1 choice.)
 
-use crate::discovery;
-use crate::discovery::InstanceLock;
-use crate::discovery::Live;
-use std::fs::File;
-use std::io;
+use gateway_platform::{InstanceGuard, InstanceLock, Live, PlatformError};
 use std::path::Path;
 use std::time::Duration;
 use std::time::Instant;
@@ -33,7 +29,7 @@ pub(crate) const WAIT: Duration = Duration::from_secs(30);
 #[derive(Debug)]
 pub(crate) enum Waited {
     /// The lock came free and this launch now holds it: serve.
-    Lock(File),
+    Lock(InstanceGuard),
     /// Another Gateway is live: exit 0, after handing over its Settings
     /// page when it was live `at_once` (C-3.5).
     Live {
@@ -59,7 +55,7 @@ pub(crate) fn wait_for_winner(
     own_pid: u32,
     (poll, wait): (Duration, Duration),
     waiting: impl FnOnce(),
-) -> io::Result<Waited> {
+) -> Result<Waited, PlatformError> {
     let deadline = Instant::now() + wait;
     let mut at_once = true;
     let mut waiting = Some(waiting);
@@ -85,11 +81,11 @@ fn look(
     discovery_file: &Path,
     own_pid: u32,
     at_once: bool,
-) -> io::Result<Option<Waited>> {
-    if let InstanceLock::Held(file) = discovery::take_instance_lock(instance_lock)? {
+) -> Result<Option<Waited>, PlatformError> {
+    if let InstanceLock::Held(file) = gateway_platform::take_instance_lock(instance_lock)? {
         return Ok(Some(Waited::Lock(file)));
     }
-    Ok(discovery::live_elsewhere(discovery_file, own_pid)
+    Ok(gateway_platform::live_elsewhere(discovery_file, own_pid)
         .map(|live| Waited::Live { live, at_once }))
 }
 
@@ -101,7 +97,7 @@ mod tests {
     use std::time::Duration;
 
     use super::{Waited, wait_for_winner};
-    use crate::discovery::{InstanceLock, take_instance_lock};
+    use gateway_platform::{InstanceLock, take_instance_lock};
 
     /// A folder for one test inside the temporary folder, removed at the end.
     struct Scratch(PathBuf);

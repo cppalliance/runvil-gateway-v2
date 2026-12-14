@@ -1,7 +1,7 @@
 use super::DEFAULT_NAME;
 use super::Names;
 use super::auto_layers;
-use crate::system::cards::Card;
+use gateway_platform::Card;
 fn card(free_mib: u64, vendor: &'static str) -> Card {
     Card {
         index: 0,

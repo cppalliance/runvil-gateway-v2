@@ -22,8 +22,8 @@
 use crate::download::hub::Hub;
 use crate::download::link;
 use crate::download::list;
-use crate::llama::unpack::unpack;
 use crate::settings::SpeechModel;
+use gateway_platform::{HardwareTools, NvidiaCard, NvidiaMigSlice, atomic_save, unpack};
 use reqwest::Url;
 use std::fs;
 use std::path::Path;
@@ -167,9 +167,10 @@ pub(crate) fn hub_file(link: &str) -> Option<(String, String, String)> {
 /// the mark naming `pin` is written last, then the zip and its place are
 /// removed, so its bytes are not kept twice.
 pub(crate) fn unpack_checked(zip: &Path, folder: &Path, pin: &str) -> Result<(), String> {
-    unpack(zip, folder)?;
+    unpack(zip, folder).map_err(|error| error.to_string())?;
     let mark = folder.join(MARK);
-    fs::write(&mark, pin).map_err(|error| format!("saving {}: {error}", mark.display()))?;
+    atomic_save(&mark, pin.as_bytes())
+        .map_err(|error| format!("saving {}: {error}", mark.display()))?;
     if let Err(error) = fs::remove_file(zip) {
         tracing::warn!("cannot remove {} ({error})", zip.display());
     }
@@ -265,9 +266,7 @@ pub(crate) const LINUX_ARM: Build = Build {
 };
 
 use crate::settings::Backend;
-use crate::system::hardware::LIMITS;
-use crate::system::nvidia;
-use crate::system::nvidia::Card;
+
 /// The processor features every x86-64 build needs (S-23.4).
 const FEATURES: [&str; 6] = ["SSE4.2", "AVX", "AVX2", "BMI2", "FMA", "F16C"];
 
@@ -291,9 +290,9 @@ const GCC12_MARK: &[u8] = b"GLIBCXX_3.4.30";
 #[derive(Debug, Default)]
 pub(crate) struct Look {
     /// The cards `nvidia-smi` lists, in its order.
-    pub(crate) cards: Vec<Card>,
+    pub(crate) cards: Vec<NvidiaCard>,
     /// Each MIG slice's `MIG-` identifier with its card's `GPU-` identifier.
-    pub(crate) slices: Vec<(String, String)>,
+    pub(crate) slices: Vec<NvidiaMigSlice>,
     /// `CUDA_VISIBLE_DEVICES`, when set.
     pub(crate) visible: Option<String>,
     /// Linux: whether the system's C++ runtime comes from GCC 12 or newer.
@@ -301,13 +300,13 @@ pub(crate) struct Look {
 }
 
 /// The build this computer gets for `backend`, or why there is none it
-/// can run. `nvidia-smi` is found through `places` (S-12.3).
-pub(crate) fn chosen(backend: Backend, places: &nvidia::Places) -> Result<&'static Build, String> {
+/// can run. `nvidia-smi` is found through `tools` (S-12.3).
+pub(crate) fn chosen(backend: Backend, tools: &HardwareTools) -> Result<&'static Build, String> {
     choose(
         std::env::consts::OS,
         std::env::consts::ARCH,
         backend,
-        || look(places),
+        || look(tools),
         has_feature,
     )
 }
@@ -383,7 +382,7 @@ fn cuda_suits(windows: bool, look: &Look) -> bool {
 /// slices. As CUDA itself reads the list, the first entry that names no
 /// card ends it, so an empty value, `-1` or a value naming no listed card
 /// hides every card.
-fn visible(look: &Look) -> Vec<&Card> {
+fn visible(look: &Look) -> Vec<&NvidiaCard> {
     let Some(value) = &look.visible else {
         return look.cards.iter().collect();
     };
@@ -402,8 +401,8 @@ fn visible(look: &Look) -> Vec<&Card> {
                     .filter(|card| card.uuid.starts_with(entry));
                 named.next().filter(|_| named.next().is_none())
             } else if entry.starts_with("MIG-") {
-                let (_, uuid) = look.slices.iter().find(|(slice, _)| slice == entry)?;
-                look.cards.iter().find(|card| card.uuid == *uuid)
+                let slice = look.slices.iter().find(|s| s.slice_uuid == entry)?;
+                look.cards.iter().find(|card| card.uuid == slice.card_uuid)
             } else {
                 None
             }
@@ -414,22 +413,15 @@ fn visible(look: &Look) -> Vec<&Card> {
 /// This computer's cards, `CUDA_VISIBLE_DEVICES` and C++ runtime. Each
 /// question to `nvidia-smi` is allowed S-12.2's 10 seconds; the MIG slices
 /// are asked for only when `CUDA_VISIBLE_DEVICES` names one.
-fn look(places: &nvidia::Places) -> Look {
+fn look(tools: &HardwareTools) -> Look {
     let visible =
         std::env::var_os("CUDA_VISIBLE_DEVICES").map(|value| value.to_string_lossy().into_owned());
-    let program = nvidia::program(places);
-    let ask = |args: &[&str]| {
-        program
-            .as_deref()
-            .and_then(|program| nvidia::ask(program, args, LIMITS.nvidia))
-            .unwrap_or_default()
-    };
-    let cards = nvidia::cards(&ask(&nvidia::CARDS));
+    let cards = tools.probe_nvidia_cards();
     let slices = if visible
         .as_deref()
         .is_some_and(|value| value.contains("MIG-"))
     {
-        nvidia::slices(&ask(&nvidia::SLICES))
+        tools.probe_nvidia_mig_slices()
     } else {
         Vec::new()
     };

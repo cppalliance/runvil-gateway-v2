@@ -14,7 +14,6 @@ use super::status_line;
 use super::workshop_beside;
 use crate::llama::scratch::Scratch;
 use crate::progress::Progress;
-use crate::progress::Summary;
 use crate::startup::cli::Launch;
 use crate::startup::places::HOME_VARIABLE;
 use crate::startup::places::Places;
@@ -22,6 +21,7 @@ use crate::startup::registry;
 use crate::startup::registry::Registry as _;
 use crate::startup::registry::StandIn;
 use crate::startup::stop::Stop;
+use gateway_platform::Summary;
 use std::cell::RefCell;
 use std::fs;
 use std::sync::Arc;
@@ -425,7 +425,7 @@ fn c8_3_s3_3_the_trays_settings_item_opens_the_settings_url() {
     // The same opener as `--browser` and a second launch (the owner's bug
     // of 2026-11-21: not Explorer).
     let command = fs::read_to_string(places.opened_commands()).unwrap();
-    let (program, args) = crate::startup::detached::browser(&url).unwrap();
+    let (program, args) = gateway_platform::browser_command(&url).unwrap();
     assert!(program.ends_with("rundll32.exe"), "{}", program.display());
     let expected = format!(
         "{}\turl.dll,FileProtocolHandler\t{url}\n",

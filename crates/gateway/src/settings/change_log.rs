@@ -350,7 +350,7 @@ pub(crate) fn line(entry: &Entry<'_>, digest: Option<&str>) -> io::Result<String
 /// when it cannot be read.
 pub(crate) fn digest(settings_file: &Path) -> Option<String> {
     match std::fs::read(settings_file) {
-        Ok(bytes) => Some(crate::log::digest::sha256_hex(&bytes)),
+        Ok(bytes) => Some(gateway_platform::sha256_hex(&bytes)),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Some("absent".to_owned()),
         Err(_) => None,
     }
@@ -450,7 +450,7 @@ pub(crate) fn append(path: &Path, cap: usize, line: &str) -> io::Result<()> {
     }
     let mut text = kept[first..].join(&b"\n"[..]);
     text.push(b'\n');
-    crate::settings::safe_write::replace(path, &text)
+    gateway_platform::atomic_replace(path, &text).map_err(gateway_platform::PlatformError::into_io)
 }
 
 #[cfg(test)]

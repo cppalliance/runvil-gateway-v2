@@ -12,7 +12,7 @@
 //! file is never overwritten. A file with no `[server] api_key` at all gets
 //! the Gateway's own key, saved encrypted ([`own_key()`], S-2.15; the saved
 //! keys: [`store`], S-2.13). Settings files are written safely
-//! ([`safe_write`], S-2.33).
+//! (`gateway_platform::atomic_write`, S-2.33).
 //!
 //! Reading a file: its `${NAME}` references are resolved ([`expand`],
 //! S-2.3, with the `.env` beside it loaded first, [`dot_env`]); every
@@ -51,15 +51,12 @@ pub(crate) mod keys;
 pub(crate) mod live;
 mod model;
 pub(crate) mod online;
-pub(crate) mod owner_only;
 pub(crate) mod problem;
 pub(crate) mod profiles;
-pub(crate) mod protected;
 pub(crate) mod resources;
 pub(crate) mod revision;
 mod routes;
 mod rules;
-pub(crate) mod safe_write;
 pub(crate) mod schema;
 pub(crate) mod stage;
 pub(crate) mod store;
@@ -74,10 +71,7 @@ pub(crate) use self::first_run::new_key;
 pub(crate) use self::first_run::own_key;
 pub(crate) use self::first_run::unsaved_key;
 pub(crate) use self::folders::Folders;
-pub(crate) use self::folders::is_network_path;
-pub(crate) use self::folders::network_path_problem;
 pub(crate) use self::folders::settings_file_place;
-pub(crate) use self::folders::untouchable;
 pub(crate) use self::live::CoResidency;
 pub(crate) use self::live::EmbeddingDevice;
 pub(crate) use self::live::Loading;
@@ -91,9 +85,9 @@ pub(crate) use self::model::same_variable;
 pub(crate) use self::model::template_path;
 use self::problem::Place;
 use self::problem::Problems;
-pub(crate) use self::safe_write::create_new;
 pub(crate) use self::values::TEMPLATE_LIMIT;
 pub(crate) use self::values::budget_problem;
+use gateway_platform::PathPolicy;
 use serde::Deserialize;
 use std::fmt;
 use std::net::SocketAddr;
@@ -333,10 +327,11 @@ pub(crate) fn load_or_create(
     } else {
         self::first_run::create_first_run(path, temp, speech)?
     };
-    let text = self::folders::read_capped(path).map_err(|source| SettingsError::Read {
-        path: path.to_path_buf(),
-        source,
-    })?;
+    let text =
+        gateway_platform::PathPolicy::read_capped(path).map_err(|error| SettingsError::Read {
+            path: path.to_path_buf(),
+            source: error.into_io(),
+        })?;
     let var = |name: &str| std::env::var(name).ok();
     let settings = parse_with(path, &text, &var, earlier.to_vec(), own_key)?;
     Ok((settings, created))
@@ -386,15 +381,15 @@ pub(crate) fn parse_against(
         .filter(|path| !path.trim().is_empty());
     if let Some(path) = &llama_server_path {
         let at = Place::key(&["local", "llama_server_path"]);
-        if is_network_path(path) {
+        if PathPolicy::is_network_path(path) {
             problems.at(
                 at,
-                network_path_problem("local.llama_server_path", Path::new(path)),
+                PathPolicy::network_path_problem("local.llama_server_path", Path::new(path)),
             );
-        } else if self::protected::is_private(Path::new(path.trim())) {
+        } else if PathPolicy::is_private(Path::new(path.trim())) {
             problems.at(
                 at,
-                self::protected::private_problem("local.llama_server_path", path),
+                PathPolicy::private_problem("local.llama_server_path", path),
             );
         }
     }
@@ -673,7 +668,7 @@ pub(crate) fn hide_written_keys(message: &str, text: &str) -> String {
     pieces.sort_by_key(|piece| std::cmp::Reverse(piece.len()));
     let mut message = message.to_owned();
     for piece in pieces.into_iter().filter(|piece| !piece.is_empty()) {
-        message = message.replace(piece, crate::log::mask::REDACTED);
+        message = message.replace(piece, gateway_platform::REDACTED);
     }
     message
 }

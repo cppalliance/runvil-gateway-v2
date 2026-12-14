@@ -37,7 +37,7 @@ pub(crate) fn gate(check_host: bool) -> Gate {
         models: models.clone(),
         stop: Stop::new(),
         chat: crate::chat::Relay::new(crate::chat::Limits::from_seconds(5, 1200, 120)).unwrap(),
-        system: Arc::new(crate::system::System::new(Vec::new())),
+        system: Arc::new(gateway_platform::System::new(Vec::new())),
         library: Arc::clone(&library),
         hf: Arc::new(
             crate::hf::Hf::new(
@@ -65,16 +65,16 @@ pub(crate) fn gate(check_host: bool) -> Gate {
             std::path::PathBuf::new(),
         )),
         view: Arc::new(crate::settings::view::View::new(std::path::Path::new(""))),
-        log_level: crate::log::Level::default(),
+        log_level: gateway_platform::Level::default(),
         sheets: Arc::new(crate::download::sheet::Sheets::for_tests()),
-        logs: Arc::new(crate::log::sources::Logs::new(
+        logs: Arc::new(gateway_platform::Logs::new(
             std::path::PathBuf::new(),
-            crate::log::Secrets::default(),
+            gateway_platform::Secrets::default(),
             Arc::new(Vec::new),
         )),
         monitor: Arc::new(crate::log::monitor::Monitor::new(
             true,
-            crate::log::Secrets::default(),
+            gateway_platform::Secrets::default(),
         )),
         speed: crate::llama::speed::Speed::new(10),
         tunnel: Arc::new(crate::tunnel::Tunnel::new(
@@ -427,7 +427,7 @@ fn r25_a_route_table_that_cannot_be_built_is_a_start_up_error() {
     let refusal = Table::build(TWICE.iter(), []).unwrap_err();
     let error = crate::startup::StartError::from(refusal);
     assert_eq!(
-        crate::startup::causes(&error),
+        gateway_platform::causes(&error),
         "the route table cannot be built: the route GET /things/{owner}/{*rest} is signed up twice"
     );
 }

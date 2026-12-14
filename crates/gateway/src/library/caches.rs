@@ -21,11 +21,8 @@ use self::measure::Env;
 use self::measure::Judge;
 use self::measure::Os;
 use crate::library::Library;
-use crate::library::browse::Place;
-use crate::library::browse::drive_letter;
 use crate::library::browse::finished;
-use crate::library::browse::place_of;
-use crate::library::shared::Outcome;
+use gateway_platform::{Drives, Outcome, PathPolicy, drive_space, run_stdout_with_limit};
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fmt;
@@ -139,9 +136,9 @@ type KeptRows = Arc<Mutex<HashMap<&'static str, Kept>>>;
 pub(crate) struct Caches {
     setup: Setup,
     kept: KeptRows,
-    jobs: crate::library::shared::Shared<&'static str, Measured>,
+    jobs: gateway_platform::Shared<&'static str, Measured>,
     /// The breakdowns under way, one per row (S-19.37).
-    breakdowns: crate::library::shared::Shared<&'static str, (Vec<Entry>, bool)>,
+    breakdowns: gateway_platform::Shared<&'static str, (Vec<Entry>, bool)>,
     asked: Mutex<Option<(Instant, self::Asked)>>,
     /// Held while pip and npm are asked, so only one ask runs at a time.
     asking: Mutex<()>,
@@ -166,8 +163,8 @@ impl Caches {
         Self {
             setup,
             kept: Arc::new(Mutex::new(HashMap::new())),
-            jobs: crate::library::shared::Shared::new(),
-            breakdowns: crate::library::shared::Shared::new(),
+            jobs: gateway_platform::Shared::new(),
+            breakdowns: gateway_platform::Shared::new(),
             asked: Mutex::new(None),
             asking: Mutex::new(()),
             keep: KEEP,
@@ -233,7 +230,7 @@ fn measuring(
             }
             measured.size = measured.size.saturating_add(walked.size);
             measured.entries = measured.entries.saturating_add(walked.entries);
-            if system.is_some() && drive_letter(root) == system {
+            if system.is_some() && Drives::drive_letter(root) == system {
                 measured.system_disk = measured.system_disk.saturating_add(walked.size);
             }
         }
@@ -281,8 +278,8 @@ impl Library {
     /// a minute or `refresh`.
     fn plan(&self, ask: bool, refresh: bool) -> (Vec<Planned>, Option<(u64, u64)>) {
         let setup = &self.caches.setup;
-        let drives = Arc::clone(&self.folders.drives);
-        let local = move |place: &Path| place_of(drives.as_ref(), place) == Place::Local;
+        let drives = self.folders.drives.clone();
+        let local = move |place: &Path| drives.is_local(place);
         let links = self.caches.links();
         let judge = Judge {
             local: &local,
@@ -313,7 +310,7 @@ impl Library {
         let space = [&setup.own.state, &setup.home]
             .into_iter()
             .find(|folder| judge.is_folder(folder))
-            .and_then(|folder| crate::system::drive_space(folder));
+            .and_then(|folder| drive_space(folder));
         (planned, space)
     }
 
@@ -324,8 +321,9 @@ impl Library {
         let library = Arc::clone(&self);
         let work = tokio::task::spawn_blocking(move || library.plan(true, refresh));
         let (planned, space) = finished(work, deadline).await?;
-        let system = (self.caches.setup.var)("SystemDrive")
-            .and_then(|drive| drive_letter(Path::new(&format!("{}\\", drive.to_string_lossy()))));
+        let system = (self.caches.setup.var)("SystemDrive").and_then(|drive| {
+            Drives::drive_letter(Path::new(&format!("{}\\", drive.to_string_lossy())))
+        });
         let links = self.caches.links();
         let mut answers: Vec<Option<(Measured, bool)>> = vec![None; planned.len()];
         let mut waits = Vec::new();
@@ -651,12 +649,7 @@ pub(crate) fn entry(name: String, path: &Path, size_bytes: u64) -> Entry {
     }
 }
 
-use crate::library::browse::Table;
 use crate::library::disk::followable_where;
-use crate::llama::place::Bounds;
-use crate::llama::place::run_bounded;
-use crate::settings::protected::is_at_or_inside;
-use crate::settings::protected::is_private;
 use std::ffi::OsStr;
 use std::process::Command;
 /// How long each program is given to answer (PLAN-22.md question 9).
@@ -766,7 +759,7 @@ pub(crate) fn find(
         .flat_map(std::env::split_paths)
         .filter(|folder| {
             folder.is_absolute()
-                && !is_private(folder)
+                && !PathPolicy::is_private(folder)
                 && local(folder)
                 && followable_where(folder, local)
         })
@@ -784,14 +777,7 @@ pub(crate) fn find(
 fn run(program: &Path, which: Program, dir: &Path) -> Option<String> {
     let mut command = Command::new(program);
     command.args(which.args()).current_dir(dir);
-    let bounds = Bounds {
-        limit: LIMIT,
-        grace: GRACE,
-        most: MOST,
-        stdout_only: true,
-        tree: true,
-    };
-    match run_bounded(command, bounds) {
+    match run_stdout_with_limit(command, LIMIT, GRACE, MOST) {
         Ok((status, output)) if status.success() => Some(output),
         Ok(_) | Err(_) => None,
     }
@@ -800,16 +786,16 @@ fn run(program: &Path, which: Program, dir: &Path) -> Option<String> {
 /// The real asker: each program looked for on `path` (`PATH`) with the
 /// drives of `drives`, then run. Test builds run only a program inside the
 /// temporary folder.
-pub(crate) fn system(path: Option<OsString>, drives: Arc<dyn Table>, dir: PathBuf) -> Ask {
+pub(crate) fn system(path: Option<OsString>, drives: Drives, dir: PathBuf) -> Ask {
     Arc::new(move |which| {
-        let local = |place: &Path| place_of(drives.as_ref(), place) == Place::Local;
+        let local = |place: &Path| drives.is_local(place);
         let program = find(which, path.as_deref(), &local)?;
         if cfg!(debug_assertions) && !may_run(&program, &std::env::temp_dir()) {
             return None;
         }
         // The folder it runs in is judged like any other place first.
         let usable = dir.is_absolute()
-            && !is_private(&dir)
+            && !PathPolicy::is_private(&dir)
             && local(&dir)
             && followable_where(&dir, &local)
             && dir.is_dir();
@@ -823,7 +809,7 @@ pub(crate) fn system(path: Option<OsString>, drives: Arc<dyn Table>, dir: PathBu
 /// Whether a test build may run `program`: only inside the temporary
 /// folder `temp`, never in another app's private folder.
 fn may_run(program: &Path, temp: &Path) -> bool {
-    is_at_or_inside(program, temp) && !is_private(program)
+    PathPolicy::is_at_or_inside(program, temp) && !PathPolicy::is_private(program)
 }
 
 use self as answer;
@@ -858,7 +844,7 @@ fn link_on_the_way(state: &Path, folder: &Path) -> Result<(), String> {
             return first_link.map_or(Ok(()), refused);
         }
     }
-    if is_at_or_inside(folder, state) {
+    if PathPolicy::is_at_or_inside(folder, state) {
         return Err(format!(
             "Cache root cannot be resolved: {}",
             folder.display()
@@ -884,8 +870,8 @@ impl Library {
     /// `known`.
     fn keeper_for(&self, folder: &Path, known: &[Known]) -> Keeper {
         let sources = self.sources();
-        let drives = Arc::clone(&self.folders.drives);
-        let local = move |place: &Path| place_of(drives.as_ref(), place) == Place::Local;
+        let drives = self.folders.drives.clone();
+        let local = move |place: &Path| drives.is_local(place);
         let links = self.caches.links();
         let judge = Judge {
             local: &local,
@@ -1041,7 +1027,6 @@ use crate::library::remove::Refused;
 use crate::library::remove::delete_entry_inside;
 use crate::library::remove::measure_entry_inside;
 use crate::library::remove::plain;
-use crate::settings::protected::other_apps_folder;
 use std::collections::HashSet;
 use std::fs;
 use std::io;
@@ -1143,7 +1128,7 @@ pub(crate) fn empty(
             let path = entry.path();
             // Another app's private or link folder: never entered, never
             // deleted (S-2.19, R-56).
-            if other_apps_folder(&path) {
+            if PathPolicy::other_apps_folder(&path) {
                 staying.insert(compared(&dir));
                 continue;
             }
@@ -1371,7 +1356,7 @@ pub(crate) fn planned(row: Row, guard: &Guard, judge: &Judge<'_>) -> Planned {
         let all = found.clone();
         found.retain(|(_, real)| {
             !all.iter().any(|(_, other)| {
-                !rows::same(other, real) && crate::settings::protected::is_at_or_inside(real, other)
+                !rows::same(other, real) && PathPolicy::is_at_or_inside(real, other)
             })
         });
     }

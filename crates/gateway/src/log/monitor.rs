@@ -12,7 +12,7 @@
 //! when a row is read (`row`, decision 579). `keep` says what is kept;
 //! `routes` reads and clears it (S-21.21 to S-21.23).
 
-use crate::log::Secrets;
+use gateway_platform::Secrets;
 use serde_json::Map;
 use serde_json::Value;
 use std::fmt;
@@ -209,7 +209,7 @@ fn new_id() -> String {
         );
         bytes[8..].copy_from_slice(&COUNT.fetch_add(1, Ordering::Relaxed).to_le_bytes());
     }
-    format!("mon-{}", crate::log::digest::hex_encode(&bytes))
+    format!("mon-{}", gateway_platform::hex_encode(&bytes))
 }
 
 use std::collections::VecDeque;
@@ -720,7 +720,7 @@ use serde::Serialize;
 use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
 
-use crate::log::mask::hide_values;
+use gateway_platform::hide_secret_values as hide_values;
 /// The longest preview, in characters (S-21.15).
 pub(crate) const PREVIEW: usize = 360;
 

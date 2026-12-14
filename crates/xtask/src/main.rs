@@ -18,6 +18,7 @@
 
 mod checks;
 mod coverage;
+mod dag;
 #[cfg(test)]
 mod fixture;
 mod get_file;
@@ -96,12 +97,20 @@ fn code_checks(root: &Path) -> Vec<Outcome> {
                 checks::unsafe_only_where_allowed(root, files, checks::UNSAFE_ALLOWED)
             }),
         ),
+        outcome(
+            "library crates expose narrow flat facades with no stateful pub fields",
+            with_sources(root, |_, files| checks::library_public_surface(root, files)),
+        ),
     ]
 }
 
 /// Every check, in report order.
 fn all_checks(root: &Path) -> Vec<Outcome> {
     let mut outcomes = code_checks(root);
+    outcomes.push(Outcome {
+        name: "workspace crate dependency DAG has no upward or forbidden edges",
+        problems: dag::check(root),
+    });
     outcomes.push(Outcome {
         name: "gateway-conformance and gateway-fakes do not depend on gateway",
         problems: outside_only::outside_only(root),
@@ -291,6 +300,19 @@ mod tests {
     #[test]
     fn workspace_has_unsafe_only_in_allowlisted_crates() {
         assert_passes(&code_checks(&root())[2]);
+    }
+
+    #[test]
+    fn workspace_library_crates_expose_narrow_public_surface() {
+        assert_passes(&code_checks(&root())[3]);
+    }
+
+    #[test]
+    fn workspace_crate_dag_has_no_upward_edges() {
+        assert_passes(&Outcome {
+            name: "crate DAG",
+            problems: super::dag::check(&root()),
+        });
     }
 
     #[test]

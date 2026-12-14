@@ -35,7 +35,6 @@
 #[cfg(test)]
 pub(crate) mod test_home;
 
-use crate::log::Secrets;
 use crate::progress::Progress;
 use crate::settings::Settings;
 use crate::settings::stage;
@@ -45,6 +44,7 @@ use crate::settings::stage::review;
 use crate::settings::stage::review::Review;
 use crate::settings::view as config;
 use crate::settings::view::entries::Entry;
+use gateway_platform::Secrets;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Instant;
@@ -684,7 +684,8 @@ pub(crate) fn write(staged: &Staged<'_>, hook: &dyn Fn(Point) -> Flow) -> Result
     let text = staged.text.as_bytes();
     let settings_file = staged.settings_file;
     if let Err(error) = step(hook, Point::Settings, || {
-        crate::settings::safe_write::replace(settings_file, text)
+        gateway_platform::atomic_replace(settings_file, text)
+            .map_err(gateway_platform::PlatformError::into_io)
     })? {
         if let Some(bytes) = &before {
             match Store::write_bytes(store.file(), bytes) {

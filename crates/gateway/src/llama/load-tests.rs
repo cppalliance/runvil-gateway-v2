@@ -35,21 +35,21 @@ fn s2_18_s11_19_a_load_whose_template_file_has_no_device_starts_no_model_server(
     use std::time::Duration;
 
     use super::{Loader, Outcome};
-    use crate::library::browse::{Fake, StandIn};
     use crate::llama::models::{Models, State};
     use crate::settings::{LocalModel, Written};
+    use gateway_platform::test_support::FakeDrives;
     // A remembered network drive that is not connected now: handing the
     // path to the model server would make Windows reconnect it.
     let scratch = Scratch::new("load-template-no-device");
-    let fake = Fake::here();
+    let fake = FakeDrives::here();
     let path = format!(r"{}:\templates\t.jinja", fake.no_device_letter());
-    let _stand_in = StandIn::put(Arc::new(fake));
+    let _stand_in = fake.install();
     let file = scratch.join("m.gguf");
     fs::write(&file, b"GGUF").unwrap();
     let models = Models::new(["m".to_owned()], 0);
     let loader = Loader {
         logs_dir: scratch.join("logs"),
-        secrets: crate::log::Secrets::default(),
+        secrets: gateway_platform::Secrets::default(),
         ports: crate::llama::server::Ports::default(),
         limits: std::sync::Mutex::new(crate::llama::server::Limits {
             stall: Duration::from_secs(5),
@@ -142,7 +142,7 @@ fn s10_23_s1_2_a_failed_load_ends_its_own_progress_text_and_leaves_another_s() {
     let speech = progress.begin("Getting the speech runtime");
     let loader = Loader {
         logs_dir: scratch.join("logs"),
-        secrets: crate::log::Secrets::default(),
+        secrets: gateway_platform::Secrets::default(),
         ports: crate::llama::server::Ports::default(),
         limits: Mutex::new(crate::llama::server::Limits {
             stall: Duration::from_secs(5),
@@ -177,5 +177,5 @@ fn s10_23_s1_2_a_failed_load_ends_its_own_progress_text_and_leaves_another_s() {
     // The speech load's text, begun before, shows again and is not touched.
     assert_eq!(progress.snapshot().text, "Getting the speech runtime");
     drop(speech);
-    assert_eq!(progress.snapshot(), crate::progress::Summary::default());
+    assert_eq!(progress.snapshot(), gateway_platform::Summary::default());
 }

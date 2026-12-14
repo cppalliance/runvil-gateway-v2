@@ -140,6 +140,39 @@ fn a_call_split_across_lines_counts() {
 fn a_use_of_the_module_alone_does_not_count() {
     let problems = with_extra("own_module_only", "use super::safe_write;\n");
     assert_eq!(problems, Vec::<String>::new());
+    let save_only = with_extra(
+        "own_save_only",
+        "use gateway_platform::{Secrets, atomic_save};\nfn f() { atomic_save(p, b); }\n",
+    );
+    assert_eq!(save_only, Vec::<String>::new());
+}
+
+#[test]
+fn atomic_write_call_counts_as_a_writer() {
+    assert_extra_is_a_writer(
+        "own_atomic_write",
+        "fn f() { gateway_platform::atomic_write::replace(p, b); }\n",
+    );
+    assert_extra_is_a_writer(
+        "own_root_write_atomic",
+        "fn f() { gateway_platform::write_atomic(p, b, opts); }\n",
+    );
+    assert_extra_is_a_writer(
+        "own_root_use_group",
+        "use gateway_platform::{Secrets, write_atomic};\n",
+    );
+    assert_extra_is_a_writer(
+        "own_root_atomic_replace",
+        "use gateway_platform::atomic_replace;\n",
+    );
+    assert_extra_is_a_writer(
+        "own_alias_write_atomic",
+        "use gateway_platform as gp;\nfn f() { gp::write_atomic(p, b, opts); }\n",
+    );
+    assert_extra_is_a_writer(
+        "own_glob_write_atomic",
+        "use gateway_platform::*;\nfn f() { write_atomic(p, b, opts); }\n",
+    );
 }
 
 #[test]

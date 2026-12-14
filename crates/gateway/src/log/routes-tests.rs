@@ -2,19 +2,16 @@
 //! (S-21.2, S-3.18), `lines` and unknown sources (S-21.6, S-21.9), the
 //! time limits, and the export's answer and one-at-a-time rule (S-21.10).
 
-use super::TOO_LONG;
 use crate::http::Gate;
 use crate::http::tests::call;
 use crate::http::tests::gate;
-use crate::log::Secrets;
-use crate::log::sources::Limits;
-use crate::log::sources::Logs;
-use crate::log::tests::Scratch;
+use crate::llama::scratch::Scratch;
 use axum::body::Body;
 use axum::extract::ConnectInfo;
 use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::response::Response;
+use gateway_platform::{Logs, Secrets};
 use std::fs;
 use std::io::Read as _;
 use std::net::SocketAddr;
@@ -27,12 +24,38 @@ const ELSEWHERE: &str = "192.168.1.20:5000";
 /// The three log routes.
 const PATHS: [&str; 3] = ["/admin/logs/sources", "/admin/logs", "/admin/logs/export"];
 
+#[derive(Clone, Copy)]
+struct TestLimits {
+    read: Duration,
+    export: Duration,
+    delay: Duration,
+}
+
+impl TestLimits {
+    const SPEC: Self = Self {
+        read: Duration::from_secs(10),
+        export: Duration::from_secs(60),
+        delay: Duration::ZERO,
+    };
+}
+
 /// A gate whose logs are in `dir`, with the Gateway's key hidden by value,
 /// within `limits`.
-fn gate_with(dir: &Path, limits: Limits) -> Arc<Gate> {
+fn gate_with(dir: &Path, limits: TestLimits) -> Arc<Gate> {
     let secrets = Secrets::default();
     secrets.hide("the-key");
-    let logs = Logs::new(dir.to_path_buf(), secrets, Arc::new(Vec::new)).with_limits(limits);
+    let delay = limits.delay;
+    let logs = Logs::new(
+        dir.to_path_buf(),
+        secrets,
+        Arc::new(move || {
+            if !delay.is_zero() {
+                std::thread::sleep(delay);
+            }
+            Vec::new()
+        }),
+    )
+    .with_timeouts(limits.read, limits.export);
     Arc::new(Gate {
         logs: Arc::new(logs),
         ..gate(true)
@@ -94,7 +117,7 @@ fn logs_dir(scratch: &Scratch) -> std::path::PathBuf {
 #[tokio::test]
 async fn s21_2_key_alone_is_refused_sign_in_required() {
     let scratch = Scratch::new("s21_2_key_alone");
-    let gate = gate_with(&logs_dir(&scratch), Limits::SPEC);
+    let gate = gate_with(&logs_dir(&scratch), TestLimits::SPEC);
     for path in PATHS {
         for key in [
             header("authorization", "Bearer the-key"),
@@ -137,7 +160,7 @@ async fn s21_2_key_alone_is_refused_sign_in_required() {
 #[tokio::test]
 async fn s21_2_no_credential_401() {
     let scratch = Scratch::new("s21_2_no_credential");
-    let gate = gate_with(&logs_dir(&scratch), Limits::SPEC);
+    let gate = gate_with(&logs_dir(&scratch), TestLimits::SPEC);
     for path in PATHS {
         let answer = call(&gate, get(path, HERE, &[])).await;
         assert_eq!(answer.status(), StatusCode::UNAUTHORIZED, "{path}");
@@ -166,7 +189,7 @@ async fn s21_2_no_credential_401() {
 #[tokio::test]
 async fn s21_2_loopback_trust_never_admits() {
     let scratch = Scratch::new("s21_2_loopback_trust");
-    let gate = gate_with(&logs_dir(&scratch), Limits::SPEC);
+    let gate = gate_with(&logs_dir(&scratch), TestLimits::SPEC);
     assert!(gate.trust_loopback);
     for path in PATHS {
         for headers in [
@@ -189,7 +212,7 @@ async fn s21_2_loopback_trust_never_admits() {
 async fn s21_5_s21_6_the_routes_list_and_read_with_keys_hidden() {
     let scratch = Scratch::new("s21_5_routes_read");
     let dir = logs_dir(&scratch);
-    let gate = gate_with(&dir, Limits::SPEC);
+    let gate = gate_with(&dir, TestLimits::SPEC);
     let listed = body(call(&gate, get("/admin/logs/sources", HERE, &cookie(&gate))).await).await;
     assert_eq!(listed["log_dir"], dir.display().to_string());
     let sources = listed["sources"].as_array().unwrap();
@@ -213,7 +236,7 @@ async fn s21_5_s21_6_the_routes_list_and_read_with_keys_hidden() {
 #[tokio::test]
 async fn s21_6_lines_out_of_range_400() {
     let scratch = Scratch::new("s21_6_lines_range");
-    let gate = gate_with(&logs_dir(&scratch), Limits::SPEC);
+    let gate = gate_with(&logs_dir(&scratch), TestLimits::SPEC);
     // Whole numbers in digits only: a sign or a space is refused.
     for lines in [
         "0", "2001", "-1", "1.5", "many", "", "%2B5", "+5", "%205", "5%20",
@@ -235,7 +258,7 @@ async fn s21_6_lines_out_of_range_400() {
 #[tokio::test]
 async fn s21_9_unknown_source_404_and_no_logs_yet() {
     let scratch = Scratch::new("s21_9_unknown_source");
-    let gate = gate_with(&logs_dir(&scratch), Limits::SPEC);
+    let gate = gate_with(&logs_dir(&scratch), TestLimits::SPEC);
     let path = "/admin/logs?source=llama-server:0000000000000000";
     let answer = call(&gate, get(path, HERE, &cookie(&gate))).await;
     assert_eq!(answer.status(), StatusCode::NOT_FOUND);
@@ -250,7 +273,7 @@ async fn s21_9_unknown_source_404_and_no_logs_yet() {
     );
     let answer = call(&gate, get(&by_path, HERE, &cookie(&gate))).await;
     assert_eq!(answer.status(), StatusCode::NOT_FOUND);
-    let empty = gate_with(&scratch.path().join("none"), Limits::SPEC);
+    let empty = gate_with(&scratch.path().join("none"), TestLimits::SPEC);
     let answer = call(&empty, get("/admin/logs", HERE, &cookie(&empty))).await;
     assert_eq!(answer.status(), StatusCode::OK);
     let found = body(answer).await;
@@ -262,17 +285,17 @@ async fn s21_9_unknown_source_404_and_no_logs_yet() {
 #[tokio::test]
 async fn s21_6_s21_9_reading_past_the_time_limit_is_unreadable() {
     let scratch = Scratch::new("s21_6_time_limit");
-    let slow = Limits {
+    let slow = TestLimits {
         read: Duration::from_millis(50),
         delay: Duration::from_millis(500),
-        ..Limits::SPEC
+        ..TestLimits::SPEC
     };
     let gate = gate_with(&logs_dir(&scratch), slow);
     let answer = call(&gate, get("/admin/logs", HERE, &cookie(&gate))).await;
     assert_eq!(answer.status(), StatusCode::OK);
     let found = body(answer).await;
     assert_eq!(found["status"], "unreadable");
-    assert_eq!(found["reason"], TOO_LONG);
+    assert_eq!(found["reason"], "Reading the log took too long.");
     let answer = call(&gate, get("/admin/logs/sources", HERE, &cookie(&gate))).await;
     assert_eq!(answer.status(), StatusCode::INTERNAL_SERVER_ERROR);
     assert_eq!(body(answer).await["error"]["type"], "server_error");
@@ -281,7 +304,7 @@ async fn s21_6_s21_9_reading_past_the_time_limit_is_unreadable() {
 #[tokio::test]
 async fn s21_10_headers_and_utc_file_name() {
     let scratch = Scratch::new("s21_10_headers");
-    let gate = gate_with(&logs_dir(&scratch), Limits::SPEC);
+    let gate = gate_with(&logs_dir(&scratch), TestLimits::SPEC);
     let before = time::OffsetDateTime::now_utc();
     let answer = call(&gate, get("/admin/logs/export", HERE, &cookie(&gate))).await;
     let after = time::OffsetDateTime::now_utc();
@@ -297,12 +320,12 @@ async fn s21_10_headers_and_utc_file_name() {
     let named = [before, after].map(|at| {
         format!(
             "attachment; filename=\"{}\"",
-            crate::log::sources::file_name(at)
+            gateway_platform::log_export_file_name(at)
         )
     });
     assert!(named.contains(&disposition), "{disposition}");
     assert_eq!(
-        crate::log::sources::file_name(
+        gateway_platform::log_export_file_name(
             time::OffsetDateTime::from_unix_timestamp(1_795_000_000).unwrap()
         ),
         "runvil-gateway-logs-20261118-110640.zip"
@@ -322,9 +345,9 @@ async fn s21_10_headers_and_utc_file_name() {
 #[tokio::test]
 async fn s21_10_second_export_429() {
     let scratch = Scratch::new("s21_10_second_export");
-    let slow = Limits {
+    let slow = TestLimits {
         delay: Duration::from_millis(400),
-        ..Limits::SPEC
+        ..TestLimits::SPEC
     };
     let gate = gate_with(&logs_dir(&scratch), slow);
     let first = tokio::spawn({
@@ -350,10 +373,10 @@ async fn s21_10_second_export_429() {
 #[tokio::test]
 async fn s21_10_an_export_past_its_time_limit_fails_and_its_work_still_blocks_another() {
     let scratch = Scratch::new("s21_10_export_time_limit");
-    let slow = Limits {
+    let slow = TestLimits {
         export: Duration::from_millis(50),
         delay: Duration::from_millis(300),
-        ..Limits::SPEC
+        ..TestLimits::SPEC
     };
     let gate = gate_with(&logs_dir(&scratch), slow);
     let answer = call(&gate, get("/admin/logs/export", HERE, &cookie(&gate))).await;

@@ -1,3 +1,4 @@
+use super::CANCELLED;
 use super::fetch;
 use super::hub::Hub;
 use super::hub::encode_part;
@@ -13,7 +14,6 @@ use super::record::Record;
 use super::record::has_counted_copy;
 use super::record::record_path;
 use crate::llama::scratch::Scratch;
-use crate::llama::server::CANCELLED;
 use reqwest::StatusCode;
 use reqwest::Url;
 use std::fs;

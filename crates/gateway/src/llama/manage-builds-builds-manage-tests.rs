@@ -6,9 +6,9 @@ use super::unsupported_reason;
 use crate::llama::find as record;
 use crate::llama::find::Record;
 use crate::llama::find::Source;
-use crate::llama::github::Asset;
 use crate::llama::github::Release;
 use crate::llama::scratch::Scratch;
+use gateway_platform::GitHubAsset as Asset;
 use std::net::TcpListener;
 use std::time::Duration;
 use std::time::Instant;
@@ -161,7 +161,7 @@ async fn s13_31_the_hardware_look_is_inside_the_overall_limit() {
     let program = scratch.join("nvidia-smi.cmd");
     std::fs::write(&program, "@echo off\r\n:loop\r\ngoto loop\r\n").unwrap();
     let mut manage = with_release().with_update_limit(Duration::from_millis(300));
-    manage.environment.tools.nvidia.variable = Some(program.into_os_string());
+    manage.environment.tools.set_nvidia_smi(program);
     manage.found(Some(Source::Path));
     let started = Instant::now();
     let builds = manage.builds().await;
@@ -170,7 +170,7 @@ async fn s13_31_the_hardware_look_is_inside_the_overall_limit() {
     assert!(error.contains("no answer within"), "{error}");
     // Let the stand-in reach its own 10 s limit before its folder goes.
     let tools = manage.environment.tools.clone();
-    tokio::task::spawn_blocking(move || crate::system::hardware::once(&tools))
+    tokio::task::spawn_blocking(move || tools.probe_once())
         .await
         .unwrap();
 }

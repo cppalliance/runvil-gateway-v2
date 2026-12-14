@@ -2,15 +2,15 @@
 //! listener (S-3.21, S-3.22), and reading the address it reports.
 //!
 //! It is started with no console window in a job object of its own
-//! ([`crate::llama::job::spawn_tree`]), whose handle only this Gateway
+//! (`gateway_platform::spawn_tree`), whose handle only this Gateway
 //! holds: ending the job ends it, and Windows ends it with the Gateway
 //! however the Gateway ends, so it never outlives it. Its standard output
 //! and error are read line by line on threads of their own, for the
 //! address (`super::address`) and then for the log, so it never blocks
 //! on a full pipe.
 
-use crate::llama::job::Tree;
-use crate::llama::job::spawn_tree;
+use gateway_platform::Tree;
+use gateway_platform::spawn_tree;
 use std::io::BufRead as _;
 use std::io::BufReader;
 use std::io::Read;

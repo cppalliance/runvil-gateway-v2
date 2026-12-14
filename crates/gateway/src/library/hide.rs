@@ -48,7 +48,7 @@ impl Codes {
         }
         let mut mac = Hmac::<Sha256>::new_from_slice(&self.0).ok()?;
         mac.update(path.as_bytes());
-        let digits = crate::log::digest::hex_encode(&mac.finalize().into_bytes()[..16]);
+        let digits = gateway_platform::hex_encode(&mac.finalize().into_bytes()[..16]);
         Some(format!("loc:{digits}"))
     }
 }

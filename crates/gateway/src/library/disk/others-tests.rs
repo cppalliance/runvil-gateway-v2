@@ -286,8 +286,8 @@ fn s19_1_each_list_keeps_folders_that_exist_once_each() {
 #[tokio::test]
 #[cfg(windows)]
 async fn s2_18_s19_11_an_ollama_folder_on_another_computer_s_drive_is_never_read() {
-    use crate::library::browse::{Fake, StandIn};
     use crate::library::remove::tests::link_folder;
+    use gateway_platform::test_support::FakeDrives;
     let scratch = Scratch::new("others-mapped-drive");
     let far = scratch.join("far");
     pulled(&far, "registry.ollama.ai/library/tiny/latest", b"tiny");
@@ -304,9 +304,9 @@ async fn s2_18_s19_11_an_ollama_folder_on_another_computer_s_drive_is_never_read
     );
     // Windows makes no junction to a drive that is not there: the stand-in
     // table puts the real local folder `far` on another computer's drive.
-    let mut fake = Fake::here();
-    fake.remote_folders.push(far.clone());
-    let _stand_in = StandIn::put(Arc::new(fake));
+    let mut fake = FakeDrives::here();
+    fake.push_remote_folder(&far);
+    let _stand_in = fake.install();
     for ollama in [&linked, &far] {
         assert!(rows(&scratch, only(ollama)).await.is_empty(), "{ollama:?}");
     }

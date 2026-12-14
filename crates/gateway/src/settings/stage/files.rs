@@ -9,10 +9,10 @@
 //! deletes the staged file first, then the keys file and the record
 //! (S-2.10). A staged edit is used only whole ([`staged_edit`]).
 
-use crate::settings::safe_write;
 use crate::settings::stage::review::Who;
 use crate::settings::store::Raw;
 use crate::settings::store::Store;
+use gateway_platform::{PlatformError, atomic_replace, sha256_hex};
 use std::ffi::OsString;
 use std::fs;
 use std::io;
@@ -120,7 +120,7 @@ pub(crate) fn write_stopping(
             tracing::warn!("cannot put {} back: {back}", next_store.display());
         }
         let back = match &earlier_base {
-            Some(bytes) => safe_write::replace(&base, bytes),
+            Some(bytes) => atomic_replace(&base, bytes).map_err(PlatformError::into_io),
             None => remove(&base),
         };
         if let Err(back) = back {
@@ -147,14 +147,14 @@ pub(crate) fn write_stopping(
         earlier_base.as_deref(),
         current.as_deref(),
     );
-    if let Err(error) = safe_write::replace(&base, record.as_bytes()) {
+    if let Err(error) = atomic_replace(&base, record.as_bytes()).map_err(PlatformError::into_io) {
         put_back();
         return Err(cannot(&base, error));
     }
     if stop == Some(StagePoint::StagedFile) {
         return Ok(None);
     }
-    if let Err(error) = safe_write::replace(&next, text.as_bytes()) {
+    if let Err(error) = atomic_replace(&next, text.as_bytes()).map_err(PlatformError::into_io) {
         put_back();
         return Err(cannot(&next, error));
     }
@@ -303,7 +303,7 @@ pub(crate) fn base_file(settings_file: &Path) -> PathBuf {
 
 /// The digest of a staged keys file's `bytes`, or [`NO_KEYS`] for none.
 pub(crate) fn keys_digest(bytes: Option<&[u8]>) -> String {
-    bytes.map_or_else(|| NO_KEYS.to_owned(), crate::log::digest::sha256_hex)
+    bytes.map_or_else(|| NO_KEYS.to_owned(), sha256_hex)
 }
 
 /// The text of the record for the staged file `text` made from `from`

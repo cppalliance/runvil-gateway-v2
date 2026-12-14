@@ -4,14 +4,14 @@
 //! drive letters on another computer or with no device are the stand-in
 //! table's, judged without any file call.
 
-use super::READ_CAP;
-#[cfg(windows)]
-use super::network_path_problem;
 use super::settings_file_place;
 use crate::settings::SettingsError;
 use crate::settings::Speech;
 use crate::settings::load_or_create;
 use crate::settings::unsaved_key;
+use gateway_platform::PathPolicy;
+
+const READ_CAP: usize = PathPolicy::READ_CAP;
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
@@ -78,7 +78,10 @@ fn s2_18_a_settings_file_on_a_device_path_stops_the_start_untouched() {
             match load(&path, may_create) {
                 Err(error @ SettingsError::Refused(_)) => {
                     let said = error.to_string();
-                    assert_eq!(said, network_path_problem("the settings file", &path));
+                    assert_eq!(
+                        said,
+                        PathPolicy::network_path_problem("the settings file", &path)
+                    );
                     assert!(
                         said.starts_with(&format!(
                             "the settings file ({written}) is a network or device path; "
@@ -96,21 +99,23 @@ fn s2_18_a_settings_file_on_a_device_path_stops_the_start_untouched() {
 #[test]
 #[cfg(windows)]
 fn s2_18_a_settings_file_on_another_computer_s_drive_is_refused_from_the_table() {
-    use crate::library::browse::{Fake, REMOTE, StandIn};
-    let mut fake = Fake::here();
-    fake.drives.push((
+    use gateway_platform::test_support::FakeDrives;
+    let mut fake = FakeDrives::here();
+    fake.push_remote(
         'Z',
-        Some(r"\Device\LanmanRedirector\;Z:0001\server\share".to_owned()),
-        REMOTE,
-        PathBuf::from(r"Z:\"),
-    ));
+        r"\Device\LanmanRedirector\;Z:0001\server\share",
+        r"Z:\",
+    );
     let no_device = fake.no_device_letter();
-    let _stand_in = StandIn::put(std::sync::Arc::new(fake));
+    let _stand_in = fake.install();
     for written in [r"Z:\gateway.toml", r"\\server\share\gateway.toml"] {
         let path = Path::new(written);
         match settings_file_place(path) {
             Err(SettingsError::Refused(said)) => {
-                assert_eq!(said, network_path_problem("the settings file", path));
+                assert_eq!(
+                    said,
+                    PathPolicy::network_path_problem("the settings file", path)
+                );
             }
             other => panic!("{written}: {other:?}"),
         }
@@ -140,7 +145,7 @@ fn c12_1_a_settings_file_over_1_mib_stops_the_start_and_one_of_1_mib_is_read() {
     fs::write(&path, format!("{exactly}#")).unwrap();
     match load(&path, false) {
         Err(error @ SettingsError::Read { .. }) => {
-            let said = crate::startup::causes(&error);
+            let said = gateway_platform::causes(&error);
             assert_eq!(
                 said,
                 format!(
@@ -163,10 +168,7 @@ fn s2_19_a_settings_file_in_another_app_s_private_folder_stops_the_start() {
     match settings_file_place(&path) {
         Err(SettingsError::Refused(said)) => assert_eq!(
             said,
-            crate::settings::protected::private_problem(
-                "the settings file",
-                &path.display().to_string()
-            )
+            PathPolicy::private_problem("the settings file", &path.display().to_string())
         ),
         other => panic!("{other:?}"),
     }

@@ -77,7 +77,7 @@ fn s19_6_every_link_on_the_way_is_judged_before_it_is_followed() {
 fn s2_18_a_link_to_another_computer_s_drive_is_never_followed() {
     use std::sync::Arc;
 
-    use crate::library::browse::{Fake, StandIn};
+    use gateway_platform::test_support::FakeDrives;
     let scratch = Scratch::new("links-mapped-drive");
     let far = scratch.join("far");
     fs::create_dir_all(&far).unwrap();
@@ -85,9 +85,9 @@ fn s2_18_a_link_to_another_computer_s_drive_is_never_followed() {
     assert!(followable(&scratch.join("link").join("x")));
     // Windows makes no junction to a drive that is not there: the stand-in
     // table puts the real local folder `far` on another computer's drive.
-    let mut fake = Fake::here();
-    fake.remote_folders.push(far.clone());
-    let _stand_in = StandIn::put(Arc::new(fake));
+    let mut fake = FakeDrives::here();
+    fake.push_remote_folder(&far);
+    let _stand_in = fake.install();
     assert!(!followable(&scratch.join("link").join("x")));
     assert!(!followable(&far.join("x")));
     assert!(followable(&scratch.join("near")));
@@ -98,12 +98,12 @@ fn s2_18_a_link_to_another_computer_s_drive_is_never_followed() {
 fn s2_18_a_letter_with_no_device_is_never_followed() {
     use std::sync::Arc;
 
-    use crate::library::browse::{Fake, StandIn};
+    use gateway_platform::test_support::FakeDrives;
     // A remembered network drive that is not connected now can have no
     // device: touching its letter would make Windows reconnect it.
-    let fake = Fake::here();
+    let fake = FakeDrives::here();
     let letter = fake.no_device_letter();
-    let _stand_in = StandIn::put(Arc::new(fake));
+    let _stand_in = fake.install();
     for path in [format!(r"{letter}:\x"), format!(r"{letter}:\")] {
         assert!(!followable(Path::new(&path)), "{path}");
     }

@@ -213,7 +213,7 @@ fn read(path: &Path) -> Result<Vec<Entry>, ()> {
 }
 
 /// Writes `entries` to the record at `path` through a sibling temporary
-/// file renamed over it ([`crate::discovery::save`]); a failure leaves the
+/// file renamed over it ([`gateway_platform::atomic_save`]); a failure leaves the
 /// record as it was.
 fn write(path: &Path, entries: &[Entry]) {
     let saved = Saved {
@@ -228,7 +228,7 @@ fn write(path: &Path, entries: &[Entry]) {
     }
     // The shared safe write (WHAT-TO-STEAL-CHECK.md item 2); a failure is
     // ignored (S-1.14).
-    let _ = crate::discovery::save(path, &bytes);
+    let _ = gateway_platform::atomic_save(path, &bytes);
 }
 
 /// Seconds between 1601-01-01 (Windows file times) and 1970-01-01.

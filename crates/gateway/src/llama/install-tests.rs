@@ -11,7 +11,7 @@ use crate::llama::github::GitHub;
 use crate::llama::place::Folders;
 use crate::llama::scratch::Scratch;
 use crate::progress::Progress;
-use crate::system::hardware::Hardware;
+use gateway_platform::Hardware;
 use std::fs;
 use std::path::Path;
 use std::time::Duration;

@@ -19,6 +19,7 @@
 //! wrong length and an HTTP error other than 401, 403 and 404 are retried,
 //! a failed checksum is not.
 
+use crate::download::CANCELLED;
 use crate::download::hub::GetError;
 use crate::download::hub::Hub;
 use crate::download::hub::Redirects;
@@ -27,9 +28,7 @@ use crate::download::list::Advice;
 use crate::download::list::RepoFile;
 use crate::download::list::no_answer;
 use crate::download::list::status_text;
-use crate::llama::github::chain;
-use crate::llama::place::retried;
-use crate::llama::server::CANCELLED;
+use gateway_platform::{causes, retried_io, sha256_file};
 use reqwest::StatusCode;
 use reqwest::header::CONTENT_RANGE;
 use std::fs;
@@ -289,7 +288,7 @@ async fn try_once(
         let chunk = match response.chunk().await {
             Ok(Some(chunk)) => chunk,
             Ok(None) => break,
-            Err(error) => return Err(Failure::Retry(job.no_answer(&chain(&error)))),
+            Err(error) => return Err(Failure::Retry(job.no_answer(&causes(&error)))),
         };
         let room = size.saturating_sub(have);
         let take = chunk.len().min(usize::try_from(room).unwrap_or(usize::MAX));
@@ -361,7 +360,7 @@ fn check_and_place(job: Job<'_>, place: &dyn Fn() -> bool) -> Result<(), String>
     let part = part_path(job.target);
     if let Some(listed) = job.sha256 {
         let found =
-            sha256_of(&part).map_err(|error| format!("saving {}: {error}", part.display()))?;
+            sha256_file(&part).map_err(|error| format!("saving {}: {error}", part.display()))?;
         if !found.eq_ignore_ascii_case(listed) {
             let _ = fs::remove_file(&part);
             return Err(format!(
@@ -375,9 +374,6 @@ fn check_and_place(job: Job<'_>, place: &dyn Fn() -> bool) -> Result<(), String>
     }
     // An antivirus scan or an indexer may hold the new file for a moment
     // (S-13.14's retries, as the llama.cpp install does).
-    retried(|| fs::rename(&part, job.target))
+    retried_io(|| fs::rename(&part, job.target))
         .map_err(|error| format!("saving {}: {error}", job.target.display()))
 }
-
-pub(crate) use crate::log::digest::sha256_file as sha256_of;
-pub(crate) use crate::log::digest::sha256_file_unless as sha256_unless;

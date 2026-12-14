@@ -1,13 +1,11 @@
 use super::TemplateFile;
 use super::refused_now as refused_at;
-#[cfg(windows)]
-use crate::library::browse::{Fake, StandIn};
 use crate::settings::LocalModel;
 use crate::settings::SettingsError;
 use crate::settings::parse;
-use std::path::Path;
 #[cfg(windows)]
-use std::sync::Arc;
+use gateway_platform::test_support::FakeDrives as Fake;
+use std::path::Path;
 /// The home folder the tests' loads are given.
 const HOME: &str = r"C:\home";
 
@@ -136,13 +134,12 @@ fn s2_18_s11_19_a_template_file_on_a_mapped_network_drive_is_refused() {
     // The stand-in table says `Z:` is another computer's; nothing is asked
     // of Windows and nothing is touched.
     let mut fake = Fake::here();
-    fake.drives.push((
+    fake.push_remote(
         'Z',
-        Some(r"\Device\LanmanRedirector\;Z:0001\server\share".to_owned()),
-        crate::library::browse::REMOTE,
-        std::path::PathBuf::from(r"Z:\"),
-    ));
-    let _stand_in = StandIn::put(Arc::new(fake));
+        r"\Device\LanmanRedirector\;Z:0001\server\share",
+        r"Z:\",
+    );
+    let _stand_in = fake.install();
     let found = problems(&template(r"Z:\t.jinja"));
     assert_eq!(found.len(), 1, "{found:?}");
     assert!(
@@ -188,7 +185,7 @@ fn s2_18_s11_19_a_template_file_on_a_letter_with_no_device_is_never_handed_on() 
     let letter = fake.no_device_letter();
     let path = format!(r"{letter}:\templates\t.jinja");
     let model = entry(&template(&path));
-    let _stand_in = StandIn::put(Arc::new(fake));
+    let _stand_in = fake.install();
     assert_eq!(
         refused_now(&model),
         Some(format!(
@@ -203,13 +200,8 @@ fn s2_18_s11_19_a_drive_mapped_after_start_up_is_refused_before_a_load() {
     let model = entry(&template(r"Z:\t.jinja"));
     assert_eq!(refused_now(&model), None, "no stand-in: nothing is remote");
     let mut fake = Fake::here();
-    fake.drives.push((
-        'Z',
-        Some(r"\Device\Mup\;Z:0\server\share".to_owned()),
-        crate::library::browse::REMOTE,
-        std::path::PathBuf::from(r"Z:\"),
-    ));
-    let _stand_in = StandIn::put(Arc::new(fake));
+    fake.push_remote('Z', r"\Device\Mup\;Z:0\server\share", r"Z:\");
+    let _stand_in = fake.install();
     let refusal = refused_now(&model).unwrap();
     assert!(
         refusal.starts_with(
@@ -245,8 +237,8 @@ fn s2_18_s2_19_s11_19_a_link_on_the_way_is_judged_before_a_load() {
     // Windows makes no junction to a drive that is not there: the stand-in
     // table puts the real local folder `far` on another computer's drive.
     let mut fake = Fake::here();
-    fake.remote_folders.push(far.clone());
-    let _stand_in = StandIn::put(Arc::new(fake));
+    fake.push_remote_folder(&far);
+    let _stand_in = fake.install();
     assert_eq!(
         refused_now(&model),
         Some(format!(
@@ -308,7 +300,7 @@ fn s2_18_s11_19_the_path_is_judged_as_passed_and_as_trimmed() {
     let scratch = Scratch::new("template-spaces");
     let fine = scratch.join("t.jinja").display().to_string();
     assert_eq!(refused_now(&entry(&template(&fine))), None);
-    let _stand_in = StandIn::put(Arc::new(fake));
+    let _stand_in = fake.install();
     let spaced = format!(" {letter}:\\t.jinja ");
     assert_eq!(
         refused_now(&entry(&template(&spaced))),
@@ -335,7 +327,7 @@ fn s2_18_s11_19_a_leading_tilde_is_judged_in_the_home_folder() {
     // folder, so that is the path judged before a load.
     let fake = Fake::here();
     let letter = fake.no_device_letter();
-    let _stand_in = StandIn::put(Arc::new(fake));
+    let _stand_in = fake.install();
     let home = format!(r"{letter}:\Users\someone");
     for written in ["~/t.jinja", " ~/t.jinja "] {
         assert_eq!(

@@ -144,13 +144,13 @@ async fn s2_21_request_monitor_change_applies_next_request() {
         read("config-version = 0\n[server]\napi_key = \"the-key\"\nrequest_monitor = false\n");
     assert!(!off.request_monitor);
     let asked = json!({"model": "none", "messages": []}).to_string();
-    take_effect(&gate, &live, off, &crate::log::Secrets::default());
+    take_effect(&gate, &live, off, &gateway_platform::Secrets::default());
     let answer = call(&gate, chat(&asked, true)).await;
     assert!(answer.headers().get(HEADER).is_none());
     assert!(gate.monitor.entries().is_empty());
     let back =
         read("config-version = 0\n[server]\napi_key = \"the-key\"\nrequest_monitor = true\n");
-    take_effect(&gate, &live, back, &crate::log::Secrets::default());
+    take_effect(&gate, &live, back, &gateway_platform::Secrets::default());
     let answer = call(&gate, chat(&asked, true)).await;
     assert!(answer.headers().get(HEADER).is_some());
     assert_eq!(gate.monitor.entries().len(), 1);

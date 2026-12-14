@@ -70,7 +70,7 @@ impl Session {
     pub(crate) fn value(&self, key: &str) -> String {
         let mut mac = Hmac::<Sha256>::new(&self.secret.into());
         mac.update(key.as_bytes());
-        crate::log::digest::hex_encode(&mac.finalize().into_bytes())
+        gateway_platform::hex_encode(&mac.finalize().into_bytes())
     }
 
     /// The `Set-Cookie` value for `key` (S-3.3): HttpOnly, `SameSite=Lax`,

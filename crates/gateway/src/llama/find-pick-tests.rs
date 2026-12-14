@@ -2,9 +2,8 @@ use super::Choice;
 use super::Platform;
 use super::pick;
 use super::system_part;
-use crate::llama::github::Asset;
 use crate::llama::github::Release;
-use crate::system::hardware::Hardware;
+use gateway_platform::{GitHubAsset as Asset, Hardware};
 const WINDOWS: Platform = Platform {
     os: "windows",
     arch: "x86_64",

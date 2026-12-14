@@ -61,7 +61,7 @@ fn e1_23_c12_5_a_change_while_rust_log_is_not_text_is_refused_too() {
     let body = serde_json::to_vec(&json!({"config": config})).unwrap();
     // Read as text it is missing; read as it is, it is there.
     let var = |_: &str| None;
-    let var_os = |name: &str| (name == "RUST_LOG").then(crate::log::tests::not_text);
+    let var_os = |name: &str| (name == "RUST_LOG").then(crate::llama::scratch::not_text);
     let place = super::Place {
         settings_file: &home.settings_file,
         store: &home.store,

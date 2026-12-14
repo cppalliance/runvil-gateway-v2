@@ -28,7 +28,7 @@ use crate::library::disk::followable;
 use crate::library::disk::is_real_folder;
 use crate::library::disk::json_object;
 use crate::library::disk::read_judged;
-use crate::settings::protected::never_walked;
+use gateway_platform::PathPolicy;
 use serde_json::Value;
 use std::fs;
 use std::path::Path;
@@ -226,7 +226,7 @@ fn entries(folder: &Path, links: &Path) -> Vec<(String, bool)> {
             if meta.file_type().is_symlink() {
                 is_file(&place).then_some((name, false))
             } else if meta.is_dir() {
-                (!never_walked(&place, links)).then_some((name, true))
+                (!PathPolicy::never_walked(&place, links)).then_some((name, true))
             } else {
                 Some((name, false))
             }
@@ -238,7 +238,7 @@ fn entries(folder: &Path, links: &Path) -> Vec<(String, bool)> {
 /// entering the Gateway's own link folder `links`.
 pub(crate) fn tags(folder: &Path, links: &Path) -> Vec<OllamaModel> {
     let manifests = folder.join("manifests");
-    if !is_real_folder(&manifests) || never_walked(&manifests, links) {
+    if !is_real_folder(&manifests) || PathPolicy::never_walked(&manifests, links) {
         return Vec::new();
     }
     let mut found = Vec::new();

@@ -20,6 +20,7 @@ clap.workspace = true
 dirs.workspace = true
 dotenvy.workspace = true
 futures-util.workspace = true
+gateway-platform = { path = "../gateway-platform" }
 hmac.workspace = true
 hyper.workspace = true
 # `client-proxy` and `client-proxy-system`: the computer's proxy settings,
@@ -53,15 +54,14 @@ toml.workspace = true
 toml_edit.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
-zip.workspace = true
-flate2.workspace = true
-tar.workspace = true
 
 [dev-dependencies]
+gateway-platform = { path = "../gateway-platform", features = ["test-support"] }
 # MIT. Already in the tree (axum's `ws`): the client of the inside test
 # of a session the Gateway ends (close 1011), which no outside test can
 # reach (PLAN-32.md, milestone 20.10).
 tokio-tungstenite = { workspace = true, features = ["connect"] }
+zip.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 tray-icon.workspace = true

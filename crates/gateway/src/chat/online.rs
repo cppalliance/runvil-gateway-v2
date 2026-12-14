@@ -65,7 +65,6 @@ use crate::settings::online::OnlineModel;
 use crate::settings::online::Protocol;
 use crate::settings::online::address;
 use crate::settings::online::is_nearby;
-use crate::startup::causes;
 use axum::http::HeaderMap;
 use axum::http::HeaderName;
 use axum::http::HeaderValue;
@@ -75,6 +74,7 @@ use axum::http::header::AUTHORIZATION;
 use axum::http::header::CONTENT_TYPE;
 use axum::http::header::RETRY_AFTER;
 use axum::response::Response;
+use gateway_platform::causes;
 use reqwest::Url;
 use serde_json::Map;
 use serde_json::Value;
@@ -115,7 +115,7 @@ pub(crate) struct Providers {
 impl Providers {
     /// No connections yet.
     pub(super) fn new() -> Result<Self, String> {
-        let client = crate::llama::github::outside_client()
+        let client = gateway_platform::outside_client()
             .no_gzip()
             .no_brotli()
             .no_deflate()

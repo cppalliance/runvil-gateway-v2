@@ -415,7 +415,7 @@ fn s11_23_a_launchs_debug_output_never_shows_env_values() {
         options: &options,
         gpu_layers: None,
         logs_dir: Path::new("logs"),
-        secrets: &crate::log::Secrets::default(),
+        secrets: &gateway_platform::Secrets::default(),
         ports: &ports,
         limits: Limits {
             stall: limit,

@@ -122,7 +122,7 @@ impl Fallback {
     pub(crate) fn may(&self, program: &Path, placement: &self::Placement<'_>) -> bool {
         let source = *self.source.lock().unwrap_or_else(PoisonError::into_inner);
         source == Some(Source::Own)
-            && crate::system::cards::backend(program) == "vulkan"
+            && gateway_platform::ggml_backend(program) == "vulkan"
             && record::read(&self.install_dir).is_some_and(|record| self::automatic(&record))
             && self::automatic_placement(placement)
     }

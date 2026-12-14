@@ -3,8 +3,8 @@ use super::LIMIT;
 use super::check;
 use super::download_bytes;
 use super::find::Picked;
-use super::github::Asset;
 use super::too_large;
+use gateway_platform::GitHubAsset as Asset;
 fn asset(name: &str, size: u64) -> Asset {
     Asset {
         name: name.to_owned(),

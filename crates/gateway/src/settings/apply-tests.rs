@@ -8,17 +8,15 @@ use super::test_home::BASE;
 use super::test_home::Home;
 use super::test_home::TOKEN;
 use super::test_home::base;
-use crate::progress::Summary;
 use crate::settings::live::Edits;
 use crate::settings::store::HF_TOKEN;
+use gateway_platform::Summary;
 use serde_json::json;
 use std::fs;
-use std::io::Write as _;
 use std::sync::Arc;
 use std::sync::mpsc;
 use std::time::Duration;
 use std::time::Instant;
-use tracing_subscriber::fmt::MakeWriter as _;
 /// The message of a 422 refusal.
 fn rejected(refused: Result<Applied, Refusal>) -> String {
     match refused {
@@ -84,8 +82,11 @@ fn s2_9_e1_22_an_apply_writes_the_staged_file_and_deletes_the_staged_files() {
 #[test]
 fn s2_13_s3_15_an_applied_key_is_saved_not_written_and_hidden_from_the_log() {
     let mut home = Home::new("key", BASE);
-    let sink = crate::log::Sink::before_logging();
-    assert!(sink.start(&home.places).is_empty());
+    let sink = gateway_platform::Sink::before_logging();
+    assert!(
+        sink.start(&home.places.logs_dir, &home.places.log_file)
+            .is_empty()
+    );
     home.secrets = sink.secrets();
     let mut config = base(1);
     config["hf"] = json!({"token": TOKEN});
@@ -97,9 +98,7 @@ fn s2_13_s3_15_an_applied_key_is_saved_not_written_and_hidden_from_the_log() {
     for path in [home.store.file().to_path_buf(), home.settings_file.clone()] {
         assert!(!fs::read_to_string(&path).unwrap().contains(TOKEN));
     }
-    sink.make_writer()
-        .write_all(format!("the token is {TOKEN}\n").as_bytes())
-        .unwrap();
+    sink.write_event_for_test(format!("the token is {TOKEN}\n").as_bytes());
     drop(sink);
     let logged = fs::read_to_string(&home.places.log_file).unwrap();
     assert_eq!(logged, "the token is <redacted>\n");

@@ -512,7 +512,7 @@ fn tag(query: &str, name: &'static str) -> Result<Option<String>, ApiError> {
     }
 }
 
-use crate::llama::github::chain;
+use gateway_platform::causes as chain;
 use reqwest::header::LINK;
 /// Releases asked for per page: small enough to stay well under
 /// [`MAX_ANSWER`].

@@ -30,8 +30,7 @@ use crate::llama::manage::View;
 use crate::llama::manage::applied;
 use crate::llama::manage::install_route::STILL_LOOKING;
 use crate::llama::manage::remembered;
-use crate::system::hardware;
-use crate::system::hardware::Hardware;
+use gateway_platform::Hardware;
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde::Serialize;
@@ -254,7 +253,7 @@ impl Manage {
         let tools = self.environment.tools.clone();
         let mut looked_at = None;
         let looked = tokio::time::timeout(self.update_limit, async {
-            let hardware = tokio::task::spawn_blocking(move || hardware::once(&tools))
+            let hardware = tokio::task::spawn_blocking(move || tools.probe_once())
                 .await
                 .unwrap_or_default();
             looked_at = Some(hardware.clone());
@@ -365,7 +364,7 @@ impl Manage {
                 return;
             }
         };
-        let hardware = hardware::once(&self.environment.tools);
+        let hardware = self.environment.tools.probe_once();
         let checked = match runtime.block_on(self.switch_checked(asked, &hardware)) {
             Ok(checked) => checked,
             Err(reason) => {

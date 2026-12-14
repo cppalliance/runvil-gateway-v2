@@ -4,12 +4,12 @@
 //! for by a closure, so nothing could be contacted.
 
 use super::Entry;
+#[cfg(windows)]
+use super::FakeDrives;
 use super::Listed;
 use super::Rules;
 use super::judged_link;
 use super::listed;
-#[cfg(windows)]
-use super::{Fake, Place, Table, place_of};
 use crate::llama::scratch::Scratch;
 use std::ffi::OsString;
 use std::fs;
@@ -234,11 +234,9 @@ fn s19_23_a_link_naming_another_computer_is_left_out_unread() {
     // The folder is a real local one, so even a mistake contacts nothing.
     touch(&scratch.join("far-target"), "x.gguf");
     link_folder(&scratch.join("far-target"), &root.join("far"));
-    let fake = Fake::here();
-    let local = |path: &Path| {
-        !path.to_string_lossy().contains("far-target")
-            && place_of(&fake as &dyn Table, path) == Place::Local
-    };
+    let drives = FakeDrives::here().into_drives();
+    let local =
+        |path: &Path| !path.to_string_lossy().contains("far-target") && drives.is_local(path);
     let shown = look(&root, true, &local, &none);
     assert_eq!(shown.entries, [entry("near", true, false)]);
 }

@@ -2,8 +2,7 @@
 //! made inside each test's own temporary folder, with a made-up table of
 //! drives ([`Fake`]): no real drive root is listed.
 
-use super::FIXED;
-use super::Fake;
+use super::FakeDrives as Fake;
 use super::Folders;
 use super::Listing;
 use super::Refusal;
@@ -19,13 +18,12 @@ use std::ffi::OsString;
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
-use std::sync::Arc;
 /// A setup whose home is `home`, with no other places.
 fn setup(home: &Path, fake: Fake) -> Setup {
     Setup {
         folders: Folders {
             home: home.to_path_buf(),
-            drives: Arc::new(fake),
+            drives: fake.into_drives(),
             list_drives: false,
         },
         cache: None,
@@ -64,12 +62,7 @@ fn s19_22_each_check_in_order_with_status_and_code() {
     let system_real = real(&system);
     let var = |name: &str| (name == "SystemRoot").then(|| OsString::from(&system_real));
     let mut fake = Fake::here();
-    fake.drives.push((
-        'Z',
-        Some(r"\Device\LanmanRedirector\;Z:01\server\share".to_owned()),
-        FIXED,
-        PathBuf::from(r"Z:\"),
-    ));
+    fake.push_fixed('Z', r"\Device\LanmanRedirector\;Z:01\server\share", r"Z:\");
     let setup = setup(&home, fake);
     let under = |path: &str| text(&home.join(path));
     let network = Refusal::Network;
@@ -304,18 +297,8 @@ fn s2_18_s19_22_drives_and_device_forms_refused_before_any_file_call() {
     let home = scratch.join("home");
     fs::create_dir_all(&home).unwrap();
     let mut fake = Fake::here();
-    fake.drives.push((
-        'Z',
-        Some(r"\Device\LanmanRedirector\;Z:01\server\share".to_owned()),
-        FIXED,
-        PathBuf::from(r"Z:\"),
-    ));
-    fake.drives.push((
-        'R',
-        Some(r"\Device\HarddiskVolume8".to_owned()),
-        super::REMOVABLE,
-        PathBuf::from(r"R:\"),
-    ));
+    fake.push_fixed('Z', r"\Device\LanmanRedirector\;Z:01\server\share", r"Z:\");
+    fake.push_removable('R', r"\Device\HarddiskVolume8", r"R:\");
     let setup = setup(&home, fake);
     let none = |_: &str| None;
     for (asked, expected) in [
@@ -349,7 +332,7 @@ fn s2_18_s2_19_s19_22_links_on_the_way_are_judged_before_they_are_followed() {
     let private = scratch.join(".unsloth").join("models");
     link_folder(&private, &home.join("to-private"));
     let mut fake = Fake::here();
-    fake.remote_folders.push(far.clone());
+    fake.push_remote_folder(&far);
     let setup = setup(&home, fake);
     let none = |_: &str| None;
     let to_private = text(&home.join("to-private"));
@@ -361,4 +344,24 @@ fn s2_18_s2_19_s19_22_links_on_the_way_are_judged_before_they_are_followed() {
         assert_eq!(look(&setup, &asked, &none).err(), Some(expected), "{asked}");
     }
     assert!(!private.exists());
+}
+
+#[test]
+#[cfg(windows)]
+fn s2_18_a_settings_model_on_a_letter_with_no_device_is_listed_unread() {
+    use crate::library::disk::Sources;
+    use crate::library::scan;
+    use crate::settings::LocalModel;
+    let scratch = Scratch::new("drives-no-device-model");
+    let fake = Fake::here();
+    let source = format!(r"{}:\models\m.gguf", fake.no_device_letter());
+    let _stand_in = fake.install();
+    let entry = LocalModel {
+        name: "m".to_owned(),
+        source,
+        ..LocalModel::default()
+    };
+    let listed = scan(&scratch.join("models"), &Sources::default(), &[entry]);
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].files, None, "not downloaded, never looked at");
 }

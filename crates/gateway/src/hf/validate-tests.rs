@@ -363,7 +363,7 @@ async fn s3_15_the_checks_never_show_a_token() {
         .await;
     assert_eq!(found.status, Status::Valid);
     let hash = Sha256::digest(token.as_bytes());
-    let hex = crate::settings::store::hex_encode(&hash);
+    let hex = gateway_platform::hex_encode(&hash);
     let bytes = format!("{:?}", hash.as_slice());
     let inner = bytes.trim_start_matches('[').trim_end_matches(']');
     let shown = format!("{checks:?} {:?}", super::locked(&checks.state).kept);

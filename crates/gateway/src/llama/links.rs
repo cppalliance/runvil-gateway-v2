@@ -58,8 +58,8 @@ pub(crate) fn folder(runtime: &Path) -> PathBuf {
 
 /// The first 16 hex digits of `text`'s SHA-256.
 fn hex16(text: &str) -> String {
-    let digest = crate::log::digest::sha256(text.as_bytes());
-    crate::log::digest::hex_encode(&digest[..8])
+    let digest = gateway_platform::sha256(text.as_bytes());
+    gateway_platform::hex_encode(&digest[..8])
 }
 
 /// The folder of `tag`'s links in the link folder `links`: named by the

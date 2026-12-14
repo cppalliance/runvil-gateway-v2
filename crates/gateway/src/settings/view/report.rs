@@ -261,7 +261,7 @@ fn plain(start: &Start<'_>, setting: &Setting) -> Entry {
         // RUST_LOG decides (E-1.23); it may come from `.env`, whose values
         // are never shown (S-2.12; decision 414).
         "server.log_level"
-            if crate::log::set_by_environment((start.var_os)("RUST_LOG").as_deref()) =>
+            if gateway_platform::set_by_environment((start.var_os)("RUST_LOG").as_deref()) =>
         {
             entry(setting, Value::Null, default, Source::Environment)
         }

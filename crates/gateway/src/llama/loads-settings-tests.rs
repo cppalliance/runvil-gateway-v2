@@ -21,7 +21,7 @@ fn s2_23_s10_11_the_loading_keys_are_read_at_start_and_taken_at_apply() {
     // An apply replaces them.
     let live = Live::new(first);
     let later = read("max_loaded_models = 0\nco_residency = \"fit\"\n");
-    take_effect(&gate, &live, later, &crate::log::Secrets::default());
+    take_effect(&gate, &live, later, &gateway_platform::Secrets::default());
     let loading = gate.loads.loading();
     assert_eq!(loading.max_loaded_models, 0);
     assert_eq!(loading.co_residency, CoResidency::Fit);

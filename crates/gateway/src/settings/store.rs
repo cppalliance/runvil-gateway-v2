@@ -6,7 +6,7 @@
 //! (`version`, [`FORMAT_VERSION`]), the nonce and the encrypted value with
 //! its tag, each as lower-case hexadecimal (`nonce`, `sealed`), and when it
 //! was saved (`saved`). Every save uses a fresh random nonce and writes the
-//! whole file safely ([`super::safe_write`], S-2.33); entries for other
+//! whole file safely ([`gateway_platform::atomic_replace_private`], S-2.33); entries for other
 //! settings are kept as they are, readable or not.
 //!
 //! A saved key that cannot be read (the key file missing or damaged, an
@@ -17,8 +17,10 @@
 //! soon as they are read ([`Saved::hide`], S-3.15). A saved key never
 //! appears in plain text in a file the Gateway writes.
 
-use crate::log::Secrets;
-use crate::settings::safe_write;
+use gateway_platform::{
+    PlatformError, Secrets, atomic_link_new, atomic_replace_private, create_owner_only, hex_decode,
+    hex_encode, temp_beside,
+};
 use rand::TryRng as _;
 use std::fmt;
 use std::fs;
@@ -291,7 +293,9 @@ impl Store {
             fs::create_dir_all(folder).map_err(cannot)?;
         }
         let key = Key(random()?);
-        let temp = safe_write::temp_beside(&self.key_file).map_err(cannot)?;
+        let temp = temp_beside(&self.key_file)
+            .map_err(PlatformError::into_io)
+            .map_err(cannot)?;
         let made = self::create(&self.key_file, &temp, &key).map_err(cannot)?;
         self.usable(made)
     }
@@ -308,7 +312,7 @@ impl Store {
         let entry = self.sealed(setting, value)?;
         entries.retain(|entry| entry.setting != setting);
         entries.push(entry);
-        safe_write::replace_private(&self.file, self::render(&entries).as_bytes())
+        atomic_replace_private(&self.file, self::render(&entries).as_bytes())
             .map_err(|error| format!("cannot write {}: {error}", self.file.display()))
     }
 
@@ -362,8 +366,6 @@ pub(crate) fn hf_token(
         .map(str::to_owned)
 }
 
-pub(crate) use crate::log::digest::hex_decode;
-pub(crate) use crate::log::digest::hex_encode;
 use aws_lc_rs::aead::AES_256_GCM;
 use aws_lc_rs::aead::Aad;
 use aws_lc_rs::aead::LessSafeKey;
@@ -559,8 +561,8 @@ fn parse_key_file(bytes: &[u8]) -> Option<Key> {
 /// there first, that one is read and kept.
 pub(crate) fn create(path: &Path, temp: &Path, key: &Key) -> io::Result<KeyFile> {
     let _ = fs::remove_file(temp);
-    let written = write_owner_only(temp, self::hex_encode(&key.0).as_bytes())
-        .and_then(|()| safe_write::link_new(temp, path));
+    let written = write_owner_only(temp, hex_encode(&key.0).as_bytes())
+        .and_then(|()| atomic_link_new(temp, path).map_err(PlatformError::into_io));
     let _ = fs::remove_file(temp);
     if written? {
         Ok(KeyFile::Key(key.clone()))
@@ -572,7 +574,7 @@ pub(crate) fn create(path: &Path, temp: &Path, key: &Key) -> io::Result<KeyFile>
 /// Writes `bytes` and a line end to the new file `path`, readable by its
 /// owner only from the start, and syncs.
 fn write_owner_only(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    let mut file = crate::settings::owner_only::create(path)?;
+    let mut file = create_owner_only(path).map_err(PlatformError::into_io)?;
     file.write_all(bytes)?;
     file.write_all(b"\n")?;
     file.sync_all()
@@ -689,12 +691,12 @@ impl Store {
             crate::settings::profiles::toml_string(paired),
             entries::render(&entries)
         );
-        safe_write::replace_private(&self.next_file(), text.as_bytes())
+        atomic_replace_private(&self.next_file(), text.as_bytes()).map_err(PlatformError::into_io)
     }
 
     /// Puts `bytes` back as the staged store, readable by its owner only.
     pub(crate) fn restore_next(&self, bytes: &[u8]) -> io::Result<()> {
-        safe_write::replace_private(&self.next_file(), bytes)
+        atomic_replace_private(&self.next_file(), bytes).map_err(PlatformError::into_io)
     }
 
     /// `gateway.secrets.toml.previous`, the store as it was, kept only
@@ -723,13 +725,14 @@ impl Store {
     /// Writes `keys` as the whole store, readable by its owner only.
     pub(crate) fn write_all(&self, keys: &[Raw]) -> io::Result<()> {
         let entries: Vec<Entry> = keys.iter().map(|raw| raw.0.clone()).collect();
-        safe_write::replace_private(&self.file, entries::render(&entries).as_bytes())
+        atomic_replace_private(&self.file, entries::render(&entries).as_bytes())
+            .map_err(PlatformError::into_io)
     }
 
     /// Writes `bytes` as the whole store at `path` (the store or its
     /// `.previous` copy), readable by its owner only.
     pub(crate) fn write_bytes(path: &Path, bytes: &[u8]) -> io::Result<()> {
-        safe_write::replace_private(path, bytes)
+        atomic_replace_private(path, bytes).map_err(PlatformError::into_io)
     }
 
     /// Why keys cannot be saved with the key file now: it is damaged

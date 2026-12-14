@@ -15,9 +15,9 @@
 //! Hugging Face refuses (`refused`, S-17.6).
 
 use crate::download::list::Advice;
-use crate::llama::github::chain;
-use crate::llama::github::outside_client;
-use crate::llama::github::user_agent;
+use gateway_platform::causes as chain;
+use gateway_platform::outside_client;
+use gateway_platform::user_agent;
 use reqwest::Client;
 use reqwest::Method;
 use reqwest::Response;
@@ -69,19 +69,7 @@ pub(crate) enum GetError {
 /// `.` allowed), as the page's rule reads them (`web/src/core/card.ts`), or
 /// a loopback address (an IPv4 one written as IPv6 too). A name that only
 /// looks up to a loopback address is not one.
-pub(crate) fn on_loopback(url: &Url) -> bool {
-    matches!(url.scheme(), "http" | "https")
-        && url.host_str().is_some_and(|host| {
-            let name = host.strip_suffix('.').unwrap_or(host).to_ascii_lowercase();
-            name == "localhost"
-                || (name.ends_with(".localhost") && !name.ends_with("..localhost"))
-                || host
-                    .trim_start_matches('[')
-                    .trim_end_matches(']')
-                    .parse::<std::net::IpAddr>()
-                    .is_ok_and(|ip| ip.to_canonical().is_loopback())
-        })
-}
+use gateway_platform::is_loopback_url as on_loopback;
 
 /// Why `rule` does not follow a redirect to `next`, if it does not.
 fn refused(rule: Redirects, next: &Url) -> Option<&'static str> {

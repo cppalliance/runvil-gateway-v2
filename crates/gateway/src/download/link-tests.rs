@@ -1,6 +1,5 @@
 use super::super::What;
 use super::super::fetch::part_path;
-use super::super::fetch::sha256_of;
 use super::super::hub::Hub;
 use super::super::hub::Redirects;
 use super::Address;
@@ -10,6 +9,7 @@ use super::check_path;
 use super::file_name;
 use super::place_of;
 use crate::llama::scratch::Scratch;
+use gateway_platform::sha256_file as sha256_of;
 use std::fs;
 use std::sync::Arc;
 use std::sync::Mutex;

@@ -23,7 +23,6 @@ use crate::download::progress_text;
 use crate::hf::OwnToken;
 use crate::progress::Kind;
 use crate::progress::Progress;
-use crate::progress::Task;
 use crate::settings::Backend;
 use crate::settings::Role;
 use crate::settings::SpeechModel;
@@ -38,6 +37,7 @@ use crate::speech::files::Build;
 use crate::speech::files::VOICE_ACTIVITY_SHA256;
 use crate::speech::runtime::Silero;
 use crate::speech::runtime::SpeechRuntime;
+use gateway_platform::Task;
 use std::fmt;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -226,9 +226,9 @@ impl Speech {
             .enable_all()
             .build()
             .map_err(|error| opening(format!("cannot start the download's runtime ({error})")))?;
-        let tools = crate::system::hardware::Tools::from_env(|name| std::env::var_os(name));
-        let build = choice::chosen(setup.stt.backend, &tools.nvidia)
-            .map_err(|reason| (Step::Runtime, reason))?;
+        let tools = gateway_platform::HardwareTools::from_env(|name| std::env::var_os(name));
+        let build =
+            choice::chosen(setup.stt.backend, &tools).map_err(|reason| (Step::Runtime, reason))?;
         let stand_in = crate::speech::stand_in::pins();
         let pins = stand_in
             .as_ref()

@@ -19,8 +19,7 @@
 //! for a staged edit. Everything is judged from the text alone; nothing is
 //! looked at on disk.
 
-use crate::settings::is_network_path;
-use crate::settings::protected;
+use gateway_platform::PathPolicy;
 use std::path::Path;
 /// The most items a checked list may hold (S-11.15).
 pub(crate) const MAX_ITEMS: usize = 256;
@@ -294,14 +293,14 @@ fn files(list: &[String]) -> Result<(), String> {
 /// Step 6's problem with `value`, given to the file option `name`.
 fn file_value(name: &str, value: &str) -> Result<(), String> {
     let parts = || value.split(',');
-    if parts().any(is_network_path) {
+    if parts().any(PathPolicy::is_network_path) {
         return Err(format!(
             "llama-server flag '{name}' names a network or device path ('{}'); only files on this computer's drives may be given (Windows would contact the computer it names)",
             first(value, 64)
         ));
     }
     if parts().any(|part| {
-        protected::is_private(Path::new(part)) || protected::is_private(Path::new(part.trim()))
+        PathPolicy::is_private(Path::new(part)) || PathPolicy::is_private(Path::new(part.trim()))
     }) {
         return Err(format!(
             "llama-server flag '{name}' names a file inside another app's private folder, which the Gateway never reads or writes"

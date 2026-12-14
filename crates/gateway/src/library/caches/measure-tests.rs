@@ -9,17 +9,12 @@ use super::entries;
 use super::judged;
 use super::too_close;
 use super::walk;
-use crate::library::browse::Fake;
-use crate::library::browse::Place;
-use crate::library::browse::StandIn;
-use crate::library::browse::Table;
-use crate::library::browse::place_of;
 use crate::library::remove::tests::link_folder;
 use crate::llama::scratch::Scratch;
+use gateway_platform::test_support::FakeDrives as Fake;
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::time::Duration;
 use std::time::Instant;
 /// `path` as the disk names it.
@@ -44,8 +39,8 @@ fn write(path: &Path, bytes: usize) {
 )]
 fn s19_35_each_check_message() {
     let scratch = Scratch::new("s19_35_each_check_message");
-    let table = Fake::here();
-    let local = |place: &Path| place_of(&table, place) == Place::Local;
+    let drives = Fake::here().into_drives();
+    let local = |place: &Path| drives.is_local(place);
     let links = scratch.join("no-links");
     let judge = Judge {
         local: &local,
@@ -193,11 +188,10 @@ fn s19_35_s2_18_a_folder_on_another_computer_s_drive_is_never_touched() {
     fs::create_dir(&remote).unwrap();
     write(&remote.join("file"), 3);
     let mut table = Fake::here();
-    table.remote_folders = vec![remote.clone()];
+    table.push_remote_folder(&remote);
     let missing = table.no_device_letter();
-    let table: Arc<dyn Table> = Arc::new(table);
-    let _stand_in = StandIn::put(Arc::clone(&table));
-    let local = |place: &Path| place_of(table.as_ref(), place) == Place::Local;
+    let (_stand_in, drives) = table.install_and_drives();
+    let local = |place: &Path| drives.is_local(place);
     let links = scratch.join("no-links");
     let judge = Judge {
         local: &local,

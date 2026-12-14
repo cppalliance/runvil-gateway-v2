@@ -1,7 +1,7 @@
 //! The first-run files (C-12.1): `gateway.toml` with a fresh key, and the
 //! profile selection beside it, each written so it is never seen half
 //! written and never replaces a file that is there
-//! ([`super::safe_write::create_new`], S-2.33).
+//! ([`gateway_platform::atomic_create_new`], S-2.33).
 
 use crate::settings::DEFAULT_BIND;
 use crate::settings::FIRST_RUN_CONTEXT;
@@ -9,7 +9,7 @@ use crate::settings::FIRST_RUN_MEMORY_FORMAT;
 use crate::settings::FIRST_RUN_MODEL;
 use crate::settings::PROFILE;
 use crate::settings::SettingsError;
-use crate::settings::safe_write::create_new;
+use gateway_platform::{atomic_create_new, hex_encode};
 use rand::TryRng as _;
 use std::fmt::Write as _;
 use std::fs;
@@ -31,9 +31,9 @@ pub(super) fn create_first_run(
         })?;
     }
     let text = first_run_text(&new_key()?, speech());
-    create_new(path, temp, text.as_bytes()).map_err(|source| SettingsError::Write {
+    atomic_create_new(path, temp, text.as_bytes()).map_err(|error| SettingsError::Write {
         path: path.to_path_buf(),
-        source,
+        source: error.into_io(),
     })
 }
 
@@ -50,7 +50,7 @@ pub(crate) fn new_key() -> Result<String, SettingsError> {
     rand::rngs::SysRng
         .try_fill_bytes(&mut bytes)
         .map_err(|error| SettingsError::Random(error.to_string()))?;
-    Ok(crate::log::digest::hex_encode(&bytes))
+    Ok(hex_encode(&bytes))
 }
 
 /// Whether the first-run file holds the recommended speech models (C-3.11):

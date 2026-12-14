@@ -59,7 +59,7 @@ fn s2_18_c12_1_a_relative_config_is_read_from_the_working_folder_then_judged() {
         crate::settings::settings_file_place(&chosen.path)
             .unwrap_err()
             .to_string(),
-        crate::settings::network_path_problem("the settings file", &expected)
+        gateway_platform::PathPolicy::network_path_problem("the settings file", &expected)
     );
     // The variable too: resolved, then used unlooked at.
     given.command_line = None;
@@ -93,16 +93,15 @@ fn c12_1_an_empty_variable_counts_as_not_set() {
 fn s2_18_c12_1_no_place_on_another_computer_is_looked_at_when_choosing() {
     use std::sync::{Arc, Mutex};
 
-    use crate::library::browse::{Fake, REMOTE, StandIn};
-    let mut fake = Fake::here();
-    fake.drives.push((
+    use gateway_platform::test_support::FakeDrives;
+    let mut fake = FakeDrives::here();
+    fake.push_remote(
         'Z',
-        Some(r"\Device\LanmanRedirector\;Z:0001\server\share".to_owned()),
-        REMOTE,
-        PathBuf::from(r"Z:\"),
-    ));
+        r"\Device\LanmanRedirector\;Z:0001\server\share",
+        r"Z:\",
+    );
     let no_device = fake.no_device_letter();
-    let _stand_in = StandIn::put(Arc::new(fake));
+    let _stand_in = fake.install();
     let asked = Mutex::new(Vec::new());
     let is_file = |path: &Path| {
         asked.lock().unwrap().push(path.to_path_buf());
@@ -176,10 +175,10 @@ fn s2_18_the_settings_file_is_judged_before_anything_beside_it_is_read() {
     let places = Places::from_env(|name| (name == HOME_VARIABLE).then(|| home.clone().into()))
         .unwrap()
         .with_settings_file(device.clone());
-    let expected = crate::settings::network_path_problem("the settings file", &device);
+    let expected = gateway_platform::PathPolicy::network_path_problem("the settings file", &device);
     match super::read_settings(
         &places,
-        &crate::log::Secrets::default(),
+        &gateway_platform::Secrets::default(),
         &registry::StandIn::default(),
         1,
     ) {

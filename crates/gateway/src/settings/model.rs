@@ -473,9 +473,7 @@ pub(crate) fn env_changes(document: &Table, on_disk: &Table) -> Vec<(usize, Stri
 }
 
 use crate::settings::Settings;
-use crate::settings::is_network_path;
-use crate::settings::network_path_problem;
-use crate::settings::protected;
+use gateway_platform::PathPolicy;
 use std::path::Path;
 use std::path::PathBuf;
 /// The start of the existing Gateway's names for its bundled templates.
@@ -564,10 +562,13 @@ fn setting(name: &str) -> String {
 /// The refusal of the template file `path` of model `name` from its text
 /// alone (S-2.18, S-2.19), if any.
 fn refused_by_text(name: &str, path: &str) -> Option<String> {
-    if is_network_path(path) {
-        Some(network_path_problem(&setting(name), Path::new(path)))
-    } else if judged(path).any(protected::is_private) {
-        Some(protected::private_problem(&setting(name), path))
+    if PathPolicy::is_network_path(path) {
+        Some(PathPolicy::network_path_problem(
+            &setting(name),
+            Path::new(path),
+        ))
+    } else if judged(path).any(PathPolicy::is_private) {
+        Some(PathPolicy::private_problem(&setting(name), path))
     } else {
         None
     }
@@ -620,24 +621,21 @@ pub(crate) fn refused_now(model: &LocalModel, home: &Path) -> Option<String> {
     let forms = judged_at(path, home);
     if forms
         .iter()
-        .any(|form| is_network_path(&form.to_string_lossy()))
+        .any(|form| PathPolicy::is_network_path(&form.to_string_lossy()))
     {
-        return Some(network_path_problem(&setting(name), Path::new(path)));
+        return Some(PathPolicy::network_path_problem(
+            &setting(name),
+            Path::new(path),
+        ));
     }
-    if forms.iter().any(|form| protected::is_private(form)) {
-        return Some(protected::private_problem(&setting(name), path));
+    if forms.iter().any(|form| PathPolicy::is_private(form)) {
+        return Some(PathPolicy::private_problem(&setting(name), path));
     }
-    if forms
-        .iter()
-        .any(|form| crate::library::browse::without_device(form))
-    {
+    if forms.iter().any(|form| PathPolicy::without_device(form)) {
         return Some(format!("{} ({path}): Path does not exist", setting(name)));
     }
-    if !forms
-        .iter()
-        .all(|form| crate::library::disk::followable(form))
-    {
-        return Some(protected::private_problem(&setting(name), path));
+    if !forms.iter().all(|form| PathPolicy::followable(form)) {
+        return Some(PathPolicy::private_problem(&setting(name), path));
     }
     None
 }

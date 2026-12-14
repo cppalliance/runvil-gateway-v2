@@ -1,10 +1,7 @@
-use super::Asset;
-use super::GitHub;
-use super::Release;
-use super::has_build_files;
-use super::refused;
-use super::token_allowed;
+use super::{Asset, DEFAULT_API, GitHub, Release, chosen_api, has_build_files, refused};
+use gateway_platform::github_token_allowed;
 use reqwest::StatusCode;
+
 fn asset(name: &str, digest: Option<&str>) -> Asset {
     Asset {
         name: name.to_owned(),
@@ -15,10 +12,57 @@ fn asset(name: &str, digest: Option<&str>) -> Asset {
 }
 
 #[test]
+fn s13_8_d620_which_github_address_is_used() {
+    let local = "http://127.0.0.1:9";
+    for test_build in [true, false] {
+        assert_eq!(chosen_api(None, test_build).unwrap(), DEFAULT_API);
+        assert_eq!(chosen_api(Some(" "), test_build).unwrap(), DEFAULT_API);
+        assert_eq!(chosen_api(Some(local), test_build).unwrap(), local);
+        assert_eq!(
+            chosen_api(Some("http://localhost:5/"), test_build).unwrap(),
+            "http://localhost:5"
+        );
+        assert_eq!(
+            chosen_api(Some("http://[::1]:5"), test_build).unwrap(),
+            "http://[::1]:5"
+        );
+    }
+    let elsewhere = [
+        "https://evil.example",
+        "http://192.168.1.20:8080",
+        "http://127.0.0.1.example.com",
+        "https://api.github.com",
+        "not an address",
+    ];
+    for given in elsewhere {
+        let why = chosen_api(Some(given), true).unwrap_err();
+        assert!(
+            why.starts_with(&format!("RUNVIL_GITHUB_API_URL ({given}) is not used")),
+            "{why}"
+        );
+    }
+    for given in elsewhere {
+        assert_eq!(
+            chosen_api(Some(given), false).unwrap(),
+            DEFAULT_API,
+            "{given}"
+        );
+    }
+}
+
+#[test]
+fn s13_8_d620_a_test_build_never_asks_a_github_off_this_computer() {
+    let why = chosen_api(Some("https://evil.example"), true).unwrap_err();
+    assert!(why.contains("RUNVIL_GITHUB_API_URL"), "{why}");
+    assert!(chosen_api(Some("http://127.0.0.1:5000"), true).is_ok());
+    assert!(chosen_api(None, true).is_ok());
+}
+
+#[test]
 fn s13_8_a_token_goes_only_to_api_github_com_over_https_on_443() {
-    assert!(token_allowed("https://api.github.com"));
-    assert!(token_allowed("https://api.github.com:443/"));
-    assert!(token_allowed("HTTPS://API.GITHUB.COM"));
+    assert!(github_token_allowed("https://api.github.com"));
+    assert!(github_token_allowed("https://api.github.com:443/"));
+    assert!(github_token_allowed("HTTPS://API.GITHUB.COM"));
     for api in [
         "http://api.github.com",
         "https://api.github.com:8443",
@@ -28,7 +72,7 @@ fn s13_8_a_token_goes_only_to_api_github_com_over_https_on_443() {
         "http://127.0.0.1:5000",
         "not a url",
     ] {
-        assert!(!token_allowed(api), "{api}");
+        assert!(!github_token_allowed(api), "{api}");
     }
 }
 

@@ -22,7 +22,7 @@
 //! an Ollama tag (`ollama/<repo>:<tag>`); all are `added_by` `scan_folder`
 //! (S-19.14). The walk never enters another app's private folder or link
 //! folder, nor the Gateway's own folder of links to Ollama's files
-//! ([`never_walked`]), and never follows a folder link.
+//! ([`PathPolicy::never_walked`]), and never follows a folder link.
 
 use crate::library::Known;
 use crate::library::disk as folder;
@@ -34,18 +34,8 @@ use crate::library::disk::ollama;
 use crate::library::disk::others as lmstudio;
 use crate::library::disk::others::by_path;
 use crate::library::disk::others::tag;
-use crate::library::disk::plain;
 use crate::library::normalised;
-use crate::settings::folders::NETWORK;
-use crate::settings::folders::early_reason;
-use crate::settings::folders::early_refusal;
-use crate::settings::folders::late_refusal;
-use crate::settings::protected::PRIVATE_REASON;
-use crate::settings::protected::is_at_or_inside;
-use crate::settings::protected::is_private;
-use crate::settings::protected::never_walked;
-use crate::settings::protected::private_problem;
-use crate::settings::protected::system_folders;
+use gateway_platform::PathPolicy;
 use schemars::JsonSchema;
 use serde::Serialize;
 use std::collections::HashSet;
@@ -136,74 +126,13 @@ pub(crate) fn checked_on_disk(
     placed: &Path,
     var: &dyn Fn(&str) -> Option<OsString>,
 ) -> Result<PathBuf, String> {
-    checked_against(
+    PathPolicy::check_scan_dir_on_disk(
         text,
         placed,
-        FolderSource::CommandLine,
-        &system_folders(var),
+        Some(COMMAND_LINE),
+        &PathPolicy::system_folders(var),
     )
-}
-
-/// [`checked_on_disk`] for a folder from `source`, with the system folders
-/// `systems` (S-2.19): a `[local] scan_dirs` folder's step 3 message is
-/// S-2.19's without its leading `local.scan_dirs (<folder>)`, which its
-/// problem starts with. Needs nothing borrowed, so it can run on a thread
-/// of its own (a staged folder on a slow drive).
-pub(crate) fn checked_against(
-    text: &str,
-    placed: &Path,
-    source: FolderSource,
-    systems: &[PathBuf],
-) -> Result<PathBuf, String> {
-    let text = text.trim();
-    let private = || match source {
-        FolderSource::CommandLine => private_problem(COMMAND_LINE, text),
-        FolderSource::File => PRIVATE_REASON.to_owned(),
-    };
-    let early = match source {
-        FolderSource::CommandLine => early_refusal(COMMAND_LINE, text),
-        FolderSource::File => early_reason(text),
-    };
-    if let Some(message) = early {
-        return Err(message);
-    }
-    // A drive letter with no device now (a network drive not connected) is
-    // answered from the table, never touched.
-    if crate::library::browse::without_device(placed) {
-        return Err("Path does not exist".to_owned());
-    }
-    if !followable(placed) {
-        return Err(NETWORK.to_owned());
-    }
-    let resolved = match fs::canonicalize(placed) {
-        Ok(resolved) => resolved,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            return Err("Path does not exist".to_owned());
-        }
-        Err(_) => return Err("Path is not readable".to_owned()),
-    };
-    let Some(resolved) = plain(&resolved) else {
-        return Err(NETWORK.to_owned());
-    };
-    if is_private(&resolved) {
-        return Err(private());
-    }
-    if !resolved.is_dir() {
-        return Err("Path must be a directory, not a file".to_owned());
-    }
-    if let Some(message) = late_refusal(text) {
-        return Err(message);
-    }
-    if let Some(system) = systems
-        .iter()
-        .find(|system| is_at_or_inside(&resolved, system))
-    {
-        return Err(format!("Path under {} is not allowed", system.display()));
-    }
-    if fs::read_dir(&resolved).is_err() {
-        return Err("Path is not readable".to_owned());
-    }
-    Ok(resolved)
+    .map_err(|error| error.to_string())
 }
 
 /// Every model in the scan folders `dirs`, in order, before S-19.3 and
@@ -230,12 +159,12 @@ pub(super) fn look(
     models_dir: &Path,
     links: &Path,
 ) -> Option<(PathBuf, Vec<Found>)> {
-    if !followable(&dir.path) || never_walked(&dir.path, links) {
+    if !followable(&dir.path) || PathPolicy::never_walked(&dir.path, links) {
         return None;
     }
     let real = fs::canonicalize(&dir.path)
         .ok()
-        .filter(|real| real.is_dir() && !never_walked(real, links))?;
+        .filter(|real| real.is_dir() && !PathPolicy::never_walked(real, links))?;
     Some((real, in_folder(dir, models_dir, links)))
 }
 
@@ -346,7 +275,7 @@ fn in_folder(dir: &ScanDir, models_dir: &Path, links: &Path) -> Vec<Found> {
         taken.add_file(model);
     }
     for model in lmstudio::models(folder, links) {
-        if !is_at_or_inside(&model.file, models_dir) {
+        if !PathPolicy::is_at_or_inside(&model.file, models_dir) {
             taken.add_file(&model);
         }
     }
@@ -380,7 +309,7 @@ impl GgufWalk<'_> {
     fn folder(&self, top: &Path, budget: &mut usize, taken: &Taken, out: &mut Vec<FolderModel>) {
         let mut pending = vec![(top.to_path_buf(), 0usize)];
         while let Some((folder, depth)) = pending.pop() {
-            if is_at_or_inside(&folder, self.models_dir) {
+            if PathPolicy::is_at_or_inside(&folder, self.models_dir) {
                 continue;
             }
             let listed = folder::entries(&folder, budget);
@@ -395,7 +324,7 @@ impl GgufWalk<'_> {
             // Last first, so the first folder is looked at next.
             for (name, kind) in listed.iter().rev() {
                 let inner = folder.join(name);
-                if *kind == Kind::Folder && !never_walked(&inner, self.links) {
+                if *kind == Kind::Folder && !PathPolicy::never_walked(&inner, self.links) {
                     pending.push((inner, depth + 1));
                 }
             }
@@ -862,7 +791,7 @@ fn models_in<'a>(dir: &ScanDir, listed: &'a [Known]) -> Vec<&'a str> {
             let directly = file
                 .parent()
                 .is_some_and(|parent| normalised(parent) == folder);
-            is_at_or_inside(file, &dir.path) && (dir.subfolders || own || directly)
+            PathPolicy::is_at_or_inside(file, &dir.path) && (dir.subfolders || own || directly)
         })
         .map(|known| known.name.as_str())
         .collect()
@@ -1057,12 +986,12 @@ pub(crate) fn status_with(
     has_models: bool,
     open: &mut dyn FnMut(&Path) -> Opened,
 ) -> Status {
-    if is_private(folder) {
+    if PathPolicy::is_private(folder) {
         return Status::Unreadable;
     }
     // A drive letter with no device now (a network drive not connected):
     // gone, from the table, never opened.
-    if crate::library::browse::without_device(folder) {
+    if PathPolicy::without_device(folder) {
         return Status::Missing;
     }
     let mut opens = 0;
@@ -1077,7 +1006,7 @@ pub(crate) fn status_with(
         if opens >= OPENS {
             break;
         }
-        if is_private(&inner) {
+        if PathPolicy::is_private(&inner) {
             continue;
         }
         opens += 1;

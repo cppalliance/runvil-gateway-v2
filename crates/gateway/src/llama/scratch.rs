@@ -134,3 +134,17 @@ pub(crate) fn release_list(from: u32, to: u32, size: usize) -> Vec<serde_json::V
         })
         .collect()
 }
+
+/// A value that is not valid Unicode, for testing non-UTF-8 environment variables.
+pub(crate) fn not_text() -> std::ffi::OsString {
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStringExt as _;
+        std::ffi::OsString::from_wide(&[0x0064, 0xD800])
+    }
+    #[cfg(not(windows))]
+    {
+        use std::os::unix::ffi::OsStringExt as _;
+        std::ffi::OsString::from_vec(vec![b'd', 0xFF])
+    }
+}

@@ -80,7 +80,7 @@ pub(crate) struct Staging {
     /// The settings in effect, the file as written among them: what runs.
     pub(crate) live: Arc<crate::settings::live::Live>,
     /// The log's hidden values: keys applied join them (S-3.15).
-    pub(crate) secrets: crate::log::Secrets,
+    pub(crate) secrets: gateway_platform::Secrets,
     /// The change log (E-1.19).
     pub(crate) change_log: Arc<crate::settings::change_log::ChangeLog>,
 }
@@ -247,7 +247,7 @@ pub(crate) fn read(settings_file: &Path, saved: &[String]) -> Result<Map<String,
 /// private folder is never read, nor one over 1 MiB.
 pub(crate) fn read_text(settings_file: &Path) -> Result<(String, Table), String> {
     crate::settings::settings_file_place(settings_file).map_err(|refused| refused.to_string())?;
-    let text = crate::settings::folders::read_capped(settings_file)
+    let text = gateway_platform::PathPolicy::read_capped(settings_file)
         .map_err(|error| format!("cannot read it: {error}"))?;
     let table: Table = text
         .parse()
@@ -497,7 +497,7 @@ fn add(found: &mut Vec<Variable>, name: &str, setting: Option<String>) {
 /// device now, or over 1 MiB, S-2.18) or is not TOML (its start-up check
 /// names that).
 pub(crate) fn references_in(settings_file: &Path) -> Vec<(String, String)> {
-    let Ok(text) = crate::settings::folders::read_capped(settings_file) else {
+    let Ok(text) = gateway_platform::PathPolicy::read_capped(settings_file) else {
         return Vec::new();
     };
     let Ok(document) = text.parse::<Table>() else {
@@ -679,7 +679,7 @@ impl HfCachePlaces {
             exists,
             writable,
             free_bytes: if exists {
-                crate::system::free_space(&self.home_dir)
+                gateway_platform::free_space(&self.home_dir)
             } else {
                 None
             },

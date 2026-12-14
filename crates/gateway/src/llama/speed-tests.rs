@@ -335,7 +335,7 @@ async fn s21_25_readings_not_recorded_by_monitor() {
     // outside test `s21_25_speed_lines_for_a_loaded_model` checks the
     // monitor's rows); only `/metrics` is asked while nothing runs.
     let (port, fake) = fake_server().await;
-    let monitor = crate::log::monitor::Monitor::new(true, crate::log::Secrets::default());
+    let monitor = crate::log::monitor::Monitor::new(true, gateway_platform::Secrets::default());
     let mut tracker = Tracker::default();
     let client = super::client().unwrap();
     for _ in 0..2 {
@@ -367,10 +367,10 @@ async fn s2_23_stats_interval_seconds_read_and_changed_at_once_by_an_apply() {
     let gate = crate::http::tests::gate(true);
     assert_eq!(gate.speed.seconds(), 10);
     let live = Live::new(default);
-    take_effect(&gate, &live, off, &crate::log::Secrets::default());
+    take_effect(&gate, &live, off, &gateway_platform::Secrets::default());
     assert_eq!(gate.speed.seconds(), 0);
     let three = read(&format!("{head}[local]\nstats_interval_seconds = 3\n"));
-    take_effect(&gate, &live, three, &crate::log::Secrets::default());
+    take_effect(&gate, &live, three, &gateway_platform::Secrets::default());
     assert_eq!(gate.speed.seconds(), 3);
 }
 

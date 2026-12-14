@@ -26,14 +26,11 @@
 //! job included. The stay itself has no time limit (D-135); every wait in
 //! it has one.
 
-use crate::discovery;
-use crate::discovery::InstanceLock;
 use crate::llama::manage::Job;
 use crate::llama::manage::JobState;
 use crate::llama::manage::Operation;
 use crate::progress::Progress;
 use crate::startup::StartError;
-use crate::startup::causes;
 use crate::startup::cli::Launch;
 use crate::startup::places::Places;
 use crate::startup::registry::Registry;
@@ -41,7 +38,7 @@ use crate::startup::stop::Stop;
 use crate::startup::tray;
 use crate::startup::tray::LOOK_EVERY;
 use crate::startup::tray::Tray;
-use std::fs::File;
+use gateway_platform::{InstanceGuard, InstanceLock, causes};
 use std::io;
 use std::path::Path;
 use std::sync::Arc;
@@ -143,7 +140,7 @@ async fn icon_gone(tray: &Tray) {
 /// then, once `job`, the llama.cpp job, is not running
 /// ([`llama_job_ended`], at most [`LLAMA_JOB_WAIT`]), the instance lock
 /// in `lock` is let go.
-pub(crate) async fn let_go(places: &Places, lock: &mut Option<File>, job: Option<&Job>) {
+pub(crate) async fn let_go(places: &Places, lock: &mut Option<InstanceGuard>, job: Option<&Job>) {
     crate::startup::finish(places);
     if let Some(job) = job {
         llama_job_ended(job, LLAMA_JOB_WAIT).await;
@@ -191,7 +188,7 @@ pub(crate) async fn llama_job_ended(job: &Job, limit: Duration) {
 pub(crate) async fn taken_elsewhere(path: &Path, every: Duration) {
     let mut warned = false;
     loop {
-        match discovery::take_instance_lock(path) {
+        match gateway_platform::take_instance_lock(path) {
             Ok(InstanceLock::Held(file)) => drop(file),
             Ok(InstanceLock::HeldElsewhere) => return,
             Err(error) if !warned => {
@@ -219,7 +216,7 @@ pub(super) async fn bind_failed(
     launch: Launch,
     places: &Places,
     registry: Arc<dyn Registry>,
-    (shown, lock): (&mut Option<Tray>, &mut Option<File>),
+    (shown, lock): (&mut Option<Tray>, &mut Option<InstanceGuard>),
 ) -> Result<(), StartError> {
     if !tray::shows_tray(launch) {
         return Err(error);

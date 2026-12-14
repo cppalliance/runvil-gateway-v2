@@ -19,7 +19,7 @@ use crate::library::disk::followable;
 use crate::library::disk::ollama;
 use crate::library::disk::ollama::OllamaModel;
 use crate::library::file_title;
-use crate::settings::protected::never_walked;
+use gateway_platform::PathPolicy;
 use std::collections::HashSet;
 use std::path::Path;
 use std::path::PathBuf;
@@ -45,11 +45,11 @@ pub(crate) fn existing(folders: &[PathBuf], links: &Path) -> Vec<PathBuf> {
     let mut seen = HashSet::new();
     folders
         .iter()
-        .filter(|folder| followable(folder) && !never_walked(folder, links))
+        .filter(|folder| followable(folder) && !PathPolicy::never_walked(folder, links))
         .filter(|folder| {
             std::fs::canonicalize(folder)
                 .ok()
-                .filter(|real| real.is_dir() && !never_walked(real, links))
+                .filter(|real| real.is_dir() && !PathPolicy::never_walked(real, links))
                 .is_some_and(|real| seen.insert(real))
         })
         .cloned()
@@ -280,7 +280,7 @@ fn walk(folder: &Path, links: &Path, depth: usize, found: &mut Vec<FolderModel>)
     }
     for (name, kind) in &listed {
         let inner = folder.join(name);
-        if *kind == Kind::Folder && !never_walked(&inner, links) {
+        if *kind == Kind::Folder && !PathPolicy::never_walked(&inner, links) {
             walk(&inner, links, depth + 1, found);
         }
     }

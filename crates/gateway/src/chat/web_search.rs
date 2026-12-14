@@ -39,7 +39,7 @@ pub(crate) struct Search {
 impl Search {
     /// No search yet.
     pub(crate) fn new() -> Result<Self, String> {
-        let client = crate::llama::github::outside_client()
+        let client = gateway_platform::outside_client()
             .no_gzip()
             .no_brotli()
             .no_deflate()
@@ -166,8 +166,8 @@ use crate::chat::upstream::read_bounded;
 use crate::download::hub::MAX_REDIRECTS;
 use crate::download::hub::redirect;
 use crate::download::hub::same_place;
-use crate::startup::causes;
 use axum::http::HeaderValue;
+use gateway_platform::causes;
 use reqwest::Url;
 use std::time::Duration;
 /// The header that carries the key.

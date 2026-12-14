@@ -7,10 +7,10 @@ use super::Setup;
 use super::measure::Os;
 use super::measure::Own;
 use crate::library::Library;
-use crate::library::browse::Fake;
 use crate::library::browse::Folders;
 use crate::llama::models::Models;
 use crate::llama::scratch::Scratch;
+use gateway_platform::test_support::FakeDrives as Fake;
 use serde_json::Value;
 use std::ffi::OsString;
 use std::fs;
@@ -99,7 +99,7 @@ fn library_asking(
         .unwrap()
         .with_folders(Folders {
             home,
-            drives: Arc::new(Fake::here()),
+            drives: Fake::here().into_drives(),
             list_drives: false,
         })
         .with_caches(setup);
@@ -365,7 +365,7 @@ async fn s19_35_system_disk_bytes_are_the_hugging_face_bytes_on_the_system_drive
     let scratch = Scratch::new("s19_35_system_disk_bytes");
     let h = home(&scratch);
     write(&h.join(r".cache\huggingface\hub\models--a--b\blobs\x"), 20);
-    let letter = crate::library::browse::drive_letter(scratch.path()).unwrap();
+    let letter = gateway_platform::Drives::drive_letter(scratch.path()).unwrap();
     let here = library(
         &scratch,
         &[("SystemDrive", PathBuf::from(format!("{letter}:")))],

@@ -16,6 +16,7 @@
 
 use crate::download::list::RepoFile;
 use crate::library::disk::hf_cache::cache_copy;
+use gateway_platform::atomic_save as save;
 use serde::Deserialize;
 use serde::Serialize;
 use std::fs;
@@ -58,9 +59,6 @@ fn listed(file: &RepoFile) -> RecordFile {
     }
 }
 
-/// Writes a file through a new file beside it and a rename, the one safe
-/// save the Gateway uses for its records and marks.
-pub(crate) use crate::discovery::save;
 /// Writes the record of the model `files` and the projector `mmproj` for
 /// `quant` in `repo_dir`, making the folder; a failure is only logged
 /// (S-18.6).

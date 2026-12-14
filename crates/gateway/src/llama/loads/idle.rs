@@ -47,7 +47,7 @@ pub(super) fn prepare(name: &str, facts: &SaveFacts) -> Prepared {
     let fingerprint = Fingerprint::of(name, &facts.file, &facts.program, &facts.args);
     Prepared {
         header: crate::library::gguf::read(&facts.file),
-        free: fingerprint.folder().and_then(crate::system::free_space),
+        free: fingerprint.folder().and_then(gateway_platform::free_space),
         fingerprint,
     }
 }
@@ -714,7 +714,7 @@ pub(crate) async fn unload(gate: Arc<Gate>, request: Request) -> Result<Done, Ap
     Ok(Done::with(&name))
 }
 
-use crate::system::cards::Card;
+use gateway_platform::Card;
 /// The built-in default embedding model's Hugging Face name (R-63).
 pub(crate) const DEFAULT_NAME: &str = "unsloth/bge-small-en-v1.5";
 

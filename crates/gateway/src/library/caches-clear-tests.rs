@@ -7,7 +7,6 @@ use super::Setup;
 use super::measure::Os;
 use super::measure::Own;
 use crate::library::Library;
-use crate::library::browse::Fake;
 use crate::library::browse::Folders;
 use crate::library::disk::others::OtherApps;
 use crate::library::disk::scan::ScanDir;
@@ -17,6 +16,7 @@ use crate::llama::models::Models;
 use crate::llama::models::State;
 use crate::llama::scratch::Scratch;
 use crate::settings::LocalModel;
+use gateway_platform::test_support::FakeDrives as Fake;
 use serde_json::Value;
 use std::fs;
 use std::path::Path;
@@ -82,7 +82,7 @@ pub(super) fn made(
         .unwrap()
         .with_folders(Folders {
             home,
-            drives: Arc::new(Fake::here()),
+            drives: Fake::here().into_drives(),
             list_drives: false,
         })
         .with_caches(setup);

@@ -19,14 +19,13 @@
 //! each place passed over ([`passed_over_lines`]), never anything in it.
 //! [`read_settings`] reads the file and writes the first-run files.
 
-use crate::log::Secrets;
 use crate::settings;
 use crate::settings::profiles::Selection;
-use crate::settings::protected::is_private;
 use crate::startup::StartError;
 use crate::startup::places::Places;
 use crate::startup::registry;
 use crate::startup::registry::Registry;
+use gateway_platform::{PathPolicy, Secrets, atomic_create_new};
 use std::ffi::OsString;
 use std::path::Path;
 use std::path::PathBuf;
@@ -80,7 +79,7 @@ pub(crate) fn passed_over_lines(places: &[PathBuf]) -> Vec<String> {
 /// Whether the settings file `path` is refused from its text: another
 /// computer or a device (S-2.18), or another app's private folder (S-2.19).
 fn refused_by_text(path: &Path) -> bool {
-    settings::is_network_path(&path.to_string_lossy()) || is_private(path)
+    PathPolicy::is_network_path(&path.to_string_lossy()) || PathPolicy::is_private(path)
 }
 
 /// Where to look, as the environment gives it.
@@ -171,7 +170,7 @@ impl Candidates {
             ),
         ] {
             let Some(path) = path else { continue };
-            if settings::untouchable(&path) || is_private(&path) {
+            if PathPolicy::untouchable(&path) || PathPolicy::is_private(&path) {
                 passed_over.push(path);
             } else if is_file(&path) {
                 return (Some((path, how)), passed_over);
@@ -428,7 +427,7 @@ fn first_run_speech(registry: &dyn Registry) -> settings::Speech {
 fn first_run_state(places: &Places, pid: u32) {
     let path = places.state_file();
     let text = settings::first_run_state_text();
-    match settings::create_new(&path, &Places::first_run_temp(&path, pid), text.as_bytes()) {
+    match atomic_create_new(&path, &Places::first_run_temp(&path, pid), text.as_bytes()) {
         Ok(true) => tracing::info!("wrote the first-run profile selection {}", path.display()),
         Ok(false) => {}
         Err(error) => tracing::warn!("cannot write {}: {error}", path.display()),

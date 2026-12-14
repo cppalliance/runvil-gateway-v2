@@ -2,7 +2,6 @@
 //! `<home>/.runvil`, staging through the real staging code.
 
 use crate::llama::scratch::Scratch;
-use crate::log::Secrets;
 use crate::progress::Progress;
 use crate::settings::apply as write;
 use crate::settings::apply::Applied;
@@ -22,6 +21,7 @@ use crate::settings::store::Raw;
 use crate::settings::store::Store;
 use crate::startup::places::HOME_VARIABLE;
 use crate::startup::places::Places;
+use gateway_platform::Secrets;
 use serde_json::Value;
 use serde_json::json;
 use std::ffi::OsString;

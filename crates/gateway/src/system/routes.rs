@@ -15,11 +15,11 @@ use crate::http::registry::operation::Marks;
 use crate::http::registry::operation::Operation;
 use crate::http::registry::operation::Tag;
 use crate::http::registry::operation::schema;
-use crate::system::Report;
 use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::response::Response;
 use futures_util::future::BoxFuture;
+use gateway_platform::Report;
 use linkme::distributed_slice;
 use std::sync::Arc;
 #[distributed_slice(ROUTES)]

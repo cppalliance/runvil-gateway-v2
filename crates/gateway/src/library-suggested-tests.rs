@@ -1,7 +1,6 @@
 //! Stand-in LM Studio and Ollama folders made inside each test's own
 //! temporary folder; the real ones are never named.
 
-use super::browse::Fake;
 use super::browse::Folders;
 use super::browse::Setup;
 use super::browse::tests::real;
@@ -13,11 +12,11 @@ use super::disk::others::OtherApps;
 use super::is_weights;
 use super::suggested;
 use crate::llama::scratch::Scratch;
+use gateway_platform::test_support::FakeDrives as Fake;
 use std::ffi::OsString;
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
-use std::sync::Arc;
 fn touch(root: &Path, path: &str) {
     let place = path
         .split('/')
@@ -30,7 +29,7 @@ fn setup(home: &Path, apps: OtherApps) -> Setup {
     Setup {
         folders: Folders {
             home: home.to_path_buf(),
-            drives: Arc::new(Fake::here()),
+            drives: Fake::here().into_drives(),
             list_drives: false,
         },
         cache: None,

@@ -20,7 +20,6 @@ use crate::http::registry::operation::Parameter;
 use crate::http::registry::operation::Tag;
 use crate::http::registry::operation::schema;
 use crate::llama::models::ModelKind;
-use crate::progress::HEARTBEAT;
 use crate::progress::status::Status;
 use crate::progress::status::build;
 use crate::progress::status::entry;
@@ -32,6 +31,7 @@ use axum::http::header::CACHE_CONTROL;
 use axum::http::header::CONTENT_TYPE;
 use axum::response::Response;
 use futures_util::future::BoxFuture;
+use gateway_platform::HEARTBEAT;
 use linkme::distributed_slice;
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -138,7 +138,7 @@ fn status(gate: Arc<Gate>, request: Request) -> BoxFuture<'static, Response> {
 /// `Content-Length`: it never ends by itself.
 fn progress(gate: Arc<Gate>, _: Request) -> BoxFuture<'static, Response> {
     Box::pin(async move {
-        let events = gate.progress.events(&gate.stop, HEARTBEAT);
+        let events = gate.progress.events(gate.stop.watch(), HEARTBEAT);
         let mut response = Response::new(Body::from_stream(events));
         let headers = response.headers_mut();
         headers.insert(CONTENT_TYPE, HeaderValue::from_static("text/event-stream"));

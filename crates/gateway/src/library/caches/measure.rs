@@ -12,9 +12,7 @@
 
 use crate::library::disk::followable_where;
 use crate::library::disk::plain;
-use crate::settings::protected::is_at_or_inside;
-use crate::settings::protected::is_private;
-use crate::settings::protected::never_walked;
+use gateway_platform::PathPolicy;
 use std::fs;
 use std::path::Component;
 use std::path::Path;
@@ -38,7 +36,7 @@ impl Judge<'_> {
     /// judged by its stored target first.
     pub(crate) fn may_touch(&self, path: &Path) -> bool {
         path.is_absolute()
-            && !never_walked(path, self.links)
+            && !PathPolicy::never_walked(path, self.links)
             && (self.local)(path)
             && followable_where(path, self.local)
     }
@@ -73,19 +71,25 @@ impl Named {
 
     /// Whether `path` is this place.
     fn is(&self, path: &Path) -> bool {
-        self.forms
-            .iter()
-            .any(|form| is_at_or_inside(path, form) && is_at_or_inside(form, path))
+        self.forms.iter().any(|form| {
+            PathPolicy::is_at_or_inside(path, form) && PathPolicy::is_at_or_inside(form, path)
+        })
     }
 
     /// Whether `path` is inside this place, not the place itself.
     fn holds(&self, path: &Path) -> bool {
-        !self.is(path) && self.forms.iter().any(|form| is_at_or_inside(path, form))
+        !self.is(path)
+            && self
+                .forms
+                .iter()
+                .any(|form| PathPolicy::is_at_or_inside(path, form))
     }
 
     /// Whether this place is `folder` or inside it.
     fn within(&self, folder: &Path) -> bool {
-        self.forms.iter().any(|form| is_at_or_inside(form, folder))
+        self.forms
+            .iter()
+            .any(|form| PathPolicy::is_at_or_inside(form, folder))
     }
 }
 
@@ -136,7 +140,7 @@ pub(crate) fn judged(
 ) -> Root {
     let p = folder.display();
     // Another app's private folder or link folder, from the text: left out.
-    if is_private(folder) || never_walked(folder, judge.links) {
+    if PathPolicy::is_private(folder) || PathPolicy::never_walked(folder, judge.links) {
         return Root::Away;
     }
     if !folder.is_absolute() {
@@ -162,7 +166,10 @@ pub(crate) fn judged(
     let Some(real) = fs::canonicalize(folder).ok().and_then(|real| plain(&real)) else {
         return Root::Blocked(shown, format!("Cache root cannot be resolved: {p}"));
     };
-    if is_private(&real) || never_walked(&real, judge.links) || !(judge.local)(&real) {
+    if PathPolicy::is_private(&real)
+        || PathPolicy::never_walked(&real, judge.links)
+        || !(judge.local)(&real)
+    {
         return Root::Away;
     }
     if too_close(&real) {
@@ -322,7 +329,7 @@ fn counted(
     if kind.is_symlink() {
         Some(0)
     } else if kind.is_dir() {
-        if never_walked(&path, links) {
+        if PathPolicy::never_walked(&path, links) {
             return None;
         }
         if depth <= DEPTH {
@@ -350,7 +357,7 @@ pub(crate) fn entries(root: &Path, links: &Path, deadline: Instant) -> Listed {
             continue;
         };
         let path = entry.path();
-        if kind.is_symlink() || (kind.is_dir() && never_walked(&path, links)) {
+        if kind.is_symlink() || (kind.is_dir() && PathPolicy::never_walked(&path, links)) {
             continue;
         }
         let size = if kind.is_dir() {
@@ -562,7 +569,7 @@ pub(crate) struct Env<'a> {
 /// `a` and `b` are the same place, from their text (letter case ignored on
 /// Windows).
 pub(crate) fn same(a: &Path, b: &Path) -> bool {
-    is_at_or_inside(a, b) && is_at_or_inside(b, a)
+    PathPolicy::is_at_or_inside(a, b) && PathPolicy::is_at_or_inside(b, a)
 }
 
 /// `folders` each once, in order.

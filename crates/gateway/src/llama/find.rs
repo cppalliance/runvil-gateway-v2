@@ -6,8 +6,7 @@
 //! finds nothing is an error, with no fallback.
 
 use self as record;
-use crate::settings::is_network_path;
-use crate::settings::network_path_problem;
+use gateway_platform::{Hardware, PathPolicy, PlatformError, atomic_save};
 use std::ffi::OsStr;
 use std::path::Path;
 use std::path::PathBuf;
@@ -75,7 +74,7 @@ pub(crate) struct Lookup<'a> {
 /// with no device now (a network drive not connected, which looking at
 /// would reconnect). Such a place is simply not there.
 fn may_look(place: &Path) -> bool {
-    !is_network_path(&place.to_string_lossy()) && !crate::library::browse::without_device(place)
+    !PathPolicy::is_network_path(&place.to_string_lossy()) && !PathPolicy::without_device(place)
 }
 
 /// Looks for the program as S-13.1 says.
@@ -114,8 +113,11 @@ pub(crate) fn find(lookup: &Lookup<'_>) -> Found {
 /// `RUNVIL_LLAMA_SERVER`: a file, or a folder searched in `<dir>/`,
 /// `<dir>/build/bin/` and `<dir>/build/bin/Release/`.
 fn from_variable(named: &Path) -> Found {
-    if is_network_path(&named.to_string_lossy()) {
-        return Found::Error(network_path_problem("RUNVIL_LLAMA_SERVER", named));
+    if PathPolicy::is_network_path(&named.to_string_lossy()) {
+        return Found::Error(PathPolicy::network_path_problem(
+            "RUNVIL_LLAMA_SERVER",
+            named,
+        ));
     }
     if !may_look(named) {
         return Found::Error(format!(
@@ -142,7 +144,6 @@ fn from_variable(named: &Path) -> Found {
         )
 }
 
-use crate::system::hardware::Hardware;
 /// The value that asks for the automatic choice.
 pub(crate) const AUTO: &str = "auto";
 
@@ -289,8 +290,8 @@ pub(crate) fn automatic(hardware: &Hardware, platform: Platform) -> Choice {
     }
 }
 
-use crate::llama::github::Asset;
 use crate::llama::github::Release;
+use gateway_platform::GitHubAsset as Asset;
 /// Where a version goes in a `<system>` part.
 const VERSION: &str = "{v}";
 
@@ -556,11 +557,11 @@ pub(crate) fn read(folder: &Path) -> Option<Record> {
 }
 
 /// Writes `record` in `folder` through a new file and a rename
-/// ([`crate::discovery::save`]), so a stop half-way never leaves half a
+/// ([`gateway_platform::atomic_save`]), so a stop half-way never leaves half a
 /// record.
 pub(crate) fn write(folder: &Path, record: &Record) -> io::Result<()> {
     let text = serde_json::to_vec_pretty(record).map_err(io::Error::other)?;
-    crate::discovery::save(&folder.join(RECORD_FILE), &text)
+    atomic_save(&folder.join(RECORD_FILE), &text).map_err(PlatformError::into_io)
 }
 
 /// `when` as UTC `YYYY-MM-DDTHH:MM:SSZ`.

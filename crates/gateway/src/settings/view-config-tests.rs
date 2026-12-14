@@ -162,7 +162,7 @@ fn s2_6_a_file_that_cannot_be_read_gives_the_reason_without_a_value() {
 fn s2_6_a_file_over_1_mib_is_not_read() {
     let scratch = file("over-cap", "config-version = 0\n");
     let mut text = String::from("config-version = 0\n");
-    text.push_str(&"#".repeat(crate::settings::folders::READ_CAP));
+    text.push_str(&"#".repeat(gateway_platform::PathPolicy::READ_CAP));
     fs::write(scratch.join("gateway.toml"), text).unwrap();
     let refused = read(&scratch.join("gateway.toml"), &[]).unwrap_err();
     assert_eq!(refused, "cannot read it: the file is larger than 1 MiB");
@@ -173,16 +173,15 @@ fn s2_6_a_file_over_1_mib_is_not_read() {
 fn s2_6_s2_18_a_file_on_a_refused_drive_is_never_touched() {
     use std::path::{Path, PathBuf};
 
-    use crate::library::browse::{Fake, REMOTE, StandIn};
-    let mut fake = Fake::here();
-    fake.drives.push((
+    use gateway_platform::test_support::FakeDrives;
+    let mut fake = FakeDrives::here();
+    fake.push_remote(
         'Z',
-        Some(r"\Device\LanmanRedirector\;Z:0001\server\share".to_owned()),
-        REMOTE,
-        PathBuf::from(r"Z:\"),
-    ));
+        r"\Device\LanmanRedirector\;Z:0001\server\share",
+        r"Z:\",
+    );
     let no_device = fake.no_device_letter();
-    let _stand_in = StandIn::put(std::sync::Arc::new(fake));
+    let _stand_in = fake.install();
     for written in [r"Z:\gateway.toml", r"\\server\share\gateway.toml"] {
         let refused = read(Path::new(written), &[]).unwrap_err();
         assert!(

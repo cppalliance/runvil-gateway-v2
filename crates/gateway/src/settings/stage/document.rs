@@ -736,7 +736,7 @@ pub(crate) fn log_level_set_by(
     disk: &toml::Table,
     var_os: &dyn Fn(&str) -> Option<std::ffi::OsString>,
 ) -> bool {
-    let decides = crate::log::set_by_environment(var_os("RUST_LOG").as_deref());
+    let decides = gateway_platform::set_by_environment(var_os("RUST_LOG").as_deref());
     let shown = config::object(disk, &|text| text.to_owned());
     decides && at(sent, LOG_LEVEL) != at(&shown, LOG_LEVEL)
 }

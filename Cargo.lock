@@ -823,8 +823,8 @@ dependencies = [
  "clap",
  "dirs",
  "dotenvy",
- "flate2",
  "futures-util",
+ "gateway-platform",
  "hmac",
  "hyper",
  "hyper-util",
@@ -838,7 +838,6 @@ dependencies = [
  "serde_json",
  "sha2",
  "subtle",
- "tar",
  "thiserror",
  "time",
  "tokio",
@@ -884,6 +883,31 @@ dependencies = [
  "sha2",
  "thiserror",
  "tokio",
+ "zip",
+]
+
+[[package]]
+name = "gateway-platform"
+version = "0.4.0-dev"
+dependencies = [
+ "base64 0.23.1",
+ "flate2",
+ "futures-util",
+ "hyper",
+ "hyper-util",
+ "rand 0.10.4",
+ "reqwest",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tar",
+ "thiserror",
+ "time",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "windows-sys 0.61.2",
  "zip",
 ]
 

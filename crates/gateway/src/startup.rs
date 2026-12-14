@@ -40,7 +40,6 @@
 pub(crate) mod cli;
 pub(crate) mod config_file;
 pub(crate) mod connections;
-pub(crate) mod detached;
 pub(crate) mod diagnostics;
 pub(crate) mod hand_off;
 mod home_network;
@@ -60,19 +59,14 @@ use self::services as svc;
 use self::services::hf_area;
 use self::services::start_up;
 use self::stop::Stop;
-use crate::discovery;
-use crate::discovery::DiscoveryError;
-use crate::discovery::InstanceLock;
-use crate::discovery::Published;
 use crate::http;
-use crate::log::Level;
-use crate::log::Secrets;
-use crate::log::Sink;
 use crate::progress::Progress;
 use crate::settings::SettingsError;
-use std::error::Error;
+use gateway_platform::{
+    InstanceGuard, InstanceLock, Level, PlatformError, Published, Secrets, Sink, causes, publish,
+    sweep_orphans, take_instance_lock, withdraw,
+};
 use std::fs;
-use std::fs::File;
 use std::io;
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -108,7 +102,8 @@ pub(crate) enum StartError {
         /// The lock file.
         path: PathBuf,
         /// Why.
-        source: io::Error,
+        #[source]
+        source: PlatformError,
     },
     /// The async runtime could not start.
     #[error("cannot start the async runtime")]
@@ -129,7 +124,7 @@ pub(crate) enum StartError {
     LocalAddress(#[source] io::Error),
     /// The discovery file could not be written.
     #[error(transparent)]
-    Discovery(#[from] DiscoveryError),
+    Discovery(#[from] PlatformError),
     /// The route table could not be built (R-25): two routes one request
     /// could reach, or a pattern that is not valid.
     #[error(transparent)]
@@ -161,18 +156,6 @@ pub(crate) enum StartError {
     ServerEnded(String),
 }
 
-/// `error` and each of its causes, joined by `: `.
-pub(crate) fn causes(error: &dyn Error) -> String {
-    let mut text = error.to_string();
-    let mut source = error.source();
-    while let Some(cause) = source {
-        text.push_str(": ");
-        text.push_str(&cause.to_string());
-        source = cause.source();
-    }
-    text
-}
-
 /// Makes the run folder and takes the instance lock (S-1.1 step 2), before
 /// the log is touched (D-105): logging starts ([`Sink::start`]) only once
 /// the lock is held.
@@ -183,21 +166,38 @@ pub(crate) fn claim(places: &Places) -> Result<InstanceLock, StartError> {
             source,
         })
         .and_then(|()| {
-            discovery::take_instance_lock(&places.instance_lock).map_err(|source| {
-                StartError::Lock {
-                    path: places.instance_lock.clone(),
-                    source,
-                }
+            take_instance_lock(&places.instance_lock).map_err(|source| StartError::Lock {
+                path: places.instance_lock.clone(),
+                source,
             })
         })
 }
 
 /// Starts logging into `sink` for this launch, which holds the instance
-/// lock (S-1.1 step 3), and logs `notes` (problems met before) after the
-/// problems met starting it.
+/// lock (S-1.1 step 3), sweeps orphaned temporary files in the Gateway's
+/// state and run folders, and logs `notes` after any startup log problems.
 pub(crate) fn start_logging(sink: &Sink, places: &Places, notes: &[String]) {
-    for problem in sink.start(places).iter().chain(notes) {
+    for problem in sink
+        .start(&places.logs_dir, &places.log_file)
+        .iter()
+        .chain(notes)
+    {
         tracing::warn!("{problem}");
+    }
+    sweep_startup_orphans(places);
+}
+
+fn sweep_startup_orphans(places: &Places) {
+    let mut swept = sweep_orphans(&places.state_dir, false)
+        + sweep_orphans(&places.run_dir, true)
+        + sweep_orphans(&places.cloudflared_dir(), false);
+    if let Some(parent) = places.settings_file.parent()
+        && parent != places.state_dir
+    {
+        swept += sweep_orphans(parent, false);
+    }
+    if swept > 0 {
+        tracing::info!("removed {swept} leftover temporary file(s) from an interrupted run");
     }
 }
 
@@ -206,7 +206,7 @@ pub(crate) fn start_logging(sink: &Sink, places: &Places, notes: &[String]) {
 /// must be on.
 pub(crate) fn serve(
     places: &Places,
-    lock: File,
+    lock: InstanceGuard,
     (secrets, level): (&Secrets, &Level),
     (launch, profile): (Launch, Option<String>),
 ) -> ExitCode {
@@ -320,7 +320,7 @@ async fn stop_asked(stop: &Stop) {
 /// The stop's last step here (S-1.24): `gateway.json` is removed. The icon
 /// goes after, as the process exits ([`serve`]; 12.10).
 fn finish(places: &Places) {
-    if let Err(error) = discovery::withdraw(places, std::process::id()) {
+    if let Err(error) = withdraw(&places.discovery_file, std::process::id()) {
         tracing::warn!("{}", causes(&error));
     }
 }
@@ -364,7 +364,7 @@ async fn serving(
     places: &Places,
     (secrets, level): (&Secrets, &Level),
     (launch, profile): (Launch, Option<&str>),
-    (shown, lock): (&mut Option<self::tray::Tray>, &mut Option<File>),
+    (shown, lock): (&mut Option<self::tray::Tray>, &mut Option<InstanceGuard>),
 ) -> Result<(), StartError> {
     let (pid, registry) = (std::process::id(), self::registry::for_this_run());
     let (settings, places) =
@@ -384,7 +384,7 @@ async fn serving(
     };
     let address = listener.local_addr().map_err(StartError::LocalAddress)?;
     let key_text = settings.api_key.as_str();
-    let published = Published::new(address.port(), key_text, pid, SystemTime::now())?;
+    let published = Published::new(address.port(), key_text, pid, SystemTime::now(), VERSION)?;
     let (stop, progress) = (Stop::new(), Progress::new());
     let (models, system, library, loader, loads, token, downloads, manage) =
         svc::services(places, settings, secrets, &progress, &start_up_models)?;
@@ -423,7 +423,7 @@ async fn serving(
         self::home_network::listen(settings.home_network, address, self::home_network::address)
             .await;
     let (close, mut server) = self::home_network::spawn((listener, app), home, &gate)?;
-    discovery::publish(places, &published)?;
+    publish(&places.discovery_file, &published)?;
     svc::serving_started(&gate, settings);
     tracing::info!("runvil-gateway {VERSION} serving on http://{address}");
     let port = address.port();

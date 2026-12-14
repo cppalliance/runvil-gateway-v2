@@ -7,7 +7,7 @@ use super::warm_up_samples;
 use super::*;
 use crate::llama::scratch::Scratch;
 use crate::progress::Progress;
-use crate::progress::Summary;
+use gateway_platform::Summary;
 use std::cell::Cell;
 use std::path::Path;
 use std::path::PathBuf;

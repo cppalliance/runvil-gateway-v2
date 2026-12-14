@@ -18,6 +18,7 @@
 //! version whose checksum fails gets no record, so it never becomes a
 //! model.
 
+use crate::download::CANCELLED;
 use crate::download::fetch;
 use crate::download::fetch::part_path;
 use crate::download::hub::Hub;
@@ -36,8 +37,8 @@ use crate::downloads::job::Jobs;
 use crate::downloads::job::Status;
 use crate::library::Library;
 use crate::library::found;
-use crate::llama::server::CANCELLED;
 use crate::settings::LocalModel;
+use gateway_platform::free_space;
 use std::cell::OnceCell;
 use std::fmt;
 use std::fs;
@@ -294,7 +295,7 @@ async fn fetch_all(
         sum.saturating_add(part.map_or(0, |part| file.size - part))
     });
     job.set_sizes(on_disk(&have), total);
-    if let Some(free) = crate::system::free_space(&work.models_dir) {
+    if let Some(free) = free_space(&work.models_dir) {
         let folder =
             std::path::absolute(&work.models_dir).unwrap_or_else(|_| work.models_dir.clone());
         if let Some(refusal) = space_refusal(&repo, need, &folder, free) {

@@ -8,13 +8,12 @@
 //! error follows, with trailing carriage returns and line feeds removed and
 //! invalid UTF-8 replaced. Every line, the first included, has keys hidden
 //! as it is written, with the log's rules and the values the Gateway knows
-//! then (S-3.15, [`crate::log::mask`]), and is kept in memory hidden too, so
+//! then (S-3.15, [`gateway_platform::mask`]), and is kept in memory hidden too, so
 //! load errors quote hidden lines. Both streams are read continuously,
 //! each on a thread of its own, so a model server that writes a lot never
 //! blocks.
 
-use crate::log::Secrets;
-use crate::log::mask::mask;
+use gateway_platform::{Secrets, mask};
 use std::collections::VecDeque;
 use std::fs;
 use std::fs::File;
@@ -252,7 +251,7 @@ mod tests {
         let output = Output::create(
             &path,
             "C:/llama-server.exe -m m.gguf",
-            &crate::log::Secrets::default(),
+            &super::Secrets::default(),
         );
         for n in 0..250 {
             output.add(&format!("line {n}\r\n"));
@@ -282,7 +281,7 @@ mod tests {
     fn s3_15_model_server_log_lines_masked_when_written() {
         let scratch = Scratch::new("output-masked");
         let path = scratch.path().join("llama-m-2.log");
-        let secrets = crate::log::Secrets::default();
+        let secrets = super::Secrets::default();
         secrets.hide("Gw7plainGatewayKey");
         let output = Output::create(
             &path,

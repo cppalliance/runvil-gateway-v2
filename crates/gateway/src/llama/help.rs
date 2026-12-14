@@ -15,7 +15,7 @@
 //! limit, or it prints nothing) leaves the options unknown, and the
 //! fallback of S-11.13 applies.
 
-use crate::llama::place::run_with_limit;
+use gateway_platform::run_with_limit;
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::Path;
@@ -193,7 +193,7 @@ fn read_from(command: Command, program: &Path, limit: Duration) -> Help {
     match run_with_limit(command, limit, OUTPUT_GRACE) {
         Ok((_, output)) if output.trim().is_empty() => unread("it printed nothing"),
         Ok((_, output)) => Help::parse(&output),
-        Err((reason, _)) => unread(&reason),
+        Err(error) => unread(&error.to_string()),
     }
 }
 

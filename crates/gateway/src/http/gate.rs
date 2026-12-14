@@ -35,7 +35,7 @@ pub(crate) struct Gate {
     /// The chat relay (`POST /v1/chat/completions`).
     pub(crate) chat: crate::chat::Relay,
     /// The computer and its cards (`GET /admin/system`, S-12.10).
-    pub(crate) system: Arc<crate::system::System>,
+    pub(crate) system: Arc<gateway_platform::System>,
     /// Every local model (`GET /admin/library`, S-9.7) and their
     /// details (`GET /admin/model-info`, S-9.17).
     pub(crate) library: Arc<crate::library::Library>,
@@ -61,11 +61,11 @@ pub(crate) struct Gate {
     pub(crate) view: Arc<crate::settings::view::View>,
     /// How much the log records (`[server] log_level`, E-1.23), changed at
     /// apply unless `RUST_LOG` decides.
-    pub(crate) log_level: crate::log::Level,
+    pub(crate) log_level: gateway_platform::Level,
     /// The Runvil cloud model sheet (`/admin/cloud-models`, S-16.29).
     pub(crate) sheets: Arc<crate::download::sheet::Sheets>,
     /// The logs the log routes read (`/admin/logs*`, S-21.2 to S-21.10).
-    pub(crate) logs: Arc<crate::log::sources::Logs>,
+    pub(crate) logs: Arc<gateway_platform::Logs>,
     /// The request monitor (`/admin/requests*`, S-21.14 to S-21.24).
     pub(crate) monitor: Arc<crate::log::monitor::Monitor>,
     /// The speed lines' interval (`[local] stats_interval_seconds`,

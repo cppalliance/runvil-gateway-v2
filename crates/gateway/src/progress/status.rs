@@ -10,9 +10,9 @@
 use crate::http::Gate;
 use crate::library::hide::hide_paths;
 use crate::library::hide::public_name;
-use crate::progress::Summary;
 use crate::progress::routes::Row;
 use crate::progress::routes::endpoints;
+use gateway_platform::Summary;
 use schemars::JsonSchema;
 use serde::Serialize;
 /// `GET /admin/status`'s body: the contract's minimum (C-7.2), the

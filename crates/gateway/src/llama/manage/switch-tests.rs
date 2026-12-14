@@ -13,7 +13,6 @@ use super::parse;
 use crate::llama::find as record;
 use crate::llama::find::Record;
 use crate::llama::find::Source;
-use crate::llama::github::Asset;
 use crate::llama::github::Release;
 use crate::llama::manage::DROPPED;
 use crate::llama::manage::JobState;
@@ -22,6 +21,7 @@ use crate::llama::manage::Operation;
 use crate::llama::manage::Start;
 use crate::llama::scratch::Scratch;
 use axum::http::StatusCode;
+use gateway_platform::GitHubAsset as Asset;
 use std::net::TcpListener;
 use std::time::Duration;
 fn asked(backend: &str) -> Asked {
@@ -275,7 +275,7 @@ async fn s13_32_s13_23_a_slow_hardware_look_keeps_the_kept_release() {
     std::fs::write(&program, "@echo off\r\n:loop\r\ngoto loop\r\n").unwrap();
     let mut manage =
         own(&scratch, &record("cpu", "auto")).with_update_limit(Duration::from_millis(300));
-    manage.environment.tools.nvidia.variable = Some(program.into_os_string());
+    manage.environment.tools.set_nvidia_smi(program);
     assert!(manage.latest.keep(Ok(release())).is_ok());
     // During a hold the forced lookup uses the kept release at once.
     manage.hold.start(Duration::from_secs(60));
@@ -294,7 +294,7 @@ async fn s13_32_s13_23_a_slow_hardware_look_keeps_the_kept_release() {
     assert_eq!(kept.unwrap().tag_name, "b7");
     // Let the stand-in reach its own 10 s limit before its folder goes.
     let tools = manage.environment.tools.clone();
-    tokio::task::spawn_blocking(move || crate::system::hardware::once(&tools))
+    tokio::task::spawn_blocking(move || tools.probe_once())
         .await
         .unwrap();
 }

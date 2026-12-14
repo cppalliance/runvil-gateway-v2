@@ -196,7 +196,7 @@ impl Loads {
     pub(crate) fn for_tests(models: crate::llama::models::Models, library: Arc<Library>) -> Self {
         let loader = Loader {
             logs_dir: PathBuf::new(),
-            secrets: crate::log::Secrets::default(),
+            secrets: gateway_platform::Secrets::default(),
             ports: crate::llama::server::Ports::default(),
             limits: std::sync::Mutex::new(crate::llama::server::Limits {
                 stall: std::time::Duration::from_secs(1),
@@ -896,7 +896,7 @@ use crate::download::link::Pinned;
 use crate::download::link::check_path;
 use crate::library::target::Source;
 use crate::llama::server::CANCELLED;
-use crate::progress::Task;
+use gateway_platform::Task;
 use std::path::Path;
 use tokio::sync::oneshot;
 /// 400 `hf_token_rejected` (S-17.7): Hugging Face refused the token, and

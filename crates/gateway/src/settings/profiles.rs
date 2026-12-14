@@ -11,10 +11,10 @@
 //! While serving, [`Selection`] answers the profile routes: the defined
 //! names in the file's order, the running profile, and the switch, which
 //! saves the selection (written whole to a temporary file, then renamed
-//! over the old one, [`super::safe_write`], S-2.33) or deletes the file for "no profile", and
+//! over the old one, [`gateway_platform::atomic_replace`], S-2.33) or deletes the file for "no profile", and
 //! loads or unloads nothing (S-10.26).
 
-use crate::settings::safe_write;
+use gateway_platform::{PlatformError, atomic_replace};
 use serde::Deserialize;
 use std::fmt::Write as _;
 use std::fs;
@@ -322,7 +322,7 @@ impl Selection {
             };
         };
         let text = format!("active_profile = {}\n", toml_string(name));
-        safe_write::replace(&self.state_file, text.as_bytes())
+        atomic_replace(&self.state_file, text.as_bytes()).map_err(PlatformError::into_io)
     }
 }
 

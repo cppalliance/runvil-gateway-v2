@@ -1,7 +1,7 @@
 use super::Choice;
 use super::Platform;
 use super::choose;
-use crate::system::hardware::Hardware;
+use gateway_platform::Hardware;
 const WINDOWS: Platform = Platform {
     os: "windows",
     arch: "x86_64",

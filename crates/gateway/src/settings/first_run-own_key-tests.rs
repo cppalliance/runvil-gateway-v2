@@ -141,6 +141,6 @@ fn s2_15_s3_15_the_log_lines_pass_the_masking_unchanged() {
         Made::ThisRunOnly("why".to_owned()),
     ] {
         let (line, _) = made.line(Path::new("gateway.secrets.toml"));
-        assert_eq!(crate::log::mask::mask(&line, &[]), line);
+        assert_eq!(gateway_platform::mask(&line, &[]), line);
     }
 }

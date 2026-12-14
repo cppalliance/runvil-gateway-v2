@@ -38,7 +38,6 @@ use crate::settings::Settings;
 use crate::settings::SettingsError;
 use crate::settings::dot_env;
 use crate::settings::dot_env as expand;
-use crate::settings::folders::READ_CAP;
 use crate::settings::parse_against;
 use crate::settings::problem::Place as Spot;
 use crate::settings::problem::Problem;
@@ -49,6 +48,7 @@ use crate::settings::store::Store;
 use crate::settings::unsaved_key;
 use crate::settings::view as config;
 use crate::startup::places::Places;
+use gateway_platform::PathPolicy;
 use serde_json::Map;
 use serde_json::Value;
 use std::ffi::OsString;
@@ -405,7 +405,7 @@ fn checked(
     more: Problems,
 ) -> (Problems, Option<Settings>) {
     let mut problems = Problems::default();
-    if text.len() > READ_CAP {
+    if text.len() > PathPolicy::READ_CAP {
         problems.push(
             "the settings file would be larger than 1 MiB, which the Gateway cannot read"
                 .to_owned(),
@@ -709,8 +709,6 @@ pub(crate) fn dry_run_as(
     })
 }
 
-use crate::settings::folders as network;
-use crate::settings::protected;
 use std::path::Component;
 /// The setting.
 const HF_CACHE_SETTING: &str = "hf.cache_dir";
@@ -726,17 +724,17 @@ pub(crate) fn problem(
     if text.is_empty() {
         return Some("Choose a cache folder.".to_owned());
     }
-    if network::is_network_path(text) {
+    if PathPolicy::is_network_path(text) {
         return Some(
             "A network or device path can't be the Hugging Face cache: only folders on this computer's drives may be named (Windows would contact the computer it names).".to_owned(),
         );
     }
-    let path = crate::settings::folders::expand(text, home);
+    let path = PathPolicy::expand_tilde(text, home);
     if !path.is_absolute() {
         return Some("The Hugging Face cache folder must be an absolute path.".to_owned());
     }
-    if protected::is_private(&path) {
-        return Some(protected::private_problem(HF_CACHE_SETTING, text));
+    if PathPolicy::is_private(&path) {
+        return Some(PathPolicy::private_problem(HF_CACHE_SETTING, text));
     }
     let only_root = path
         .components()
@@ -744,15 +742,15 @@ pub(crate) fn problem(
     if only_root {
         return Some("Choose a folder inside the filesystem or drive root.".to_owned());
     }
-    if protected::system_folder(&path, var).is_some() {
+    if PathPolicy::system_folder(&path, var).is_some() {
         return Some("System folders cannot be used for model downloads.".to_owned());
     }
-    if protected::credential_folder(&path) {
+    if PathPolicy::credential_folder(&path) {
         return Some("Credential or config folders cannot be used for model downloads.".to_owned());
     }
     // From here the disk is looked at: never on a drive with no device now
     // (Windows would reconnect a network drive and sign in to it).
-    if network::untouchable(&path) {
+    if PathPolicy::untouchable(&path) {
         return Some(
             "A network or device path can't be the Hugging Face cache: only folders on this computer's drives may be named (Windows would contact the computer it names).".to_owned(),
         );
@@ -891,12 +889,7 @@ fn set_at(object: &mut Map<String, Value>, name: &str, value: Option<Value>) {
     }
 }
 
-use crate::library::disk::scan::FolderSource;
-use crate::library::disk::scan::checked_against;
-use crate::settings::folders::accepted;
-use crate::settings::folders::placed;
-use crate::settings::protected::is_at_or_inside;
-use crate::settings::protected::system_folders;
+use crate::settings::folders::{accepted, placed};
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::PoisonError;
@@ -946,7 +939,7 @@ impl Drop for Claim {
 /// Whether `one` and `other` are the same folder, from their text (letter
 /// case ignored on Windows).
 fn same(one: &Path, other: &Path) -> bool {
-    is_at_or_inside(one, other) && is_at_or_inside(other, one)
+    PathPolicy::is_at_or_inside(one, other) && PathPolicy::is_at_or_inside(other, one)
 }
 
 /// The problems of S-19.16's steps on disk for the folders the staged file
@@ -954,9 +947,10 @@ fn same(one: &Path, other: &Path) -> bool {
 /// their references resolved), the system's variables read through the
 /// place's `var_os`.
 pub(crate) fn problems(place: &Place<'_>, staged: &Table, disk: &Table) -> Vec<Problem> {
-    let systems = system_folders(place.var_os);
+    let systems = PathPolicy::system_folders(place.var_os);
     let check: Check = Arc::new(move |text: &str, at: &Path| {
-        checked_against(text, at, FolderSource::File, &systems)
+        PathPolicy::check_scan_dir_on_disk(text, at, None, &systems)
+            .map_err(|error| error.to_string())
     });
     let limit = place.deadline.map_or(WAIT, |deadline| {
         WAIT.min(deadline.saturating_duration_since(Instant::now()))

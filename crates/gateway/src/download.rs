@@ -50,14 +50,17 @@ use crate::llama::install::percent;
 use crate::llama::load::Loader;
 use crate::llama::loads::Loads;
 use crate::llama::models::State;
-use crate::llama::server::CANCELLED;
-use crate::progress::Task;
 use crate::settings::LocalModel;
+use gateway_platform::Task;
 use std::fmt;
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
+/// Sentinel error text returned when a download or load is cancelled before
+/// placement.
+pub(crate) const CANCELLED: &str = "the load was cancelled";
+
 /// S-17.7's refusal of a load whose token Hugging Face refused while the
 /// read without it failed too; also the reason the model is `failed` with.
 pub(crate) const TOKEN_REJECTED: &str = "Hugging Face rejected the saved token (HTTP 401); it may be expired or revoked. Update or clear it in Settings, then try again.";

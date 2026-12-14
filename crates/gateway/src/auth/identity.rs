@@ -8,7 +8,7 @@
 //! send the key (S-3.19). It changes nothing.
 
 use crate::http::error::ApiError;
-use crate::log::digest::hex_encode;
+use gateway_platform::hex_encode;
 use hmac::Hmac;
 use hmac::KeyInit as _;
 use hmac::Mac as _;

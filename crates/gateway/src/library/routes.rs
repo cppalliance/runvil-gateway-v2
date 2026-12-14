@@ -357,7 +357,7 @@ fn failed(message: &str) -> Response {
 use crate::http::error::json as answer;
 use crate::library::browse::Listing;
 use crate::library::browse::Refusal;
-use crate::settings::protected::private_problem;
+use gateway_platform::PathPolicy;
 #[distributed_slice(ROUTES)]
 #[expect(
     unsafe_code,
@@ -467,7 +467,7 @@ pub(crate) fn browse_refused(refusal: Refusal) -> ApiError {
         Refusal::Network => not_browsable(
             "A network or device path can't be browsed: only folders on this computer's drives may be (Windows would contact the computer it names).".to_owned(),
         ),
-        Refusal::Private(path) => not_browsable(private_problem("path", &path)),
+        Refusal::Private(path) => not_browsable(PathPolicy::private_problem("path", &path)),
         Refusal::Missing(path) => ApiError::new(
             StatusCode::NOT_FOUND,
             ErrorType::InvalidRequest,
@@ -1383,7 +1383,9 @@ pub(crate) fn reveal_refused(blocked: Blocked, not_found: (&'static str, &str)) 
         Blocked::Network => not_revealable(
             "A network or device path can't be opened: only files on this computer's drives may be (Windows would contact the computer it names).".to_owned(),
         ),
-        Blocked::Private(path) => not_revealable(private_problem("path", &plain(&path))),
+        Blocked::Private(path) => {
+            not_revealable(PathPolicy::private_problem("path", &plain(&path)))
+        }
         Blocked::Several => ApiError::malformed("Several models share this path; pass its model"),
         Blocked::CannotOpen(reason) => {
             tracing::warn!("cannot open the file manager: {reason}");

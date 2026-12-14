@@ -10,13 +10,13 @@
 
 use super::WhisperLibrary;
 use crate::llama::scratch::Scratch;
-use crate::llama::unpack::unpack;
 use crate::speech::files::Build;
 use crate::speech::files::LINUX;
 use crate::speech::files::LINUX_ARM;
 use crate::speech::files::MACOS_ARM;
 use crate::speech::files::MACOS_X86;
 use crate::speech::files::WINDOWS;
+use gateway_platform::unpack;
 use std::ffi::CStr;
 use std::path::PathBuf;
 /// This computer's processor build.

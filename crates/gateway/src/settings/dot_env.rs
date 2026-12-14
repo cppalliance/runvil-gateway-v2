@@ -41,7 +41,9 @@ pub(crate) fn beside(settings_file: &Path) -> PathBuf {
 /// A network or device path, a drive with no device now, or a file over
 /// 1 MiB is never read: it cannot be read (S-2.18).
 pub(crate) fn read(path: &Path) -> DotEnv {
-    match crate::settings::folders::read_capped(path) {
+    match gateway_platform::PathPolicy::read_capped(path)
+        .map_err(gateway_platform::PlatformError::into_io)
+    {
         Ok(text) => parse(path, &text),
         Err(error) if error.kind() == io::ErrorKind::NotFound => DotEnv::default(),
         Err(error) => DotEnv {

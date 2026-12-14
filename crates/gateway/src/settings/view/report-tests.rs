@@ -324,7 +324,7 @@ log_level = \"debug\"
     let none = Saved::default();
     // Read as text it is missing; read as it is, it is there.
     let var = |_: &str| None;
-    let var_os = |name: &str| (name == "RUST_LOG").then(crate::log::tests::not_text);
+    let var_os = |name: &str| (name == "RUST_LOG").then(crate::llama::scratch::not_text);
     let report = Report::at_start(&Start {
         written: &written,
         api_key: KEY,

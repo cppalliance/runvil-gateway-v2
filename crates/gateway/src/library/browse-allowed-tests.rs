@@ -1,39 +1,18 @@
-//! Drive roots come from a made-up table of drives ([`Fake`]); no real
+//! Drive roots come from a made-up table of drives ([`FakeDrives`]); no real
 //! drive is listed, asked about or looked at (PLAN-22.md question 2).
 
-use super::FIXED;
-use super::Fake;
-use super::Folders;
-use super::REMOTE;
-use super::REMOVABLE;
-use super::Setup;
-use super::Table;
-use super::drive_roots;
-use super::inside;
-use super::places;
+use super::{FakeDrives, Folders, Setup, inside, places};
 use crate::library::disk::others::OtherApps;
 use crate::library::disk::plain;
 use crate::llama::scratch::Scratch;
 use std::ffi::OsString;
 use std::fs;
-use std::path::Path;
-use std::path::PathBuf;
-use std::sync::Arc;
-use std::time::Duration;
-use std::time::Instant;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
 /// `path` as the disk names it.
 pub(crate) fn real(path: &Path) -> PathBuf {
     plain(&fs::canonicalize(path).unwrap()).unwrap()
-}
-
-/// A made-up drive whose root is `root`.
-fn drive(
-    letter: char,
-    target: &str,
-    kind: u32,
-    root: &Path,
-) -> (char, Option<String>, u32, PathBuf) {
-    (letter, Some(target.to_owned()), kind, root.to_path_buf())
 }
 
 fn sorted(mut paths: Vec<PathBuf>) -> Vec<PathBuf> {
@@ -49,28 +28,18 @@ fn s19_21_drive_roots_skip_network_drives() {
         fs::create_dir(root).unwrap();
     }
     let gone = scratch.join("gone");
-    let fake = Arc::new(Fake {
-        drives: vec![
-            drive('C', r"\Device\HarddiskVolume3", FIXED, &c),
-            drive('D', r"\Device\HarddiskVolume4", FIXED, &gone),
-            drive('E', r"\Device\HarddiskVolume8", REMOVABLE, &e),
-            drive('Y', r"\Device\HarddiskVolume9", REMOTE, &y),
-            drive(
-                'Z',
-                r"\Device\LanmanRedirector\;Z:01\server\share",
-                FIXED,
-                &z,
-            ),
-        ],
-        ..Fake::default()
-    });
-    let table: Arc<dyn Table> = fake.clone();
-    assert_eq!(drive_roots(&table), std::slice::from_ref(&c));
+    let mut fake = FakeDrives::new();
+    fake.push_fixed('C', r"\Device\HarddiskVolume3", &c);
+    fake.push_fixed('D', r"\Device\HarddiskVolume4", &gone);
+    fake.push_removable('E', r"\Device\HarddiskVolume8", &e);
+    fake.push_remote('Y', r"\Device\HarddiskVolume9", &y);
+    fake.push_fixed('Z', r"\Device\LanmanRedirector\;Z:01\server\share", &z);
+    let (drives, probe) = fake.into_probed_drives();
+    assert_eq!(drives.fixed_roots(), std::slice::from_ref(&c));
     // Only the fixed drives were probed; the network drive's type was never
     // asked, the removable one never looked at.
-    let probed = fake.probed.lock().unwrap().clone();
-    assert_eq!(sorted(probed), sorted(vec![c, gone]));
-    assert!(!fake.asked.lock().unwrap().contains(&'Z'));
+    assert_eq!(sorted(probe.probed()), sorted(vec![c, gone]));
+    assert!(!probe.asked().contains(&'Z'));
 }
 
 #[test]
@@ -79,26 +48,20 @@ fn s19_21_a_drive_root_not_answering_within_2_seconds_is_left_out() {
     let (c, d) = (scratch.join("c"), scratch.join("d"));
     fs::create_dir(&c).unwrap();
     fs::create_dir(&d).unwrap();
-    let fake = Fake {
-        drives: vec![
-            drive('C', r"\Device\HarddiskVolume3", FIXED, &c),
-            drive('D', r"\Device\HarddiskVolume4", FIXED, &d),
-        ],
-        slow: vec![d.clone()],
-        ..Fake::default()
-    };
-    let fake = Arc::new(fake);
-    let table: Arc<dyn Table> = fake.clone();
+    let mut fake = FakeDrives::new();
+    fake.push_fixed('C', r"\Device\HarddiskVolume3", &c);
+    fake.push_fixed('D', r"\Device\HarddiskVolume4", &d);
+    fake.push_slow(&d);
+    let (drives, probe) = fake.into_probed_drives();
     let started = Instant::now();
-    assert_eq!(drive_roots(&table), std::slice::from_ref(&c));
+    assert_eq!(drives.fixed_roots(), std::slice::from_ref(&c));
     assert!(started.elapsed() < Duration::from_millis(2_900));
     // While its first probe still runs, a slow drive is not probed again:
     // it is left out at once.
     let again = Instant::now();
-    assert_eq!(drive_roots(&table), std::slice::from_ref(&c));
+    assert_eq!(drives.fixed_roots(), std::slice::from_ref(&c));
     assert!(again.elapsed() < Duration::from_millis(1_500));
-    let probed = fake.probed.lock().unwrap().clone();
-    assert_eq!(sorted(probed), sorted(vec![c.clone(), c, d]));
+    assert_eq!(sorted(probe.probed()), sorted(vec![c.clone(), c, d]));
 }
 
 #[test]
@@ -118,7 +81,7 @@ fn s19_21_s19_23_allowed_places_and_suggestions() {
     let setup = Setup {
         folders: Folders {
             home: home.clone(),
-            drives: Arc::new(Fake::here()),
+            drives: FakeDrives::here().into_drives(),
             list_drives: false,
         },
         cache: Some(cache.clone()),

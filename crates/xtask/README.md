@@ -2,12 +2,14 @@
 
 The workspace's architecture checks (R-20), run as ordinary tests with
 `cargo test -p xtask`; `cargo xtask tidy` prints the same report. The checks:
-every crate inherits the workspace lints; only crates on an allowlist
-(`gateway`, for the Windows job object) and single files on it
-(`gateway-conformance`'s `src/bin/ctrl-c.rs`, the Ctrl+C test helper) contain
-`unsafe`; no doctests (`doctest = false` for every library);
-neither `gateway-conformance` nor `gateway-fakes` depends on
-`gateway`, directly or indirectly (read with `cargo tree`); and the ID check
+every crate inherits the workspace lints; only explicit files on an allowlist
+contain `unsafe` (never an entire crate); no doctests (`doctest = false` for
+every library); internal `gateway-*` library crates expose a flat facade with
+no public submodules or stateful public fields; the workspace crate dependency
+DAG has no upward or forbidden
+edges (Layer 0 `gateway-platform` has zero workspace dependencies, and neither
+`gateway-conformance` nor `gateway-fakes` depends on `gateway` or its internal
+library crates); and the ID check
 (R-36), which compares the IDs defined in `../gateway-spec` (level-3
 headings such as `### S-2.17 ...` in SPEC.md, COMPATIBILITY.md and ENHANCEMENTS.md) with the
 test names in the workspace and `not-yet-built.txt`, whose header records the

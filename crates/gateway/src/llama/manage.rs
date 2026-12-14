@@ -35,8 +35,8 @@ use crate::llama::github::GitHub;
 use crate::llama::github::REPO;
 use crate::llama::github::Release;
 use crate::llama::place::Folders;
-use crate::system::hardware;
 use axum::http::StatusCode;
+use gateway_platform::Hardware;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::PoisonError;
@@ -298,7 +298,7 @@ impl Manage {
             .into_iter()
             .find(|backend| *backend == record.backend)?;
         let tools = self.environment.tools.clone();
-        let hardware = tokio::task::spawn_blocking(move || hardware::once(&tools))
+        let hardware = tokio::task::spawn_blocking(move || tools.probe_once())
             .await
             .ok()?;
         let choice = Choice {
@@ -368,7 +368,6 @@ pub(crate) fn backend(object: &Map<String, Value>) -> Result<Option<String>, Api
 }
 
 use crate::llama::find::AUTO;
-use crate::system::hardware::Hardware;
 use schemars::JsonSchema;
 use serde::Serialize;
 /// `GET /admin/llama/backend`'s answer (S-13.31).
@@ -503,7 +502,7 @@ impl Manage {
         let tools = self.environment.tools.clone();
         let mut looked_at = None;
         let looked = tokio::time::timeout(self.update_limit, async {
-            let hardware = tokio::task::spawn_blocking(move || hardware::once(&tools))
+            let hardware = tokio::task::spawn_blocking(move || tools.probe_once())
                 .await
                 .unwrap_or_default();
             looked_at = Some(hardware.clone());

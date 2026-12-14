@@ -18,8 +18,7 @@ use crate::library::disk::hf_cache::newest_snapshot;
 use crate::library::disk::hf_cache::versions;
 use crate::library::disk::plain;
 use crate::library::found::version;
-use crate::settings::is_network_path;
-use crate::settings::protected::is_private;
+use gateway_platform::PathPolicy;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -149,15 +148,15 @@ fn in_cache(cache: Option<&Path>, repo: &str, label: &str) -> Option<PathBuf> {
 /// An error unless `path` is on this computer and neither is, nor really
 /// leads into, another app's private folder (S-2.18, S-2.19).
 fn judged(path: &Path) -> Result<(), Blocked> {
-    if is_network_path(&path.to_string_lossy()) {
+    if PathPolicy::is_network_path(&path.to_string_lossy()) {
         return Err(Blocked::Network);
     }
     let private = || Blocked::Private(path.to_path_buf());
-    if is_private(path) || !followable(path) {
+    if PathPolicy::is_private(path) || !followable(path) {
         return Err(private());
     }
     match std::fs::canonicalize(path) {
-        Ok(real) if plain(&real).is_none_or(|real| is_private(&real)) => Err(private()),
+        Ok(real) if plain(&real).is_none_or(|real| PathPolicy::is_private(&real)) => Err(private()),
         _ => Ok(()),
     }
 }
@@ -190,11 +189,11 @@ pub(crate) fn by_file(
     if path.trim().is_empty() {
         return Err(Blocked::NoPathOrModel);
     }
-    if is_network_path(path) {
+    if PathPolicy::is_network_path(path) {
         return Err(Blocked::Network);
     }
     let given = Path::new(path);
-    if is_private(given) {
+    if PathPolicy::is_private(given) {
         return Err(Blocked::Private(given.to_path_buf()));
     }
     let wanted = compared(given);
@@ -263,10 +262,10 @@ impl Library {
                 if path.trim().is_empty() {
                     return Err(Blocked::NoPathOrModel);
                 }
-                if is_network_path(path) {
+                if PathPolicy::is_network_path(path) {
                     return Err(Blocked::Network);
                 }
-                if is_private(Path::new(path)) {
+                if PathPolicy::is_private(Path::new(path)) {
                     return Err(Blocked::Private(PathBuf::from(path)));
                 }
                 self.current(deadline).await.map_err(Blocked::Task)?
@@ -528,7 +527,7 @@ fn start(command: &Command) -> Result<(), String> {
             Part::Raw(text) => raw = Some(text.as_str()),
         }
     }
-    crate::startup::detached::start_with(&command.program, &plain, raw)
+    gateway_platform::start_detached_with(&command.program, &plain, raw)
         .map_err(|error| format!("cannot start {}: {error}", command.program.display()))
 }
 

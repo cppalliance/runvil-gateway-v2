@@ -16,7 +16,7 @@
 //! A model's details read its first file's GGUF header ([`gguf`], S-9.16,
 //! [`facts`]), remembered while the file's size and modification time stay
 //! the same. Every disk read runs on its own, one at a time per subject
-//! ([`shared`]), and a request waits at most [`WAIT`] in all: past it, the
+//! (`gateway_platform::Shared`), and a request waits at most [`WAIT`] in all: past it, the
 //! library answers with the last list it read (or the settings' models,
 //! not looked for on disk) and the details without the header. Work that
 //! fails answers 500 `blocking_task_failed`. Programs holding the key see
@@ -39,7 +39,6 @@ pub(crate) mod names;
 pub(crate) mod remove;
 pub(crate) mod reveal;
 mod routes;
-pub(crate) mod shared;
 pub(crate) mod target;
 
 use self::gguf::Header;
@@ -47,12 +46,12 @@ use self::hide::Codes;
 use self::hide::hide_paths;
 use self::hide::is_location;
 use self::hide::public_name;
-use self::shared::Outcome;
-use self::shared::Shared;
 use crate::llama::models::Models;
 use crate::llama::models::State;
 use crate::settings::Alias;
 use crate::settings::LocalModel;
+use gateway_platform::Outcome;
+use gateway_platform::Shared;
 use schemars::JsonSchema;
 use serde::Serialize;
 use std::collections::HashMap;
@@ -799,8 +798,7 @@ pub(crate) fn entry(
         let file = PathBuf::from(source);
         // Another computer, or a drive letter with no device now (a network
         // drive not connected), is never looked at: not downloaded.
-        let may_look =
-            !crate::settings::is_network_path(source) && !self::browse::without_device(&file);
+        let may_look = !PathPolicy::is_network_path(source) && !PathPolicy::without_device(&file);
         if look
             && may_look
             && let Ok(meta) = std::fs::metadata(&file)
@@ -1022,9 +1020,7 @@ use self::browse::same;
 use self::disk::ollama;
 use self::disk::others::downloads_folder;
 use crate::download::pick::is_calibration;
-use crate::settings::protected::credential_folder;
-use crate::settings::protected::never_walked;
-use crate::settings::protected::system_folder;
+use gateway_platform::PathPolicy;
 use std::collections::VecDeque;
 use std::ffi::OsString;
 /// The most entries the walk looks at in one place.
@@ -1071,8 +1067,8 @@ fn walk_finds_weights(folder: &Path, links: &Path) -> bool {
             if kind.is_dir() {
                 let place = folder.join(&name);
                 if !name.starts_with('.')
-                    && !credential_folder(Path::new(&name))
-                    && !never_walked(&place, links)
+                    && !PathPolicy::credential_folder(Path::new(&name))
+                    && !PathPolicy::never_walked(&place, links)
                 {
                     pending.push_back(place);
                 }
@@ -1100,10 +1096,10 @@ pub(crate) fn suggested(setup: &Setup, var: &dyn Fn(&str) -> Option<OsString>) -
         let Some(real) = real_folder(setup, &place) else {
             continue;
         };
-        let refused = credential_folder(&place)
-            || credential_folder(&real)
-            || system_folder(&place, var).is_some()
-            || system_folder(&real, var).is_some();
+        let refused = PathPolicy::credential_folder(&place)
+            || PathPolicy::credential_folder(&real)
+            || PathPolicy::system_folder(&place, var).is_some()
+            || PathPolicy::system_folder(&real, var).is_some();
         if refused || found.iter().any(|known| same(known, &real)) {
             continue;
         }

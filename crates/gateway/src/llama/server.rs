@@ -13,7 +13,7 @@
 //! `env`, S-11.23); its standard input is closed, both output streams
 //! are read continuously into its log ([`super::output`]), it has no
 //! console window, and it is tied to the Gateway's lifetime
-//! ([`super::job`]). It is in the record of running model servers
+//! (`gateway_platform::process`). It is in the record of running model servers
 //! ([`super::children`], S-1.14) from its start until it is stopped or let
 //! go of; a model's `chat_template` is written for it at its start and
 //! deleted when it stops (`template_file`, S-11.18).
@@ -24,12 +24,11 @@ use crate::llama::children::Record;
 use crate::llama::fallback;
 use crate::llama::fallback::Copy;
 use crate::llama::install::percent;
-use crate::llama::job;
 use crate::llama::models::Models;
 use crate::llama::options::LoadOptions;
 use crate::llama::output;
 use crate::llama::output::Output;
-use crate::progress::Task;
+use gateway_platform::Task;
 use std::path::Path;
 use std::process::Child;
 use std::process::ExitStatus;
@@ -90,7 +89,7 @@ pub(crate) struct Launch<'a> {
     /// Where its log file goes (S-1.12).
     pub(crate) logs_dir: &'a Path,
     /// The values hidden from its log by value (S-3.15).
-    pub(crate) secrets: &'a crate::log::Secrets,
+    pub(crate) secrets: &'a gateway_platform::Secrets,
     /// The Gateway's ports (S-1.8, S-1.9).
     pub(crate) ports: &'a Ports,
     /// The time limits (S-1.11).
@@ -323,12 +322,12 @@ pub(crate) async fn start(launch: &Launch<'_>, models: &Models) -> Result<Starte
     let Some(under_way) = models.start_under_way() else {
         return Err(STOPPING.to_owned());
     };
-    let mut child = job::spawn_tied(&mut command).map_err(|error| match error {
-        job::SpawnError::Start(error) => format!(
+    let mut child = gateway_platform::spawn_tied(&mut command).map_err(|error| match error {
+        gateway_platform::PlatformError::SpawnStart(error) => format!(
             "model \"{name}\": could not start {}: {error}",
             launch.program.display()
         ),
-        resume @ job::SpawnError::Resume(_) => format!("model \"{name}\": {resume}"),
+        other => format!("model \"{name}\": {other}"),
     })?;
     // Recorded right after it starts, before it is ready (S-1.14).
     let entry = Entry::of(&child, launch.program);
@@ -728,8 +727,8 @@ pub(crate) fn path_for(folder: &Path, name: &str) -> PathBuf {
             }
         })
         .collect();
-    let digest = crate::log::digest::sha256(name.as_bytes());
-    let hash = crate::log::digest::hex_encode(&digest[..4]);
+    let digest = gateway_platform::sha256(name.as_bytes());
+    let hash = gateway_platform::hex_encode(&digest[..4]);
     folder.join(format!("override-{safe}-{hash}.jinja"))
 }
 
@@ -824,7 +823,8 @@ fn write_if_changed(path: &Path, text: &str) -> std::io::Result<()> {
     if let Some(folder) = path.parent() {
         std::fs::create_dir_all(folder)?;
     }
-    crate::settings::safe_write::replace(path, text.as_bytes())
+    gateway_platform::atomic_replace(path, text.as_bytes())
+        .map_err(gateway_platform::PlatformError::into_io)
 }
 
 use std::io;

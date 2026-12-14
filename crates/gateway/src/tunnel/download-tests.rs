@@ -149,10 +149,11 @@ async fn s3_21_cloudflared_is_downloaded_checked_and_put_in_its_folder() {
     assert_eq!(fs::read(&placed).unwrap(), file);
     // Only the program and its record are left: the download folder is
     // gone.
-    let left: Vec<_> = fs::read_dir(&folder)
+    let mut left: Vec<_> = fs::read_dir(&folder)
         .unwrap()
         .map(|entry| entry.unwrap().file_name())
         .collect();
+    left.sort();
     assert_eq!(
         left,
         [

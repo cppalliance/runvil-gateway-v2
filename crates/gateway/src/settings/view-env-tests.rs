@@ -77,7 +77,10 @@ fn s2_3_an_empty_name_is_skipped() {
 
 #[test]
 fn s2_3_a_dot_env_over_1_mib_is_not_read() {
-    let big = format!("BIG={}\n", "x".repeat(crate::settings::folders::READ_CAP));
+    let big = format!(
+        "BIG={}\n",
+        "x".repeat(gateway_platform::PathPolicy::READ_CAP)
+    );
     let scratch = folder("big-env", "config-version = 0\n", &big);
     let problems = list(&scratch.join("gateway.toml"), &|_| None).unwrap_err();
     assert_eq!(problems.len(), 1, "{problems:?}");
@@ -89,7 +92,7 @@ fn s2_3_a_dot_env_over_1_mib_is_not_read() {
 fn s2_3_a_settings_file_over_1_mib_names_no_variables() {
     let big = format!(
         "config-version = 0\n[hf]\ntoken = \"${{BIG}}\"\n# {}\n",
-        "x".repeat(crate::settings::folders::READ_CAP)
+        "x".repeat(gateway_platform::PathPolicy::READ_CAP)
     );
     let scratch = folder("big-settings", &big, "");
     assert!(
@@ -102,10 +105,10 @@ fn s2_3_a_settings_file_over_1_mib_names_no_variables() {
 #[test]
 #[cfg(windows)]
 fn s2_18_s2_3_env_on_another_computer_or_a_drive_with_no_device_is_never_read() {
-    use crate::library::browse::{Fake, StandIn};
-    let fake = Fake::here();
+    use gateway_platform::test_support::FakeDrives;
+    let fake = FakeDrives::here();
     let no_device = format!(r"{}:\settings\gateway.toml", fake.no_device_letter());
-    let _stand_in = StandIn::put(std::sync::Arc::new(fake));
+    let _stand_in = fake.install();
     // Judged from the text and the stand-in table: nothing is contacted.
     for settings_file in [no_device.as_str(), r"\\server\share\gateway.toml"] {
         let problems = list(std::path::Path::new(settings_file), &|_| None).unwrap_err();

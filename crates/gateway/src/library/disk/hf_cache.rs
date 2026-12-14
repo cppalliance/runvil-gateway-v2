@@ -31,10 +31,7 @@ use crate::hf::search::repo_part;
 use crate::library::disk::followable;
 use crate::library::disk::is_real_folder;
 use crate::library::disk::plain_below;
-use crate::settings::is_network_path;
-use crate::settings::protected::credential_folder;
-use crate::settings::protected::is_private;
-use crate::settings::protected::system_folder;
+use gateway_platform::PathPolicy;
 use std::ffi::OsString;
 use std::fs;
 use std::path::Path;
@@ -88,10 +85,10 @@ impl CacheVersion {
 /// folder, a system folder or a credential or configuration folder (S-2.19,
 /// as S-2.17 checks a cache; the system's variables read through `var`).
 pub(crate) fn readable(cache: &Path, var: &dyn Fn(&str) -> Option<OsString>) -> bool {
-    !is_network_path(&cache.to_string_lossy())
-        && !is_private(cache)
-        && !credential_folder(cache)
-        && system_folder(cache, var).is_none()
+    !PathPolicy::is_network_path(&cache.to_string_lossy())
+        && !PathPolicy::is_private(cache)
+        && !PathPolicy::credential_folder(cache)
+        && PathPolicy::system_folder(cache, var).is_none()
 }
 
 /// The names of `folder`'s entries in name order, at most [`ENTRIES`];

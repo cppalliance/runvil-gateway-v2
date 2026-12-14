@@ -12,21 +12,29 @@
 //! address GitHub's API, or `RUNVIL_GITHUB_API_URL` for tests; test builds
 //! never download from off this computer (R-42).
 
-use crate::llama::fetch::Wanted;
-use crate::llama::github::Asset;
-use crate::llama::github::DEFAULT_API;
-use crate::llama::github::chain;
-use crate::llama::github::outside_client;
-use crate::llama::github::user_agent;
+use gateway_platform::{
+    DEFAULT_GITHUB_API, GitHubAsset, atomic_save, causes, download_github_asset,
+    github_redirect_policy, is_loopback_url, outside_client, sha256_file, trusted_github_file_url,
+    user_agent,
+};
 use reqwest::Client;
-use reqwest::header::ACCEPT;
-use reqwest::header::USER_AGENT;
+use reqwest::header::{ACCEPT, USER_AGENT};
 use serde::Deserialize;
-use std::path::Path;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::Once;
 use std::time::Duration;
+
 /// Cloudflare's official repository for `cloudflared`.
 pub(crate) const REPO: &str = "cloudflare/cloudflared";
+
+/// How long making a connection may take (as for llama.cpp's download).
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// How long GitHub may stay silent in the middle of an answer (as for
+/// llama.cpp's download).
+const READ_TIMEOUT: Duration = Duration::from_secs(60);
+
+static WARNED_TUNNEL_API: Once = Once::new();
 
 /// The program's name in the Gateway's `cloudflared` folder.
 pub(crate) fn program_name() -> String {
@@ -40,7 +48,7 @@ struct Release {
     #[serde(default)]
     body: Option<String>,
     #[serde(default)]
-    assets: Vec<Asset>,
+    assets: Vec<GitHubAsset>,
 }
 
 /// The release file for an operating system and processor, as Rust names
@@ -71,28 +79,6 @@ pub(crate) fn published_sha256(body: &str, name: &str) -> Option<String> {
     })
 }
 
-/// How long making a connection may take (as for llama.cpp's download).
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
-
-/// How long GitHub may stay silent in the middle of an answer (as for
-/// llama.cpp's download).
-const READ_TIMEOUT: Duration = Duration::from_secs(60);
-
-/// The most redirects followed for one request.
-const REDIRECTS: usize = 5;
-
-/// The hosts GitHub serves release files from.
-const FILE_HOSTS: [&str; 3] = [
-    "github.com",
-    "objects.githubusercontent.com",
-    "release-assets.githubusercontent.com",
-];
-
-/// Whether `url` is on this computer.
-fn on_this_computer(url: &reqwest::Url) -> bool {
-    matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"))
-}
-
 /// The GitHub API address to use, given `RUNVIL_GITHUB_API_URL` as
 /// `given`. Test builds (`test_build`) use only an address on this
 /// computer and never download otherwise (R-42); other builds use GitHub
@@ -104,20 +90,22 @@ pub(crate) fn chosen_api(given: Option<&str>, test_build: bool) -> Result<String
         .filter(|given| !given.is_empty())
         .map(|given| given.trim_end_matches('/'));
     let local =
-        given.filter(|given| reqwest::Url::parse(given).is_ok_and(|url| on_this_computer(&url)));
+        given.filter(|given| reqwest::Url::parse(given).is_ok_and(|url| is_loopback_url(&url)));
     match (local, test_build) {
         (Some(local), _) => Ok(local.to_owned()),
         (None, true) => Err(format!(
             "test builds never download cloudflared from {}",
-            given.unwrap_or(DEFAULT_API)
+            given.unwrap_or(DEFAULT_GITHUB_API)
         )),
         (None, false) => {
             if let Some(given) = given {
-                tracing::warn!(
-                    "RUNVIL_GITHUB_API_URL ({given}) is not used for cloudflared: only an address on this computer is"
-                );
+                WARNED_TUNNEL_API.call_once(|| {
+                    tracing::warn!(
+                        "RUNVIL_GITHUB_API_URL ({given}) is not used for cloudflared: only an address on this computer is"
+                    );
+                });
             }
-            Ok(DEFAULT_API.to_owned())
+            Ok(DEFAULT_GITHUB_API.to_owned())
         }
     }
 }
@@ -127,39 +115,16 @@ pub(crate) fn chosen_api(given: Option<&str>, test_build: bool) -> Result<String
 /// when the API is a stand-in on this computer (`local_api`), an address
 /// on this computer.
 pub(crate) fn trusted_file_address(url: &str, local_api: bool) -> bool {
-    reqwest::Url::parse(url).is_ok_and(|url| trusted(&url, local_api))
-}
-
-/// [`trusted_file_address`] for a parsed `url`.
-fn trusted(url: &reqwest::Url, local_api: bool) -> bool {
-    let github = url.scheme() == "https"
-        && url.port().is_none()
-        && url.username().is_empty()
-        && url
-            .host_str()
-            .is_some_and(|host| FILE_HOSTS.contains(&host));
-    github || (local_api && on_this_computer(url))
+    trusted_github_file_url(url, local_api)
 }
 
 /// The client for the download: llama.cpp's limits, and redirects followed
-/// only to trusted addresses ([`trusted`]), at most [`REDIRECTS`].
+/// only to trusted GitHub addresses, at most 5.
 fn client(local_api: bool) -> Result<Client, String> {
-    let policy = reqwest::redirect::Policy::custom(move |attempt| {
-        if attempt.previous().len() >= REDIRECTS {
-            attempt.error("too many redirects")
-        } else if trusted(attempt.url(), local_api) {
-            attempt.follow()
-        } else {
-            let to = attempt.url().to_string();
-            attempt.error(format!(
-                "a redirect to {to}, which is not one of GitHub's addresses"
-            ))
-        }
-    });
     outside_client()
         .connect_timeout(CONNECT_TIMEOUT)
         .read_timeout(READ_TIMEOUT)
-        .redirect(policy)
+        .redirect(github_redirect_policy(local_api))
         .build()
         .map_err(|error| format!("cannot set up the HTTP client ({error})"))
 }
@@ -177,7 +142,7 @@ pub(crate) async fn ensure(api: Option<&str>, folder: &Path) -> Result<PathBuf, 
     let record = folder.join(record_name());
     if program.is_file() {
         let recorded = std::fs::read_to_string(&record).ok();
-        let actual = crate::log::digest::sha256_file(&program).ok();
+        let actual = sha256_file(&program).ok();
         if let (Some(recorded), Some(actual)) = (&recorded, &actual)
             && recorded.trim().eq_ignore_ascii_case(actual)
         {
@@ -203,7 +168,7 @@ pub(crate) async fn fetch(api: Option<&str>, folder: &Path) -> Result<PathBuf, S
         "Cloudflare publishes no cloudflared the Gateway can run on this computer".to_owned()
     })?;
     let api = chosen_api(api, cfg!(debug_assertions))?;
-    let local_api = api != DEFAULT_API;
+    let local_api = api != DEFAULT_GITHUB_API;
     let client = client(local_api)?;
     let release = latest(&client, &api).await?;
     let asset = release
@@ -225,18 +190,22 @@ pub(crate) async fn fetch(api: Option<&str>, folder: &Path) -> Result<PathBuf, S
             )
         })?;
     let staging = folder.join("download");
-    let wanted = Wanted {
-        tag: &release.tag_name,
+    let result = download_github_asset(
+        &client,
+        &release.tag_name,
         asset,
-        sha256: &sha256,
-    };
-    let result = crate::llama::fetch::download(&client, wanted, &staging, &mut |_, _| {}).await;
+        &sha256,
+        &staging,
+        &mut |_, _| {},
+    )
+    .await
+    .map_err(|error| error.to_string());
     let program = folder.join(program_name());
     let record = folder.join(record_name());
     let placed = result
         .and_then(|file| place(&file, &program))
         .and_then(|program| {
-            std::fs::write(&record, format!("{sha256}\n"))
+            atomic_save(&record, format!("{sha256}\n").as_bytes())
                 .map(|()| program)
                 .map_err(|error| format!("cannot write cloudflared's record ({error})"))
         });
@@ -258,7 +227,7 @@ async fn latest(client: &Client, api: &str) -> Result<Release, String> {
         .header(ACCEPT, "application/vnd.github+json")
         .send()
         .await
-        .map_err(|error| failed(chain(&error)))?;
+        .map_err(|error| failed(causes(&error)))?;
     let status = response.status();
     if !status.is_success() {
         return Err(failed(format!("GitHub answered {status}")));
@@ -266,7 +235,7 @@ async fn latest(client: &Client, api: &str) -> Result<Release, String> {
     let body = response
         .bytes()
         .await
-        .map_err(|error| failed(chain(&error)))?;
+        .map_err(|error| failed(causes(&error)))?;
     serde_json::from_slice(&body).map_err(|error| failed(error.to_string()))
 }
 

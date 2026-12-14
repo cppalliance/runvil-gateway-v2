@@ -1,5 +1,5 @@
 use super::Monitor;
-use crate::log::Secrets;
+use gateway_platform::Secrets;
 use serde_json::Map;
 use serde_json::Value;
 use serde_json::json;

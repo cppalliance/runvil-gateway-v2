@@ -162,7 +162,7 @@ pub(crate) fn tag_of(key: &[u8], address: &str) -> String {
         return String::new();
     };
     mac.update(address.as_bytes());
-    let mut tag = crate::log::digest::hex_encode(&mac.finalize().into_bytes());
+    let mut tag = gateway_platform::hex_encode(&mac.finalize().into_bytes());
     tag.truncate(TAG_DIGITS);
     tag
 }

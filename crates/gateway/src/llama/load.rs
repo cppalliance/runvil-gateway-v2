@@ -26,8 +26,8 @@ use crate::llama::server::Server;
 use crate::llama::template_check::Template;
 use crate::llama::template_check::Thinking;
 use crate::progress::Progress;
-use crate::progress::Task;
 use crate::settings::LocalModel;
+use gateway_platform::Task;
 use std::path::Path;
 use std::path::PathBuf;
 use std::process::ExitStatus;
@@ -47,7 +47,7 @@ pub(crate) struct Loader {
     /// The model server logs folder (S-1.12).
     pub(crate) logs_dir: PathBuf,
     /// The values hidden from the model servers' logs by value (S-3.15).
-    pub(crate) secrets: crate::log::Secrets,
+    pub(crate) secrets: gateway_platform::Secrets,
     /// The ports handed to model servers (S-1.8, S-1.9).
     pub(crate) ports: Ports,
     /// The load time limits (S-1.11), replaced at apply and read at each

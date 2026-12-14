@@ -10,7 +10,7 @@
 //! Once a start-up model's file is on the computer, its model server is
 //! started and watched ([`load`], [`server`]): on a free loopback port
 //! (`port`), with its output in its own log (`output`), tied to the
-//! Gateway's lifetime ([`job`]). The models' states and the model list are
+//! Gateway's lifetime (`gateway_platform::process`). The models' states and the model list are
 //! [`models`].
 //!
 //! The automatic install (`automatic`) takes the latest official
@@ -30,12 +30,10 @@
 pub(crate) mod children;
 pub(crate) mod extra_args;
 pub(crate) mod fallback;
-pub(crate) mod fetch;
 pub(crate) mod find;
 pub(crate) mod github;
 pub(crate) mod help;
 pub(crate) mod install;
-pub(crate) mod job;
 pub(crate) mod links;
 pub(crate) mod load;
 pub(crate) mod loads;
@@ -50,7 +48,6 @@ pub(crate) mod scratch;
 pub(crate) mod server;
 pub(crate) mod speed;
 pub(crate) mod template_check;
-pub(crate) mod unpack;
 pub(crate) mod words;
 
 use self as size;
@@ -63,7 +60,7 @@ use self::place::Folders;
 use self::place::Repair;
 use crate::progress::Progress;
 use crate::startup::places::Places;
-use crate::system::hardware;
+use gateway_platform::{Hardware, HardwareTools};
 use std::ffi::OsString;
 use std::fs;
 use std::path::Path;
@@ -82,7 +79,7 @@ pub(crate) struct Environment {
     /// `GH_TOKEN`, else `GITHUB_TOKEN` (S-13.8).
     pub(crate) token: Option<String>,
     /// Where the graphics tools are (S-13.5).
-    pub(crate) tools: hardware::Tools,
+    pub(crate) tools: HardwareTools,
 }
 
 impl Environment {
@@ -95,7 +92,7 @@ impl Environment {
             path: set("PATH"),
             github_api: text("RUNVIL_GITHUB_API_URL"),
             token: text("GH_TOKEN").or_else(|| text("GITHUB_TOKEN")),
-            tools: hardware::Tools::from_env(&var),
+            tools: HardwareTools::from_env(&var),
         }
     }
 }
@@ -395,7 +392,6 @@ use self::find::Picked;
 use self::find::Platform;
 use self::find::Record;
 use self::github::Release;
-use crate::system::hardware::Hardware;
 /// What an install installs and records.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Decided {

@@ -394,7 +394,7 @@ fn s11_15_the_item_after_a_file_option_is_its_value() {
 fn s11_15_s2_18_every_network_and_device_form() {
     use std::sync::Arc;
 
-    use crate::library::browse::{Fake, REMOTE, StandIn};
+    use gateway_platform::test_support::FakeDrives;
 
     for path in [
         r"\\?\C:\models\a.gguf",
@@ -422,14 +422,13 @@ fn s11_15_s2_18_every_network_and_device_form() {
     // A mapped network drive, written without a `\` after its letter: the
     // stand-in table says `Z:` is another computer's; nothing is asked of
     // Windows and nothing is touched.
-    let mut fake = Fake::here();
-    fake.drives.push((
+    let mut fake = FakeDrives::here();
+    fake.push_remote(
         'Z',
-        Some(r"\Device\LanmanRedirector\;Z:0001\server\share".to_owned()),
-        REMOTE,
-        std::path::PathBuf::from(r"Z:\"),
-    ));
-    let _stand_in = StandIn::put(Arc::new(fake));
+        r"\Device\LanmanRedirector\;Z:0001\server\share",
+        r"Z:\",
+    );
+    let _stand_in = fake.install();
     for path in ["Z:foo.gguf", r"Z:\models\a.gguf", "C:/a.gguf,Z:b.gguf"] {
         let found = check(&list(&["--lora", path]));
         assert!(

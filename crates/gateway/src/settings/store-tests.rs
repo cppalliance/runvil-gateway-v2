@@ -14,9 +14,7 @@ use crate::llama::scratch::Scratch;
 use crate::startup::places::HOME_VARIABLE;
 use crate::startup::places::Places;
 use std::fs;
-use std::io::Write as _;
 use std::path::PathBuf;
-use tracing_subscriber::fmt::MakeWriter as _;
 /// A store in a test's own folder.
 struct Folder {
     scratch: Scratch,
@@ -217,11 +215,11 @@ fn s2_13_a_damaged_key_file_refuses_the_save_and_is_kept() {
 fn s2_13_the_key_file_is_readable_by_its_owner_only() {
     let folder = Folder::new("owner-only");
     folder.store.save(HF_TOKEN, "private").unwrap();
-    assert!(crate::settings::owner_only::only_owner(&folder.key_path()).unwrap());
+    assert!(gateway_platform::test_support::only_owner(&folder.key_path()).unwrap());
     // A file made the ordinary way is not, so the check means something.
     let ordinary = folder.scratch.join("ordinary.txt");
     fs::write(&ordinary, "x").unwrap();
-    assert!(!crate::settings::owner_only::only_owner(&ordinary).unwrap());
+    assert!(!gateway_platform::test_support::only_owner(&ordinary).unwrap());
 }
 
 #[test]
@@ -318,12 +316,10 @@ fn s3_15_a_saved_key_never_reaches_the_log() {
     folder.store.save(HF_TOKEN, "hf_logged_marker").unwrap();
     let home = folder.scratch.join("home").into_os_string();
     let places = Places::from_env(|name| (name == HOME_VARIABLE).then(|| home.clone())).unwrap();
-    let sink = crate::log::Sink::before_logging();
-    assert!(sink.start(&places).is_empty());
+    let sink = gateway_platform::Sink::before_logging();
+    assert!(sink.start(&places.logs_dir, &places.log_file).is_empty());
     folder.store.read().hide(&sink.secrets());
-    sink.make_writer()
-        .write_all(b"the token is hf_logged_marker\n")
-        .unwrap();
+    sink.write_event_for_test(b"the token is hf_logged_marker\n");
     drop(sink);
     let logged = fs::read_to_string(&places.log_file).unwrap();
     assert_eq!(logged, "the token is <redacted>\n");
@@ -363,13 +359,13 @@ fn s2_13_hexadecimal_round_trips() {
 fn s2_13_a_key_file_is_owner_only_and_unshared_from_its_creation() {
     let folder = Folder::new("from-start");
     let path = folder.scratch.join("new.key");
-    let file = crate::settings::owner_only::create(&path).unwrap();
+    let file = gateway_platform::create_owner_only(&path).unwrap();
     // Locked to the owner from the moment it exists, and no one else (this
     // process included) can open it while it is being written.
-    assert!(crate::settings::owner_only::only_owner_file(&file).unwrap());
+    assert!(gateway_platform::test_support::only_owner_file(&file).unwrap());
     assert!(fs::File::open(&path).is_err(), "shared while being written");
     drop(file);
-    assert!(crate::settings::owner_only::only_owner(&path).unwrap());
+    assert!(gateway_platform::test_support::only_owner(&path).unwrap());
     // A file already there is never opened or followed.
-    assert!(crate::settings::owner_only::create(&path).is_err());
+    assert!(gateway_platform::create_owner_only(&path).is_err());
 }

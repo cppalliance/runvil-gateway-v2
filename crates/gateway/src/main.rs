@@ -11,7 +11,6 @@
 
 mod auth;
 mod chat;
-mod discovery;
 mod docs;
 mod download;
 mod downloads;
@@ -28,7 +27,7 @@ mod system;
 mod tunnel;
 mod web;
 
-use discovery::InstanceLock;
+use gateway_platform::InstanceLock;
 use startup::cli;
 use startup::cli::Asked;
 use startup::cli::Launch;
@@ -56,6 +55,7 @@ static SWAP_MARK: [u8; 64] = *b"runvil-gateway-v2 swap mark 5f0c9e2a-8b14-4d6e-a
 /// Program entry point.
 fn main() -> ExitCode {
     std::hint::black_box(&SWAP_MARK);
+    gateway_platform::Drives::enable_process_drives();
     let var = |name: &str| std::env::var_os(name);
     let command_line = cli::parse(std::env::args_os());
     // `--scan-dir` folders are places too (S-1.5, R-41.3); a relative one is
@@ -119,7 +119,7 @@ fn main() -> ExitCode {
     // The lock comes before the log is touched (S-1.1 step 2, D-105): until
     // this launch holds it, lines go to standard error only.
     let lock = startup::claim(&places);
-    let sink = log::Sink::before_logging();
+    let sink = gateway_platform::Sink::before_logging();
     let (subscriber, warning) = sink.subscriber(std::env::var_os("RUST_LOG").as_deref());
     #[expect(
         clippy::disallowed_methods,
@@ -146,7 +146,10 @@ fn main() -> ExitCode {
             second_launch(&places, &sink, &notes, (launch, profile))
         }
         Err(error) => {
-            tracing::error!("runvil-gateway failed: {}", startup::causes(&error));
+            tracing::error!(
+                "runvil-gateway failed: {}",
+                gateway_platform::causes(&error)
+            );
             ExitCode::FAILURE
         }
     }
@@ -232,7 +235,7 @@ fn install_llama(places: &Places, options: &cli::Install) -> ExitCode {
         clippy::disallowed_methods,
         reason = "the program's entry point installs the one log subscriber"
     )]
-    if tracing::subscriber::set_global_default(log::plain_lines()).is_err() {
+    if tracing::subscriber::set_global_default(gateway_platform::plain_lines()).is_err() {
         say(&format!("{}: logging could not be started", cli::PROGRAM));
     }
     llama::run(places, options)
@@ -253,7 +256,7 @@ fn say(line: &str) {
 /// only, never into the holder's log (S-1.1, D-105).
 fn second_launch(
     places: &Places,
-    sink: &log::Sink,
+    sink: &gateway_platform::Sink,
     notes: &[String],
     (launch, profile): (Launch, Option<String>),
 ) -> ExitCode {
@@ -288,14 +291,14 @@ fn second_launch(
         Ok(Waited::Live { live, at_once }) => {
             tracing::info!(
                 "the Gateway on port {} is live; this launch does not serve",
-                live.port
+                live.port()
             );
             let when = if at_once {
                 When::AlreadyLive
             } else {
                 When::CameLive
             };
-            startup::hand_off::hand_off(launch, when, live.port, &live.api_key, places);
+            startup::hand_off::hand_off(launch, when, live.port(), live.api_key(), places);
             ExitCode::SUCCESS
         }
         Ok(Waited::TimedOut) => {

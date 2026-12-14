@@ -108,17 +108,17 @@ fn unsafe_check_allows_one_listed_file_of_a_crate_only() {
 }
 
 #[test]
-fn unsafe_allowlist_names_the_gateway_and_only_two_single_files() {
-    // The conformance crate's ctrl-c helper, and the swap installer's one
-    // message-box call (16.31).
-    assert_eq!(
-        crate::checks::UNSAFE_ALLOWED,
-        [
-            "gateway",
-            "crates/gateway-conformance/src/bin/ctrl-c.rs",
-            "crates/swap-installer/src/window/show.rs"
-        ]
-    );
+fn unsafe_allowlist_names_only_explicit_files_never_whole_crates() {
+    assert!(!crate::checks::UNSAFE_ALLOWED.is_empty());
+    for entry in crate::checks::UNSAFE_ALLOWED {
+        assert!(
+            entry.starts_with("crates/")
+                && Path::new(entry)
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("rs")),
+            "allowlist entry {entry:?} must be an explicit file path, not a whole crate"
+        );
+    }
 }
 
 #[test]
@@ -131,4 +131,33 @@ fn source_files_belong_to_their_crates() {
     let files = source_files(&crates(fixture.root()).unwrap()).unwrap();
     assert_eq!(files.len(), 2);
     assert!(files.iter().all(|f| f.krate == "one"));
+}
+
+#[test]
+fn library_public_surface_rejects_pub_mod_glob_reexports_and_stateful_pub_fields() {
+    let good = SourceFile {
+        krate: "gateway-platform".to_owned(),
+        path: PathBuf::from("root/crates/gateway-platform/src/lib.rs"),
+        text: "mod inner;\n#[cfg(test)]\npub mod test_support {}\npub struct Handle { lock: Mutex<()> }\npub struct Dto { pub count: u32 }\n".to_owned(),
+    };
+    let bad_mod = SourceFile {
+        krate: "gateway-platform".to_owned(),
+        path: PathBuf::from("root/crates/gateway-platform/src/lib.rs"),
+        text: "pub mod path_safety;\npub use inner::*;\n".to_owned(),
+    };
+    let bad_field = SourceFile {
+        krate: "gateway-platform".to_owned(),
+        path: PathBuf::from("root/crates/gateway-platform/src/fake.rs"),
+        text: "pub struct Fake<F> where F: Fn(u8) { pub asked: Mutex<Vec<char>> }\npub struct Tuple(pub File);\n"
+            .to_owned(),
+    };
+    assert!(super::library_public_surface(Path::new("root"), &[good]).is_empty());
+    let mod_problems = super::library_public_surface(Path::new("root"), &[bad_mod]);
+    assert_eq!(mod_problems.len(), 2, "{mod_problems:?}");
+    assert!(mod_problems[0].contains("pub mod path_safety"));
+    assert!(mod_problems[1].contains("wildcard `pub use`"));
+    let field_problems = super::library_public_surface(Path::new("root"), &[bad_field]);
+    assert_eq!(field_problems.len(), 2, "{field_problems:?}");
+    assert!(field_problems[0].contains("pub asked"));
+    assert!(field_problems[1].contains("tuple field"));
 }

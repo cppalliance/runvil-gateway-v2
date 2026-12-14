@@ -20,24 +20,17 @@
 use crate::llama as size;
 use crate::llama as remember;
 use crate::llama::Environment;
-use crate::llama::fetch;
-use crate::llama::fetch::Wanted;
 use crate::llama::find as record;
 use crate::llama::find::Platform;
 use crate::llama::find::Record;
-use crate::llama::github::Asset;
 use crate::llama::github::GitHub;
 use crate::llama::manage::Hold;
 use crate::llama::manage::Job;
 use crate::llama::place;
 use crate::llama::place::Folders;
 use crate::llama::unavailable_text;
-use crate::llama::unpack::unpack;
-use crate::llama::unpack::unpack_beside;
 use crate::progress::Progress;
-use crate::progress::Task;
-use crate::system::hardware;
-use crate::system::hardware::Hardware;
+use gateway_platform::{GitHubAsset as Asset, Hardware, Task, download_github_asset};
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
@@ -107,7 +100,7 @@ pub(crate) fn blocking(
     let looking = "looking at this computer's graphics hardware...";
     tracing::info!("{looking}");
     step(request.job, "hardware", looking.to_owned(), 0.0);
-    let hardware = hardware::once(&environment.tools);
+    let hardware = environment.tools.probe_once();
     tracing::debug!("graphics hardware: {hardware:?}");
     let plan = Plan {
         github: &github,
@@ -325,11 +318,12 @@ async fn steps(plan: &Plan<'_>, downloading: &mut bool) -> Result<PathBuf, Strin
         step(plan.request.job, short, name.to_owned(), progress);
     };
     phase("unpacking", "unpacking", crate::llama::manage::UNPACKING);
-    unpack(&archive, &folders.staging)?;
+    gateway_platform::unpack(&archive, &folders.staging).map_err(|error| error.to_string())?;
     let program = place::program_in(&folders.staging).ok_or("the build has no llama-server")?;
     if let Some(runtime_archive) = runtime_archive {
         let beside = program.parent().unwrap_or(&folders.staging);
-        unpack_beside(&runtime_archive, beside)?;
+        gateway_platform::unpack_beside(&runtime_archive, beside)
+            .map_err(|error| error.to_string())?;
     }
     let _ = fs::remove_dir_all(&folders.download);
     let (trying, placing) = (crate::llama::manage::TRYING, crate::llama::manage::PLACING);
@@ -384,12 +378,16 @@ async fn download(
             tracing::info!("downloading: {}%", logged * 10);
         }
     };
-    let wanted = Wanted {
+    download_github_asset(
+        plan.github.client(),
         tag,
-        asset: file,
+        file,
         sha256,
-    };
-    fetch::download(plan.github.client(), wanted, folder, &mut on_progress).await
+        folder,
+        &mut on_progress,
+    )
+    .await
+    .map_err(|error| error.to_string())
 }
 
 #[cfg(test)]

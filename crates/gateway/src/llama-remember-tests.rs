@@ -3,11 +3,10 @@ use super::decide;
 use super::find::Choice;
 use super::find::Platform;
 use super::find::Record;
-use super::github::Asset;
 use super::github::Release;
 use super::pick;
 use super::unavailable_text;
-use crate::system::hardware::Hardware;
+use gateway_platform::{GitHubAsset as Asset, Hardware};
 const WINDOWS: Platform = Platform {
     os: "windows",
     arch: "x86_64",

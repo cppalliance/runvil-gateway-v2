@@ -6,12 +6,12 @@ use crate::download;
 use crate::library::disk::scan::FolderSource;
 use crate::library::disk::scan::ScanDir;
 use crate::llama;
-use crate::log::Secrets;
 use crate::progress::Progress;
 use crate::settings;
 use crate::startup::StartError;
 use crate::startup::places::Places;
 use crate::startup::tray::StartedMark;
+use gateway_platform::{Drives, Logs, Secrets, System};
 use std::sync::Arc;
 use std::time::Duration;
 use std::time::SystemTime;
@@ -53,7 +53,7 @@ fn library(
                 .with_jobs(jobs.clone())
                 .with_folders(crate::library::browse::Folders {
                     home: places.home.clone(),
-                    drives: Arc::new(crate::library::browse::System),
+                    drives: Drives::system(),
                     // Test builds list no drive root (PLAN-22.md question 2).
                     list_drives: cfg!(not(debug_assertions)),
                 })
@@ -97,7 +97,7 @@ fn caches(places: &Places, settings: &settings::Settings) -> crate::library::cac
         // pip and npm run in the temporary folder, never the working folder.
         ask: crate::library::caches::system(
             std::env::var_os("PATH"),
-            Arc::new(crate::library::browse::System),
+            Drives::system(),
             std::env::temp_dir(),
         ),
         os: rows::Os::current(),
@@ -141,7 +141,7 @@ fn scan_dirs(
 /// The services the routes and start-up share, as [`super::serving`] uses them.
 pub(super) type Services = (
     llama::models::Models,
-    Arc<crate::system::System>,
+    Arc<System>,
     Arc<crate::library::Library>,
     Arc<llama::load::Loader>,
     Arc<llama::loads::Loads>,
@@ -165,7 +165,7 @@ pub(super) fn services(
         .map_or(0, |since| since.as_secs());
     let local_models = settings.local_models.iter().map(|model| model.name.clone());
     let models = llama::models::Models::new(local_models, created);
-    let system = Arc::new(crate::system::System::new(crate::system::folders(places)));
+    let system = Arc::new(System::new(crate::system::folders(places)));
     // Before serving, so a request never finds a start-up model not waiting.
     models.waiting_for_start_up(start_up_models);
     let jobs = crate::downloads::Jobs::default();
@@ -263,9 +263,9 @@ pub(super) fn logs(
     places: &Places,
     secrets: &Secrets,
     models: &llama::models::Models,
-) -> Arc<crate::log::sources::Logs> {
+) -> Arc<Logs> {
     let models = models.clone();
-    Arc::new(crate::log::sources::Logs::new(
+    Arc::new(Logs::new(
         places.logs_dir.clone(),
         secrets.clone(),
         Arc::new(move || models.writing_logs()),
@@ -368,7 +368,7 @@ pub(super) fn start_up(
         crate::hf::OwnToken,
         Arc<llama::manage::Manage>,
     ),
-    (system, start_up_models, started): (Arc<crate::system::System>, Vec<String>, StartedMark),
+    (system, start_up_models, started): (Arc<System>, Vec<String>, StartedMark),
 ) {
     let environment = llama::Environment::from_env(|name| std::env::var_os(name));
     if let Some(token) = &environment.token {
@@ -451,11 +451,11 @@ fn test_opener(library: crate::library::Library, _: &Places) -> crate::library::
 mod tests {
     #[test]
     fn s3_15_the_sign_in_cookie_is_hidden_by_value() {
-        let secrets = crate::log::Secrets::default();
+        let secrets = super::Secrets::default();
         let key = crate::settings::ApiKey::for_tests("the-key");
         let session = super::session(&key, &secrets).unwrap();
         let cookie = session.value("the-key");
-        let line = crate::log::mask::mask(&format!("seen {cookie} here"), &secrets.values());
+        let line = gateway_platform::mask(&format!("seen {cookie} here"), &secrets.values());
         assert_eq!(line, "seen <redacted> here");
     }
 }

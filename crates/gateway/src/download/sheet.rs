@@ -107,7 +107,7 @@ impl Sheets {
         variable: Option<std::ffi::OsString>,
         file_address: Option<String>,
     ) -> Result<Self, String> {
-        let client = crate::llama::github::outside_client()
+        let client = gateway_platform::outside_client()
             .no_gzip()
             .no_brotli()
             .no_deflate()
@@ -256,7 +256,7 @@ impl Sheets {
             .get(&address)
             .send()
             .await
-            .map_err(|error| failed(crate::startup::causes(&error)))?;
+            .map_err(|error| failed(gateway_platform::causes(&error)))?;
         if !reply.status().is_success() {
             return Err(failed(format!("HTTP {}", reply.status().as_u16())));
         }
@@ -282,7 +282,7 @@ impl Sheets {
             },
             Refusal::Unreadable(detail) => failed(detail),
         })?;
-        crate::settings::safe_write::replace(&self.copy, &in_use.bytes)
+        gateway_platform::atomic_replace(&self.copy, &in_use.bytes)
             .map_err(|error| failed(format!("cannot write {}: {error}", self.copy.display())))?;
         Ok(Arc::new(in_use))
     }
@@ -316,7 +316,7 @@ async fn bounded(mut reply: reqwest::Response) -> Result<Vec<u8>, String> {
     while let Some(chunk) = reply
         .chunk()
         .await
-        .map_err(|error| crate::startup::causes(&error))?
+        .map_err(|error| gateway_platform::causes(&error))?
     {
         bytes.extend_from_slice(&chunk);
         if bytes.len() > BODY_LIMIT {

@@ -28,20 +28,16 @@
 //! path, and follow redirects only on this computer, so a test never
 //! reaches the internet; the real Gateway never reads that variable.
 
+use crate::download::CANCELLED;
 use crate::download::fetch;
 use crate::download::fetch::Job;
 use crate::download::fetch::Origin;
 use crate::download::fetch::part_path;
-use crate::download::fetch::sha256_unless;
 use crate::download::hub::Hub;
 use crate::download::hub::Redirects;
-use crate::download::hub::on_loopback;
-use crate::library::browse::without_device;
-use crate::library::disk::followable;
-use crate::llama::server::CANCELLED;
-use crate::settings::is_network_path;
-use crate::settings::network_path_problem;
-use crate::settings::protected::private_problem;
+use gateway_platform::{
+    PathPolicy, hex_encode, is_loopback_url as on_loopback, sha256, sha256_file_unless,
+};
 use reqwest::Url;
 use std::collections::HashMap;
 use std::path::Path;
@@ -156,7 +152,7 @@ fn place_lock(target: &Path) -> Arc<tokio::sync::Mutex<()>> {
 /// Whether the file at `file` matches `pin`, asking `cancelled` between
 /// reads: [`CANCELLED`] as soon as it says yes.
 fn matches(file: &Path, pin: &str, cancelled: &dyn Fn() -> bool) -> Result<bool, String> {
-    match sha256_unless(file, cancelled) {
+    match sha256_file_unless(file, cancelled) {
         Ok(Some(found)) => Ok(found.eq_ignore_ascii_case(pin)),
         Ok(None) => Err(CANCELLED.to_owned()),
         Err(error) => Err(format!("reading {}: {error}", file.display())),
@@ -165,7 +161,7 @@ fn matches(file: &Path, pin: &str, cancelled: &dyn Fn() -> bool) -> Result<bool,
 
 /// The refusal of a place that may not be used.
 fn refused_place(target: &Path) -> String {
-    private_problem("the link's file", &target.to_string_lossy())
+    PathPolicy::private_problem("the link's file", &target.to_string_lossy())
 }
 
 /// Removes an unfinished file of `target` begun for a pin other than `pin`
@@ -265,16 +261,16 @@ pub(crate) fn check_path(
     pin: &str,
     cancelled: &dyn Fn() -> bool,
 ) -> Result<(), String> {
-    if is_network_path(shown) || is_network_path(&file.to_string_lossy()) {
-        return Err(network_path_problem("source", Path::new(shown)));
+    if PathPolicy::is_network_path(shown) || PathPolicy::is_network_path(&file.to_string_lossy()) {
+        return Err(PathPolicy::network_path_problem("source", Path::new(shown)));
     }
-    if without_device(file) {
+    if PathPolicy::without_device(file) {
         return Err(format!("source ({shown}): Path does not exist"));
     }
-    if !followable(file) {
-        return Err(private_problem("source", shown));
+    if !PathPolicy::followable(file) {
+        return Err(PathPolicy::private_problem("source", shown));
     }
-    match sha256_unless(file, cancelled) {
+    match sha256_file_unless(file, cancelled) {
         Ok(Some(found)) if found.eq_ignore_ascii_case(pin) => Ok(()),
         Ok(Some(_)) => Err(format!("{shown} does not match its sha256 pin")),
         Ok(None) => Err(CANCELLED.to_owned()),
@@ -364,10 +360,8 @@ pub(crate) fn file_name(link: &str) -> String {
 /// The folder of `link`'s file in `models_dir`: [`FOLDER`], then the first
 /// 16 hex digits of the link's SHA-256.
 pub(crate) fn link_folder(models_dir: &Path, link: &str) -> PathBuf {
-    let digest = crate::log::digest::sha256(link.as_bytes());
-    models_dir
-        .join(FOLDER)
-        .join(crate::log::digest::hex_encode(&digest[..8]))
+    let digest = sha256(link.as_bytes());
+    models_dir.join(FOLDER).join(hex_encode(&digest[..8]))
 }
 
 /// Where `link`'s file goes in `models_dir`: its [`link_folder`], then
@@ -401,7 +395,7 @@ pub(crate) fn plain_place(models_dir: &Path, target: &Path) -> bool {
     let Some(folder) = target.parent() else {
         return false;
     };
-    followable(models_dir)
+    PathPolicy::followable(models_dir)
         && [
             models_dir.join(FOLDER),
             folder.to_path_buf(),
