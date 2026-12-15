@@ -181,14 +181,10 @@ fn ok_json(value: &impl serde::Serialize) -> Response {
 fn sources(gate: Arc<Gate>, _: Request) -> BoxFuture<'static, Response> {
     Box::pin(async move {
         match gate.logs.list_within().await {
-            Some(listed) => ok_json(&listed),
-            None => ApiError::new(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                ErrorType::Server,
-                "blocking_task_failed",
-                "Listing the logs failed or took too long.",
-            )
-            .into_response(),
+            Ok(listed) => ok_json(&listed),
+            Err(error) => {
+                ApiError::task_failed("Listing the logs", &error.to_string()).into_response()
+            }
         }
     })
 }
@@ -220,14 +216,17 @@ fn read_log(gate: Arc<Gate>, request: Request) -> BoxFuture<'static, Response> {
         let source = query_value(&query, "source");
         let cursor = query_value(&query, "cursor");
         match gate.logs.read_within(source, cursor, wanted).await {
-            Some(read) => ok_json(&read),
-            None => ApiError::new(
+            Ok(Some(read)) => ok_json(&read),
+            Ok(None) => ApiError::new(
                 StatusCode::NOT_FOUND,
                 ErrorType::InvalidRequest,
                 "log_source_not_found",
                 "Unknown log source.",
             )
             .into_response(),
+            Err(error) => {
+                ApiError::task_failed("Reading the log", &error.to_string()).into_response()
+            }
         }
     })
 }

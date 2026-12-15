@@ -153,9 +153,25 @@ fn s2_33_c12_1_a_first_run_file_never_replaces_one_that_is_there() {
     let scratch = Scratch::new("safe-write-create-new");
     let path = scratch.join("gateway.toml");
     assert!(create_new(&path, &temp_beside(&path).unwrap(), b"first\n").unwrap());
+    assert!(crate::owner_only::only_owner(&path).unwrap());
     assert!(!create_new(&path, &temp_beside(&path).unwrap(), b"second\n").unwrap());
     assert_eq!(fs::read_to_string(&path).unwrap(), "first\n");
     assert_eq!(names(scratch.path()), ["gateway.toml"]);
+}
+
+#[test]
+fn s2_13_s2_33_private_replace_and_existing_owner_only_files_stay_owner_only() {
+    let scratch = Scratch::new("safe-write-owner-only");
+    let path = scratch.join("gateway.toml");
+    super::atomic_replace_private(&path, b"first\n").unwrap();
+    assert!(crate::owner_only::only_owner(&path).unwrap());
+    // Replacing an existing owner-only file via `atomic_replace` on Unix must
+    // not widen its permissions to the default umask.
+    #[cfg(unix)]
+    {
+        replace(&path, b"second\n").unwrap();
+        assert!(crate::owner_only::only_owner(&path).unwrap());
+    }
 }
 
 #[test]

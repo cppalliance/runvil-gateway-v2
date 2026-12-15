@@ -284,11 +284,20 @@ pub enum PlatformError {
         /// Matched system directory.
         system: PathBuf,
     },
+    /// A blocking log-source list or read task exceeded its time limit.
+    #[error("the log task took too long")]
+    LogTaskTimedOut,
+    /// A blocking log task panicked on its worker thread.
+    #[error("the log task panicked")]
+    LogTaskPanicked,
+    /// A blocking log task was cancelled before finishing.
+    #[error("the log task was cancelled")]
+    LogTaskCancelled,
     /// Another log export is already running.
     #[error("another log export is already running")]
     LogExportBusy,
-    /// Building a log export exceeded its time limit or panicked.
-    #[error("it failed or took too long")]
+    /// Building a log export exceeded its time limit.
+    #[error("the log export took too long")]
     LogExportTimedOut,
     /// Writing a member to the log export ZIP archive failed.
     #[error("{0}")]

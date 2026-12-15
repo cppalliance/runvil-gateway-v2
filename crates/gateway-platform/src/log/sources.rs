@@ -231,33 +231,48 @@ impl Logs {
     }
 
     /// Runs [`Logs::list`] off the request threads within the configured read
-    /// timeout, returning `None` if it fails or times out.
-    pub async fn list_within(self: &Arc<Self>) -> Option<Listed> {
-        off_thread(self, self.limits.read, Self::list).await
+    /// timeout.
+    ///
+    /// # Errors
+    /// Returns [`PlatformError::LogTaskTimedOut`] if listing exceeds the read
+    /// timeout, or [`PlatformError::LogTaskPanicked`] /
+    /// [`PlatformError::LogTaskCancelled`] if the worker task fails to join.
+    pub async fn list_within(self: &Arc<Self>) -> Result<Listed, PlatformError> {
+        off_thread(self, self.limits.read, "log list", Self::list)
+            .await
+            .map_err(OffThreadError::into_task_error)
     }
 
     /// Reads `source` (the default when left out) with `cursor` and at most
     /// `wanted` lines off the request threads within the read timeout.
-    /// Returns `Some(read)` when read (including an unreadable [`LogRead`] if
-    /// the read timed out), or `None` when no listed source has that id.
+    /// Returns `Ok(Some(read))` when read (including an unreadable [`LogRead`]
+    /// with `TOO_LONG` if the read timed out, S-21.9), or `Ok(None)` when no
+    /// listed source has that id.
+    ///
+    /// # Errors
+    /// Returns [`PlatformError::LogTaskPanicked`] or
+    /// [`PlatformError::LogTaskCancelled`] if the worker task panics or is
+    /// cancelled.
     pub async fn read_within(
         self: &Arc<Self>,
         source: Option<String>,
         cursor: Option<String>,
         wanted: usize,
-    ) -> Option<LogRead> {
+    ) -> Result<Option<LogRead>, PlatformError> {
         let asked = source.clone();
         let limit = self.limits.read;
-        let found = off_thread(self, limit, move |logs| {
+        let found = off_thread(self, limit, "log read", move |logs| {
             logs.read_one(source.as_deref(), cursor.as_deref(), wanted)
         })
         .await;
-        if let Some(result) = found {
-            result
-        } else {
-            let mut read = LogRead::unreadable(None, TOO_LONG, &self.secrets.values());
-            read.source_id = asked;
-            Some(read)
+        match found {
+            Ok(result) => Ok(result),
+            Err(OffThreadError::TimedOut) => {
+                let mut read = LogRead::unreadable(None, TOO_LONG, &self.secrets.values());
+                read.source_id = asked;
+                Ok(Some(read))
+            }
+            Err(other) => Err(other.into_task_error()),
         }
     }
 
@@ -266,22 +281,25 @@ impl Logs {
     ///
     /// # Errors
     /// Returns [`PlatformError::LogExportBusy`] if an export is already
-    /// running, [`PlatformError::LogExportTimedOut`] on timeout, or
-    /// `LogExportZip` / `LogExportIo` on failure.
+    /// running, [`PlatformError::LogExportTimedOut`] on timeout,
+    /// [`PlatformError::LogTaskPanicked`] /
+    /// [`PlatformError::LogTaskCancelled`] if the worker task fails to join,
+    /// or `LogExportZip` / `LogExportIo` on archive failure.
     pub async fn export_within(self: &Arc<Self>) -> Result<Vec<u8>, PlatformError> {
         if self.exporting.swap(true, Ordering::AcqRel) {
             return Err(PlatformError::LogExportBusy);
         }
         let exporting = Exporting(Arc::clone(self));
         let limit = self.limits.export;
-        let built = off_thread(self, limit, move |logs| {
+        let built = off_thread(self, limit, "log export", move |logs| {
             let _exporting = exporting;
             build(&logs.list().sources, &logs.limits, &logs.secrets.values())
         })
         .await;
         match built {
-            Some(result) => result,
-            None => Err(PlatformError::LogExportTimedOut),
+            Ok(result) => result,
+            Err(OffThreadError::TimedOut) => Err(PlatformError::LogExportTimedOut),
+            Err(other) => Err(other.into_task_error()),
         }
     }
 
@@ -311,16 +329,46 @@ impl Logs {
     }
 }
 
-/// Runs `work` off the request threads within `limit`; `None` past it or when
-/// it failed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum OffThreadError {
+    TimedOut,
+    Panicked,
+    Cancelled,
+}
+
+impl OffThreadError {
+    const fn into_task_error(self) -> PlatformError {
+        match self {
+            Self::TimedOut => PlatformError::LogTaskTimedOut,
+            Self::Panicked => PlatformError::LogTaskPanicked,
+            Self::Cancelled => PlatformError::LogTaskCancelled,
+        }
+    }
+}
+
+/// Runs `work` off the request threads within `limit`, distinguishing timeouts
+/// from worker panics and cancellations.
 async fn off_thread<T: Send + 'static>(
     logs: &Arc<Logs>,
     limit: Duration,
+    label: &'static str,
     work: impl FnOnce(&Logs) -> T + Send + 'static,
-) -> Option<T> {
+) -> Result<T, OffThreadError> {
     let logs = Arc::clone(logs);
     let job = tokio::task::spawn_blocking(move || work(&logs));
-    tokio::time::timeout(limit, job).await.ok()?.ok()
+    match tokio::time::timeout(limit, job).await {
+        Ok(Ok(value)) => Ok(value),
+        Ok(Err(join_error)) if join_error.is_panic() => {
+            tracing::error!("{label} blocking task panicked");
+            Err(OffThreadError::Panicked)
+        }
+        Ok(Err(join_error)) => {
+            debug_assert!(join_error.is_cancelled());
+            tracing::warn!("{label} blocking task was cancelled");
+            Err(OffThreadError::Cancelled)
+        }
+        Err(_) => Err(OffThreadError::TimedOut),
+    }
 }
 
 /// `path`'s facts when it is a regular file, not a link.

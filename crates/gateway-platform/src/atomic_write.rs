@@ -176,7 +176,17 @@ pub fn write_atomic(path: &Path, bytes: &[u8], options: WriteOptions) -> Result<
 }
 
 pub(crate) fn write_atomic_io(path: &Path, bytes: &[u8], options: WriteOptions) -> io::Result<()> {
-    let create: &dyn Fn(&Path) -> io::Result<File> = if options.owner_only {
+    let preserve_owner_only = {
+        #[cfg(unix)]
+        {
+            !options.owner_only && crate::owner_only::existing_is_owner_only_unix(path)
+        }
+        #[cfg(not(unix))]
+        {
+            false
+        }
+    };
+    let create: &dyn Fn(&Path) -> io::Result<File> = if options.owner_only || preserve_owner_only {
         &crate::owner_only::create_io
     } else {
         &plain_new
@@ -297,17 +307,18 @@ fn through_backup(path: &Path, temp: &Path, mover: &dyn Mover) -> io::Result<()>
     }
 }
 
-/// Writes `bytes` as the new file `path` so it is never seen half written and
-/// never replaces one that exists, by way of `temp` (a leftover there is
-/// removed first, never followed; `temp` is removed either way). Says whether
-/// it was written (`false`: a file was there first).
+/// Writes `bytes` as the new file `path` so it is never seen half written,
+/// is readable by its owner only from the start (`0600` on Unix; protected
+/// single-owner DACL on Windows), and never replaces one that exists, by way of
+/// `temp` (a leftover there is removed first, never followed; `temp` is removed
+/// either way). Says whether it was written (`false`: a file was there first).
 ///
 /// # Errors
 /// Returns [`PlatformError::Io`] if writing, syncing, or linking fails for
 /// reasons other than `AlreadyExists`.
 pub fn atomic_create_new(path: &Path, temp: &Path, bytes: &[u8]) -> Result<bool, PlatformError> {
     let _ = fs::remove_file(temp);
-    let written = plain_new(temp)
+    let written = crate::owner_only::create_io(temp)
         .and_then(|file| fill(file, bytes))
         .and_then(|()| link_new_io(temp, path));
     let _ = fs::remove_file(temp);

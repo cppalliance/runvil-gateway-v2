@@ -142,6 +142,7 @@ fn c3_11_c12_1_an_included_choice_writes_the_speech_models() {
     )
     .unwrap();
     assert!(created);
+    assert!(gateway_platform::test_support::only_owner(&path).unwrap());
     assert_eq!(
         settings.profiles[0].models,
         [FIRST_RUN_MODEL, "whisper-base-en", "whisper-small-en"]

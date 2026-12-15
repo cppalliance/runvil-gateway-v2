@@ -434,10 +434,14 @@ pub(crate) fn append(path: &Path, cap: usize, line: &str) -> io::Result<()> {
     };
     let adds = start.len() + line.len() + 1;
     if kept.len() < KEPT && length.saturating_add(adds) <= cap {
-        let mut file = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(path)?;
+        let mut options = std::fs::OpenOptions::new();
+        options.create(true).append(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt as _;
+            options.mode(0o600);
+        }
+        let mut file = options.open(path)?;
         return file.write_all(format!("{start}{line}\n").as_bytes());
     }
     let mut kept = kept;
@@ -450,7 +454,8 @@ pub(crate) fn append(path: &Path, cap: usize, line: &str) -> io::Result<()> {
     }
     let mut text = kept[first..].join(&b"\n"[..]);
     text.push(b'\n');
-    gateway_platform::atomic_replace(path, &text).map_err(gateway_platform::PlatformError::into_io)
+    gateway_platform::atomic_replace_private(path, &text)
+        .map_err(gateway_platform::PlatformError::into_io)
 }
 
 #[cfg(test)]

@@ -43,6 +43,19 @@ pub(crate) fn create_io(path: &Path) -> io::Result<File> {
     }
 }
 
+/// Returns `true` on Unix when `path` is an existing regular file with no
+/// group or other permission bits (`0o077 == 0`).
+#[cfg(unix)]
+#[expect(
+    clippy::verbose_bit_mask,
+    reason = "Unix mode bits read clearly as & 0o077 == 0"
+)]
+pub(crate) fn existing_is_owner_only_unix(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt as _;
+    std::fs::symlink_metadata(path)
+        .is_ok_and(|meta| meta.file_type().is_file() && meta.permissions().mode() & 0o077 == 0)
+}
+
 /// Whether only the owner may read `path`: on Windows, a protected access
 /// list with one entry, for the account running this process; elsewhere,
 /// no permission for the group or others.

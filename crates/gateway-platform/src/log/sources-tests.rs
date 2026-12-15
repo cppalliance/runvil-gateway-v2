@@ -163,3 +163,32 @@ fn s21_5_default_running_then_newest_then_gateway_log() {
         Some(old_source.id.as_str())
     );
 }
+
+#[tokio::test]
+async fn blocking_task_panic_is_reported_distinctly_from_timeout() {
+    use crate::PlatformError;
+
+    let scratch = Scratch::new("logs_panic_distinct");
+    let panicking = Arc::new(Logs::new(
+        scratch.path().to_path_buf(),
+        Secrets::default(),
+        Arc::new(|| panic!("simulated worker panic")),
+    ));
+    assert!(matches!(
+        panicking.list_within().await,
+        Err(PlatformError::LogTaskPanicked)
+    ));
+    assert!(matches!(
+        panicking.read_within(None, None, 10).await,
+        Err(PlatformError::LogTaskPanicked)
+    ));
+    assert!(matches!(
+        panicking.export_within().await,
+        Err(PlatformError::LogTaskPanicked)
+    ));
+    // The RAII export guard drops on unwind, so a second attempt is not stuck in `LogExportBusy`.
+    assert!(matches!(
+        panicking.export_within().await,
+        Err(PlatformError::LogTaskPanicked)
+    ));
+}
