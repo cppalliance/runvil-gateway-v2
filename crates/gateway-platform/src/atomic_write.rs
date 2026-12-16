@@ -73,7 +73,7 @@ struct SystemRename {
 impl Mover for SystemRename {
     fn rename(&self, from: &Path, to: &Path) -> io::Result<()> {
         if self.retry_windows_in_use {
-            retrying_in_use(|| system_rename(from, to))
+            retrying_in_use(|| rename_sharing(from, to))
         } else {
             system_rename(from, to)
         }
@@ -82,6 +82,21 @@ impl Mover for SystemRename {
     fn replaces(&self) -> bool {
         true
     }
+}
+
+/// Renames `from` over `to` for files external readers may hold open. On
+/// Windows `std::fs::rename` uses POSIX replace semantics
+/// (`FILE_RENAME_FLAG_POSIX_SEMANTICS`), which replaces a file even while
+/// another process (such as a scanner or Workshop) holds it open with
+/// `FILE_SHARE_DELETE`; `MoveFileExW` returns `ERROR_ACCESS_DENIED` there.
+#[cfg(windows)]
+fn rename_sharing(from: &Path, to: &Path) -> io::Result<()> {
+    fs::rename(from, to)
+}
+
+#[cfg(not(windows))]
+fn rename_sharing(from: &Path, to: &Path) -> io::Result<()> {
+    system_rename(from, to)
 }
 
 /// Runs `step`, again while Windows says a file it needs is in use (a reader
