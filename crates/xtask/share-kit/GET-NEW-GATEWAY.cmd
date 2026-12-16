@@ -10,6 +10,9 @@ rem SWAP_TEST_LINK (a stand-in web server), SWAP_TEST_TIMEOUT (seconds) and
 rem SWAP_TEST_CHOICE (S or B) replace the real folders, address, time limit
 rem and question.
 setlocal EnableExtensions
+rem Clear PSModulePath so a PowerShell 7 parent (such as pwsh) cannot put PS 7
+rem modules ahead of Windows PowerShell 5.1's Expand-Archive and Get-FileHash.
+set "PSModulePath="
 set "INSTALL=%LOCALAPPDATA%\Runvil"
 set "HOMEDIR=%USERPROFILE%"
 set "LINK=@@DOWNLOAD_ADDRESS@@"

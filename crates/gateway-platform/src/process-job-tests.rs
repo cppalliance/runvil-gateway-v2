@@ -1,3 +1,5 @@
+#![cfg(windows)]
+
 use super::in_job;
 use super::limit_flags;
 use super::spawn_tied;

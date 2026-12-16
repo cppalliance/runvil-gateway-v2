@@ -119,14 +119,6 @@ fn s11_18_a_stopped_model_servers_template_file_is_deleted() {
 
     let scratch = Scratch::new("stop-template");
     let path = scratch.join("override-m-62c66a7a.jinja");
-    let (_, file) = put(
-        "m",
-        &options(Some(Override {
-            path: path.clone(),
-            text: "{{ messages }}".to_owned(),
-            at: 0,
-        })),
-    );
     let child = Command::new("ping")
         .args(["-n", "60", "127.0.0.1"])
         .stdin(Stdio::null())
@@ -134,7 +126,7 @@ fn s11_18_a_stopped_model_servers_template_file_is_deleted() {
         .stderr(Stdio::null())
         .spawn()
         .unwrap();
-    let server = Server::for_tests_with("m", child, file);
+    let server = Server::for_tests_with_template("m", child, &path, "{{ messages }}");
     assert!(path.exists());
     server.stop();
     assert!(!path.exists());

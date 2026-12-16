@@ -1,3 +1,5 @@
+#![cfg(windows)]
+
 use super::{
     browser_command, detached_flags, in_job, refused_breakaway, spawn_detached_child, spawn_tied,
     system_folder_win32,
