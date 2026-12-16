@@ -2,15 +2,14 @@
 //! giving the spec's message (with `{at}` and `{key}` to fill in) when the
 //! value breaks it.
 
-use std::net::IpAddr;
-
-use axum::http::{HeaderName, HeaderValue};
+use crate::settings::schema::Check;
+use crate::settings::schema::number;
+use axum::http::HeaderName;
+use axum::http::HeaderValue;
 use reqwest::Url;
+use std::net::IpAddr;
 use toml::Value;
-
-use super::schema::{Check, number};
-
-/// `[server] cors_origins` (S-3.19): a list of website origins.
+/// `[server] cors_origins`: a list of website origins.
 pub(super) fn origins(value: &Value) -> Option<String> {
     let Value::Array(items) = value else {
         return Some("server.cors_origins: a list of website origins".to_owned());
@@ -24,7 +23,7 @@ pub(super) fn origins(value: &Value) -> Option<String> {
     })
 }
 
-/// A list of website origins: [`origins`], with its shape (E-2.3).
+/// A list of website origins: [`origins`], with its shape.
 pub(super) const ORIGINS: Check =
     Check::new(origins, r#"{"type": "array", "items": {"type": "string"}}"#);
 
@@ -61,13 +60,13 @@ pub(super) fn https_address(value: &Value) -> Option<String> {
     (!ok).then(|| "server.cloud_models_url must be an https:// address".to_owned())
 }
 
-/// An `https://` address: [`https_address`], with its shape (E-2.3).
+/// An `https://` address: [`https_address`], with its shape.
 pub(super) const HTTPS_ADDRESS: Check = Check::new(
     https_address,
     r#"{"type": "string", "pattern": "^https://."}"#,
 );
 
-/// `[tools.web_search] base_url` (S-23.8): an `http://` or `https://`
+/// `[tools.web_search] base_url`: an `http://` or `https://`
 /// address, and a plain `http://` one only on this computer (decision 512
 /// item 9), so the provider's key never travels unencrypted.
 pub(super) fn web_address(value: &Value) -> Option<String> {
@@ -86,7 +85,7 @@ pub(super) fn web_address(value: &Value) -> Option<String> {
     })
 }
 
-/// An `http://` or `https://` address: [`web_address`], with its shape (E-2.3).
+/// An `http://` or `https://` address: [`web_address`], with its shape.
 pub(super) const WEB_ADDRESS: Check = Check::new(
     web_address,
     r#"{"type": "string", "pattern": "^https?://."}"#,
@@ -110,7 +109,7 @@ fn on_this_computer(text: &str) -> bool {
     }
 }
 
-/// `[tools.web_search]` counts (S-23.8): a whole number from 1 to 255.
+/// `[tools.web_search]` counts: a whole number from 1 to 255.
 pub(super) fn count(value: &Value) -> Option<String> {
     match value.as_integer() {
         Some(1..=255) => None,
@@ -119,27 +118,27 @@ pub(super) fn count(value: &Value) -> Option<String> {
     }
 }
 
-/// A count from 1 to 255: [`count`], with its shape (E-2.3).
+/// A count from 1 to 255: [`count`], with its shape.
 pub(super) const COUNT: Check = Check::new(
     count,
     r#"{"type": "integer", "minimum": 1, "maximum": 255}"#,
 );
 
-/// `[tools.web_search] default_freshness` (S-23.8).
+/// `[tools.web_search] default_freshness`.
 pub(super) fn freshness(value: &Value) -> Option<String> {
     let text = value.as_str().unwrap_or("?");
-    (!(text.is_empty() || super::web_search::is_freshness(text))).then(|| {
+    (!(text.is_empty() || gateway_providers::is_search_freshness(text))).then(|| {
         format!("tools.web_search.default_freshness \"{text}\" is not one of pd, pw, pm, py or a date range")
     })
 }
 
-/// A freshness, or empty: [`freshness`], with its shape (E-2.3).
+/// A freshness, or empty: [`freshness`], with its shape.
 pub(super) const FRESHNESS: Check = Check::new(
     freshness,
     r#"{"type": "string", "pattern": "^(|pd|pw|pm|py|[0-9]{4}-[0-9]{2}-[0-9]{2}to[0-9]{4}-[0-9]{2}-[0-9]{2})$"}"#,
 );
 
-/// `[tools.web_search] default_safesearch` (S-23.8).
+/// `[tools.web_search] default_safesearch`.
 pub(super) fn safesearch(value: &Value) -> Option<String> {
     let text = value.as_str().unwrap_or("?");
     (!matches!(text, "" | "off" | "moderate" | "strict")).then(|| {
@@ -149,13 +148,13 @@ pub(super) fn safesearch(value: &Value) -> Option<String> {
     })
 }
 
-/// A safe search value, or empty: [`safesearch`], with its shape (E-2.3).
+/// A safe search value, or empty: [`safesearch`], with its shape.
 pub(super) const SAFESEARCH: Check = Check::new(
     safesearch,
     r#"{"type": "string", "enum": ["", "off", "moderate", "strict"]}"#,
 );
 
-/// `[downloads] speed_limit_mbps` (S-2.24): 0, or a number above zero.
+/// `[downloads] speed_limit_mbps`: 0, or a number above zero.
 pub(super) fn speed_limit(value: &Value) -> Option<String> {
     (!number(value).is_some_and(|number| number >= 0.0)).then(|| {
         "downloads.speed_limit_mbps must be a number of Mbit/s above zero, or 0 for no limit"
@@ -163,23 +162,23 @@ pub(super) fn speed_limit(value: &Value) -> Option<String> {
     })
 }
 
-/// A speed limit, 0 for none: [`speed_limit`], with its shape (E-2.3).
+/// A speed limit, 0 for none: [`speed_limit`], with its shape.
 pub(super) const SPEED_LIMIT: Check =
     Check::new(speed_limit, r#"{"type": "number", "minimum": 0}"#);
 
-/// `[local] idle_unload_seconds` (S-10.15): 0, or at least 60.
+/// `[local] idle_unload_seconds`: 0, or at least 60.
 pub(super) fn idle_unload(value: &Value) -> Option<String> {
     (!matches!(value.as_integer(), Some(0 | 60..)))
         .then(|| "local.idle_unload_seconds must be 0 (off) or at least 60".to_owned())
 }
 
-/// 0, or at least 60: [`idle_unload`], with its shape (E-2.3).
+/// 0, or at least 60: [`idle_unload`], with its shape.
 pub(super) const IDLE_UNLOAD: Check = Check::new(
     idle_unload,
     r#"{"anyOf": [{"type": "integer", "const": 0}, {"type": "integer", "minimum": 60}]}"#,
 );
 
-/// `[local] scan_dirs` (S-2.23): folders, or `{ path, subfolders }` tables.
+/// `[local] scan_dirs`: folders, or `{ path, subfolders }` tables.
 pub(super) fn scan_dirs(value: &Value) -> Option<String> {
     let item_ok = |item: &Value| match item {
         Value::String(_) => true,
@@ -199,14 +198,14 @@ pub(super) fn scan_dirs(value: &Value) -> Option<String> {
     })
 }
 
-/// Folders, or `{ path, subfolders }` tables: [`scan_dirs`], with its shape (E-2.3).
+/// Folders, or `{ path, subfolders }` tables: [`scan_dirs`], with its shape.
 pub(super) const SCAN_DIRS: Check = Check::new(
     scan_dirs,
     r#"{"type": "array", "items": {"anyOf": [{"type": "string"}, {"type": "object", "properties": {"path": {"type": "string"}, "subfolders": {"type": "boolean"}}, "required": ["path"], "additionalProperties": false}]}}"#,
 );
 
-/// `gpu_layers` (S-11.2): `"auto"`, or a whole number from -1 up; `true` or
-/// `false` is a boolean where a number belongs (S-11.2, S-11.7).
+/// `gpu_layers`: `"auto"`, or a whole number from -1 up; `true` or
+/// `false` is a boolean where a number belongs.
 pub(super) fn gpu_layers(value: &Value) -> Option<String> {
     if value.is_bool() {
         return Some("{at}: `gpu_layers`: Expected a number, got a boolean.".to_owned());
@@ -221,7 +220,7 @@ pub(super) fn gpu_layers(value: &Value) -> Option<String> {
     })
 }
 
-/// `memory_mapping` (S-11.2): one of its values, spaces and letter case
+/// `memory_mapping`: one of its values, spaces and letter case
 /// aside.
 pub(super) fn memory_mapping(value: &Value) -> Option<String> {
     const VALUES: [&str; 6] = ["auto", "none", "mmap", "mlock", "mmap-mlock", "direct-io"];
@@ -234,28 +233,15 @@ pub(super) fn memory_mapping(value: &Value) -> Option<String> {
     })
 }
 
-/// `reasoning_budget` (S-6.18): a whole number from -1 to 2147483647.
+/// `reasoning_budget`: a whole number from -1 to 2147483647.
 pub(super) fn reasoning_budget(value: &Value) -> Option<String> {
-    budget_problem(value.as_integer()).map(|problem| format!("{{at}}: {problem}"))
+    gateway_llama::budget_problem(value.as_integer()).map(|problem| format!("{{at}}: {problem}"))
 }
 
-/// S-6.18's problem with the thinking budget `budget` (`None` when it is
-/// not a whole number), if any; also for `--reasoning-budget` in a checked
-/// `extra_args` list (S-11.15, step 5).
-pub(crate) fn budget_problem(budget: Option<i64>) -> Option<String> {
-    let start = "llama-server --reasoning-budget requires";
-    match budget {
-        None => Some(format!("{start} an integer value")),
-        Some(..-1) => Some(format!("{start} a value of at least -1")),
-        Some(2_147_483_648..) => Some(format!("{start} a value of at most 2147483647")),
-        Some(_) => None,
-    }
-}
-
-/// The largest `chat_template`, in bytes of UTF-8 (S-11.18).
+/// The largest `chat_template`, in bytes of UTF-8.
 pub(crate) const TEMPLATE_LIMIT: usize = 524_288;
 
-/// `chat_template` (S-11.18): text of at most [`TEMPLATE_LIMIT`] bytes. Its
+/// `chat_template`: text of at most [`TEMPLATE_LIMIT`] bytes. Its
 /// contents are checked only when S-11.21 says ([`super::model_edits`]).
 pub(super) fn chat_template(value: &Value) -> Option<String> {
     match value.as_str() {
@@ -267,7 +253,7 @@ pub(super) fn chat_template(value: &Value) -> Option<String> {
     }
 }
 
-/// `reasoning_budget_message` (S-6.19).
+/// `reasoning_budget_message`.
 pub(super) fn reasoning_budget_message(value: &Value) -> Option<String> {
     let Some(text) = value.as_str() else {
         return Some("{at}.reasoning_budget_message must be a string".to_owned());
@@ -287,7 +273,7 @@ pub(super) fn reasoning_budget_message(value: &Value) -> Option<String> {
     }
 }
 
-/// `gpus` (S-12): a list of whole numbers.
+/// `gpus`: a list of whole numbers.
 pub(super) fn gpus(value: &Value) -> Option<String> {
     let ok = value
         .as_array()
@@ -295,7 +281,7 @@ pub(super) fn gpus(value: &Value) -> Option<String> {
     (!ok).then(|| "{at}: `gpus` must be a list of whole numbers".to_owned())
 }
 
-/// `tensor_split` (S-12): a list of numbers.
+/// `tensor_split`: a list of numbers.
 pub(super) fn tensor_split(value: &Value) -> Option<String> {
     let ok = value
         .as_array()
@@ -303,7 +289,7 @@ pub(super) fn tensor_split(value: &Value) -> Option<String> {
     (!ok).then(|| "{at}: `tensor_split` must be a list of numbers".to_owned())
 }
 
-/// `adapters` (S-15.1): at most 8 `{ path, scale }` tables, each path once.
+/// `adapters`: at most 8 `{ path, scale }` tables, each path once.
 pub(super) fn adapters(value: &Value) -> Option<String> {
     let shape = "{at}: `adapters` must be a list of {\"path\": \"<adapter file>\", \"scale\": <0 to 2>} objects";
     let Some(items) = value.as_array() else {
@@ -347,7 +333,7 @@ pub(super) fn adapters(value: &Value) -> Option<String> {
     (!problems.is_empty()).then(|| format!("{{at}}: {}", problems.join("; ")))
 }
 
-/// An endpoint's `headers` (S-16.1): a table of header names to text.
+/// An endpoint's `headers`: a table of header names to text.
 pub(super) fn headers(value: &Value) -> Option<String> {
     let Some(table) = value.as_table() else {
         return Some("{at}.headers: a table of text values".to_owned());
@@ -366,7 +352,7 @@ pub(super) fn headers(value: &Value) -> Option<String> {
     })
 }
 
-/// An online model's `provider` (S-16.2).
+/// An online model's `provider`.
 pub(super) fn provider(value: &Value) -> Option<String> {
     let ok = value.as_str().is_some_and(|text| {
         text.chars()
@@ -377,7 +363,7 @@ pub(super) fn provider(value: &Value) -> Option<String> {
     })
 }
 
-/// A speech model's `source` (S-23.3): text, never a plain `http://` link.
+/// A speech model's `source`: text, never a plain `http://` link.
 pub(super) fn speech_source(value: &Value) -> Option<String> {
     match value.as_str() {
         None => Some("{at}.source: text".to_owned()),
@@ -394,7 +380,7 @@ pub(super) fn speech_source(value: &Value) -> Option<String> {
     }
 }
 
-/// A speech model's `sha256` (S-23.3): 64 hexadecimal digits, any letter
+/// A speech model's `sha256`: 64 hexadecimal digits, any letter
 /// case, surrounding spaces ignored (as S-18.37, D-144).
 pub(super) fn sha256(value: &Value) -> Option<String> {
     let ok = value
@@ -404,67 +390,67 @@ pub(super) fn sha256(value: &Value) -> Option<String> {
     (!ok).then(|| "{at}.sha256 must be 64 hexadecimal digits".to_owned())
 }
 
-/// `"auto"` or a layer count: [`gpu_layers`], with its shape (E-2.3).
+/// `"auto"` or a layer count: [`gpu_layers`], with its shape.
 pub(super) const GPU_LAYERS: Check = Check::new(
     gpu_layers,
     r#"{"anyOf": [{"type": "string", "const": "auto"}, {"type": "integer", "minimum": -1, "maximum": 2147483647}]}"#,
 );
 
-/// A memory mapping value: [`memory_mapping`], with its shape (E-2.3):
+/// A memory mapping value: [`memory_mapping`], with its shape:
 /// text, since the Gateway also takes the values in other letter case and
-/// with spaces around them (S-11.2); its words name the values.
+/// with spaces around them; its words name the values.
 pub(super) const MEMORY_MAPPING: Check = Check::new(memory_mapping, r#"{"type": "string"}"#);
 
-/// A thinking budget: [`reasoning_budget`], with its shape (E-2.3).
+/// A thinking budget: [`reasoning_budget`], with its shape.
 pub(super) const REASONING_BUDGET: Check = Check::new(
     reasoning_budget,
     r#"{"type": "integer", "minimum": -1, "maximum": 2147483647}"#,
 );
 
-/// A chat template: [`chat_template`], with its shape (E-2.3).
+/// A chat template: [`chat_template`], with its shape.
 pub(super) const CHAT_TEMPLATE: Check = Check::new(chat_template, r#"{"type": "string"}"#);
 
-/// The budget's message: [`reasoning_budget_message`], with its shape (E-2.3).
+/// The budget's message: [`reasoning_budget_message`], with its shape.
 pub(super) const REASONING_BUDGET_MESSAGE: Check =
     Check::new(reasoning_budget_message, r#"{"type": "string"}"#);
 
-/// Card numbers: [`gpus`], with its shape (E-2.3).
+/// Card numbers: [`gpus`], with its shape.
 pub(super) const GPUS: Check =
     Check::new(gpus, r#"{"type": "array", "items": {"type": "integer"}}"#);
 
-/// The cards' shares: [`tensor_split`], with its shape (E-2.3).
+/// The cards' shares: [`tensor_split`], with its shape.
 pub(super) const TENSOR_SPLIT: Check = Check::new(
     tensor_split,
     r#"{"type": "array", "items": {"type": "number"}}"#,
 );
 
-/// Adapters: [`adapters`], with its shape (E-2.3). A path's 512
-/// characters are counted after its surrounding spaces are removed
-/// (S-15.1), so the shape gives no longest length; the key's words do.
+/// Adapters: [`adapters`], with its shape. A path's 512
+/// characters are counted after its surrounding spaces are removed,
+/// so the shape gives no longest length; the key's words do.
 pub(super) const ADAPTERS: Check = Check::new(
     adapters,
     r#"{"type": "array", "maxItems": 8, "items": {"type": "object", "properties": {"path": {"type": "string", "minLength": 1}, "scale": {"type": "number", "minimum": 0, "maximum": 2}}, "required": ["path"], "additionalProperties": false}}"#,
 );
 
-/// Headers: [`headers`], with its shape (E-2.3).
+/// Headers: [`headers`], with its shape.
 pub(super) const HEADERS: Check = Check::new(
     headers,
     r#"{"type": "object", "additionalProperties": {"type": "string"}}"#,
 );
 
-/// A maker's name: [`provider`], with its shape (E-2.3).
+/// A maker's name: [`provider`], with its shape.
 pub(super) const PROVIDER: Check = Check::new(
     provider,
     r#"{"type": "string", "pattern": "^[a-z0-9._-]*$"}"#,
 );
 
-/// A speech model's source: [`speech_source`], with its shape (E-2.3).
+/// A speech model's source: [`speech_source`], with its shape.
 pub(super) const SPEECH_SOURCE: Check = Check::new(
     speech_source,
     r#"{"type": "string", "not": {"pattern": "^[Hh][Tt][Tt][Pp]://"}}"#,
 );
 
-/// A SHA-256 pin: [`sha256`], with its shape (E-2.3).
+/// A SHA-256 pin: [`sha256`], with its shape.
 pub(super) const SHA256: Check = Check::new(
     sha256,
     r#"{"type": "string", "pattern": "^\\s*[0-9A-Fa-f]{64}\\s*$"}"#,
@@ -475,10 +461,10 @@ pub(super) const SHA256: Check = Check::new(
 pub(super) fn embedding_model(value: &Value) -> Option<String> {
     match value.as_str() {
         None => Some("{at}.{key}: text".to_owned()),
-        Some(name) => crate::llama::helper::name_problem(name).map(str::to_owned),
+        Some(name) => crate::llama::loads::idle::name_problem(name).map(str::to_owned),
     }
 }
 
-/// A Hugging Face model name: [`embedding_model`], with its shape (E-2.3).
+/// A Hugging Face model name: [`embedding_model`], with its shape.
 pub(super) const EMBEDDING_MODEL: Check =
     Check::new(embedding_model, r#"{"type": "string", "minLength": 1}"#);

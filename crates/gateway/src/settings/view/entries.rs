@@ -1,16 +1,15 @@
-//! Every setting `GET /admin/config` gives an entry (S-2.6): those of
+//! Every setting `GET /admin/config` gives an entry: those of
 //! S-2.21 to S-2.31, S-23.2 and S-23.8, each with its default, when a
 //! change takes effect (its entry's "Takes effect" words, read as one
-//! `applies` value), whether only a hand edit changes it (S-2.11) and
-//! whether it is a secret (S-2.12). Keys accepted with no effect (S-2.32)
+//! `applies` value), whether only a hand edit changes it and
+//! whether it is a secret. Keys accepted with no effect
 //! have none. Each `[[endpoint]]`'s key and each local model's `env`
-//! (S-11.24) are added per entry ([`super::report`]).
+//! are added per entry ([`super::report`]).
 
 use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::Value;
-
-/// When a change takes effect (S-2.6).
+/// When a change takes effect.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Applies {
@@ -27,7 +26,7 @@ pub(crate) enum Applies {
 }
 
 impl Applies {
-    /// The one value a "Takes effect" entry gives (S-2.6): read from its
+    /// The one value a "Takes effect" entry gives: read from its
     /// first words; the words after them only explain it.
     pub(crate) fn from_words(words: &str) -> Option<Self> {
         let words = words.trim().to_lowercase();
@@ -49,7 +48,7 @@ impl Applies {
     }
 }
 
-/// Where a setting's value comes from (S-2.2).
+/// Where a setting's value comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Source {
@@ -87,9 +86,9 @@ pub(crate) struct Setting {
     pub(crate) default: Builtin,
     /// Its "Takes effect" words, as the spec gives them.
     pub(crate) takes_effect: &'static str,
-    /// Whether only a hand edit changes it (S-2.11).
+    /// Whether only a hand edit changes it.
     pub(crate) hand_edit: bool,
-    /// Whether it is a secret (S-2.12).
+    /// Whether it is a secret.
     pub(crate) secret: bool,
 }
 
@@ -116,7 +115,7 @@ const fn plain(name: &'static str, default: &'static str, takes_effect: &'static
     }
 }
 
-/// A setting only a hand edit changes (S-2.11).
+/// A setting only a hand edit changes.
 const fn by_hand(name: &'static str, default: Builtin) -> Setting {
     Setting {
         name,
@@ -127,7 +126,7 @@ const fn by_hand(name: &'static str, default: Builtin) -> Setting {
     }
 }
 
-/// A secret (S-2.12).
+/// A secret.
 const fn secret(name: &'static str, takes_effect: &'static str, hand_edit: bool) -> Setting {
     Setting {
         name,
@@ -138,14 +137,14 @@ const fn secret(name: &'static str, takes_effect: &'static str, hand_edit: bool)
     }
 }
 
-/// The "Takes effect" words of every `[stt]` setting (S-23.2).
+/// The "Takes effect" words of every `[stt]` setting.
 const STT: &str = "Next start";
 
-/// The "Takes effect" words of `[tools.web_search]` (S-23.8).
+/// The "Takes effect" words of `[tools.web_search]`.
 const SEARCH: &str = "Apply";
 
-/// Every setting of S-2.21 to S-2.31, S-23.2 and S-23.8, and the log level
-/// (E-1.23), in the spec's order.
+/// Every setting of S-2.21 to S-2.31, S-23.2 and S-23.8, and the log level,
+/// in the spec's order.
 pub(crate) const SETTINGS: &[Setting] = &[
     by_hand("server.bind", Builtin::Json("\"127.0.0.1:0\"")),
     secret("server.api_key", "Next start; hand edit only", true),
@@ -232,7 +231,7 @@ pub(crate) const SETTINGS: &[Setting] = &[
     plain("tools.web_search.strip_tracking", "true", SEARCH),
 ];
 
-/// One setting's entry in `GET /admin/config` (S-2.6).
+/// One setting's entry in `GET /admin/config`.
 #[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
 #[schemars(rename = "SettingEntry")]
 pub(crate) struct Entry {
@@ -243,32 +242,32 @@ pub(crate) struct Entry {
     /// The built-in default.
     #[schemars(schema_with = "any_json")]
     pub(crate) default: Value,
-    /// Where the value comes from (S-2.2).
+    /// Where the value comes from.
     pub(crate) source: Source,
     /// When a change takes effect.
     pub(crate) applies: Applies,
     /// Whether it can be changed through the Gateway: not for the settings
-    /// only a hand edit changes (S-2.11, S-11.24), nor while an
+    /// only a hand edit changes, nor while an
     /// environment variable decides it.
     pub(crate) changeable: bool,
-    /// A secret's state (S-2.12); only for secrets.
+    /// A secret's state; only for secrets.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) status: Option<super::secrets::Status>,
-    /// A secret's hint (S-2.12), null when there is none; only for secrets.
+    pub(crate) status: Option<crate::settings::view::Status>,
+    /// A secret's hint, null when there is none; only for secrets.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[expect(
         clippy::option_option,
         reason = "left out for settings that are not secrets, null for a secret with no value (S-2.12)"
     )]
     pub(crate) hint: Option<Option<String>>,
-    /// The Hugging Face cache's report (S-2.17); only for `hf.cache_dir`.
+    /// The Hugging Face cache's report; only for `hf.cache_dir`.
     #[serde(flatten, skip_serializing_if = "Option::is_none")]
-    pub(crate) cache: Option<super::hf_cache::Report>,
-    /// Each scan folder in effect, with its status and models (S-19.18);
+    pub(in crate::settings) cache: Option<crate::settings::view::HfCacheReport>,
+    /// Each scan folder in effect, with its status and models;
     /// only for `local.scan_dirs`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) folders: Option<Vec<crate::library::disk::scan_report::Folder>>,
-    /// The public address's `state`, `address` and `error` (S-3.21);
+    pub(crate) folders: Option<Vec<crate::library::disk::scan::Folder>>,
+    /// The public address's `state`, `address` and `error`;
     /// only for `server.public_tunnel`.
     #[serde(flatten, skip_serializing_if = "Option::is_none")]
     pub(crate) tunnel: Option<crate::tunnel::Report>,

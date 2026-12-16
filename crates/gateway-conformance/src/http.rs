@@ -1,5 +1,5 @@
-//! A raw HTTP/1 client over a plain socket, like Workshop's discovery code
-//! (C-2.2): requests are written byte for byte, and each response must be
+//! A raw HTTP/1 client over a plain socket, like Workshop's discovery code:
+//! requests are written byte for byte, and each response must be
 //! framed by `Content-Length`, never chunked, with a head of at most 16 KiB
 //! and a body of at most 64 KiB.
 
@@ -9,12 +9,12 @@ use std::time::Duration;
 
 use crate::HarnessError;
 
-/// The largest response head Workshop reads (C-2.2).
+/// The largest response head Workshop reads.
 pub const HEAD_LIMIT: usize = 16 * 1024;
-/// The largest response body Workshop reads (C-2.2).
+/// The largest response body Workshop reads.
 pub const BODY_LIMIT: usize = 64 * 1024;
 /// The largest page file the tests read ([`request_within`]): Workshop's
-/// panel and browsers read the page's files (C-8.1) without C-2.2's limit.
+/// panel and browsers read the page's files without C-2.2's limit.
 pub const PAGE_FILE_LIMIT: usize = 4 * 1024 * 1024;
 
 /// How long a read or write may take before the test fails.
@@ -377,8 +377,8 @@ pub fn post(
     send_post(port, path, headers, body)?.read_response()
 }
 
-/// Sends `POST /shutdown` byte for byte as Workshop's discovery code does
-/// (C-2.2, C-3.7): `HTTP/1.0`, `Host: 127.0.0.1:<port>`, and
+/// Sends `POST /shutdown` byte for byte as Workshop's discovery code does:
+/// `HTTP/1.0`, `Host: 127.0.0.1:<port>`, and
 /// `Authorization: Bearer <key>` when `key` is given, with no body; and
 /// reads the answer.
 ///

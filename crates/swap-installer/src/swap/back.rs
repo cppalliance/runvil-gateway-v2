@@ -1,4 +1,4 @@
-//! Switching back (PLAN-SWAP-INSTALLER.md, "Switch back"): Workshop's own
+//! Switching back: Workshop's own
 //! Gateway, kept as `runvil-gateway.exe.original`, becomes
 //! `runvil-gateway.exe` again.
 //!

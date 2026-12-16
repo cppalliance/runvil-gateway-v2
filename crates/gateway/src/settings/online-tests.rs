@@ -1,8 +1,7 @@
-use std::path::Path;
-
 use super::*;
-use crate::settings::{SettingsError, parse};
-
+use crate::settings::SettingsError;
+use crate::settings::parse;
+use std::path::Path;
 /// The problems the settings `text` gives.
 fn problems(text: &str) -> Vec<String> {
     match parse(Path::new("gateway.toml"), text) {

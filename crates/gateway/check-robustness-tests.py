@@ -59,7 +59,7 @@ class RunnerTests(unittest.TestCase):
         self.binary.write_text(FAKE)
         self.artifact = {
             "reason": "compiler-artifact",
-            "target": {"name": "robustness", "kind": ["test"]},
+            "target": {"name": "gateway_providers", "kind": ["lib"]},
             "profile": {"test": True},
             "executable": str(self.binary),
         }
@@ -99,13 +99,27 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(status, 0, errors)
         self.assertIn("Running 2 robustness tests", output)
         self.assertEqual(calls[0][1:], [
-            "rustc", "--locked", "-p", "gateway", "--test", "robustness",
+            "rustc", "--locked", "-p", "gateway-providers", "--lib", "--profile", "test",
             "--message-format=json",
         ])
-        self.assertEqual(calls[1], [str(self.binary), "", "--list", "--format", "terse"])
-        self.assertEqual(calls[2], [str(self.binary), "", "--nocapture"])
+        self.assertEqual(calls[1], [str(self.binary), "sse::", "--list", "--format", "terse"])
+        self.assertEqual(calls[2], [str(self.binary), "sse::", "--nocapture"])
+
+    def test_registry_selects_the_speech_library_without_loom(self):
+        self.artifact["target"]["name"] = "gateway_speech"
+        self.config["messages"] = [json.dumps(self.artifact)]
+        status, _, errors, calls = self.invoke("--registry")
+        self.assertEqual(status, 0, errors)
+        self.assertEqual(calls[0][1:], [
+            "rustc", "--locked", "-p", "gateway-speech", "--lib", "--profile", "test",
+            "--message-format=json",
+        ])
+        self.assertEqual(calls[1][1], "realtime_registry::")
+        self.assertEqual(calls[2][1], "realtime_registry::")
 
     def test_loom_cfg_applies_only_to_the_selected_target(self):
+        self.artifact["target"]["name"] = "gateway_speech"
+        self.config["messages"] = [json.dumps(self.artifact)]
         status, _, errors, calls = self.invoke("--loom")
         self.assertEqual(status, 0, errors)
         self.assertEqual(calls[0][-3:], ["--", "--cfg", "loom"])
@@ -131,13 +145,15 @@ class RunnerTests(unittest.TestCase):
         ):
             self.assertEqual(RUNNER.run_all(self.root), 0)
         commands = [call.args[0] for call in run.call_args_list]
-        self.assertEqual(len(commands), 3)
+        self.assertEqual(len(commands), 5)
         self.assertTrue(commands[0][1].endswith("check-robustness-tests.py"))
         self.assertTrue(commands[1][1].endswith("check-robustness.py"))
-        self.assertEqual(commands[2], [*commands[1], "--loom"])
+        self.assertEqual(commands[2], [*commands[1], "--registry"])
+        self.assertEqual(commands[3], [*commands[1], "--workers"])
+        self.assertEqual(commands[4], [*commands[1], "--loom"])
 
     def test_all_stops_at_each_failed_stage(self):
-        for failed in range(3):
+        for failed in range(5):
             with (
                 self.subTest(stage=failed),
                 patch.object(RUNNER.subprocess, "run", side_effect=[
@@ -151,7 +167,7 @@ class RunnerTests(unittest.TestCase):
                 self.assertIn("later stages were not run", errors.getvalue())
 
     def test_all_rejects_partial_selection(self):
-        for selection in (["--filter", "formal_"], ["--list"], ["--loom"]):
+        for selection in (["--filter", "formal_"], ["--list"], ["--loom"], ["--registry"], ["--workers"]):
             with (
                 self.subTest(selection=selection),
                 patch.object(sys, "argv", [str(SPEC.origin), "--all", *selection]),

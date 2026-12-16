@@ -1,21 +1,25 @@
 //! The chat route records its requests in the monitor (S-21.14, S-21.24,
 //! S-2.21), through the real route table.
 
-use std::net::SocketAddr;
-use std::sync::Arc;
-
+use crate::http::AppState;
+use crate::http::tests::call;
+use crate::http::tests::gate;
+use crate::llama::models::Fields;
+use crate::llama::models::FileFacts;
+use crate::llama::models::Listing;
+use crate::llama::models::Models;
+use crate::llama::models::Upstream;
+use crate::llama::template_check::Thinking;
+use crate::log::monitor::Status;
 use axum::body::Body;
-use axum::extract::{ConnectInfo, Request};
+use axum::extract::ConnectInfo;
+use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::response::Response;
-use serde_json::{Value, json};
-
-use crate::http::Gate;
-use crate::http::tests::{call, gate};
-use crate::llama::models::{Fields, FileFacts, Listing, Models, Upstream};
-use crate::llama::template::Thinking;
-use crate::log::monitor::row::Status;
-
+use serde_json::Value;
+use serde_json::json;
+use std::net::SocketAddr;
+use std::sync::Arc;
 const HEADER: &str = "x-runvil-monitor-id";
 
 fn chat(body: &str, key: bool) -> Request {
@@ -57,7 +61,7 @@ async fn model_server(reply: &'static str) -> u16 {
 }
 
 /// A gate with the local model `m` ready at `port`.
-fn gate_with_model(port: u16) -> Arc<Gate> {
+fn gate_with_model(port: u16) -> Arc<AppState> {
     let models = Models::new(["m".to_owned()], 0);
     let listing = Listing {
         context: Some(4096),
@@ -73,7 +77,7 @@ fn gate_with_model(port: u16) -> Arc<Gate> {
         words: crate::llama::words::Cell::default(),
     };
     assert!(models.ready("m", listing, upstream));
-    Arc::new(Gate {
+    Arc::new(AppState {
         models,
         ..gate(true)
     })
@@ -129,7 +133,7 @@ async fn s21_14_not_json_object_not_recorded() {
 
 #[tokio::test]
 async fn s2_21_request_monitor_change_applies_next_request() {
-    use crate::settings::apply::effects::take_effect;
+    use crate::settings::apply::take_effect;
     use crate::settings::live::Live;
     let gate = Arc::new(gate(true));
     let read = |text: &str| crate::settings::parse(std::path::Path::new("g.toml"), text).unwrap();
@@ -140,13 +144,13 @@ async fn s2_21_request_monitor_change_applies_next_request() {
         read("config-version = 0\n[server]\napi_key = \"the-key\"\nrequest_monitor = false\n");
     assert!(!off.request_monitor);
     let asked = json!({"model": "none", "messages": []}).to_string();
-    take_effect(&gate, &live, off, &crate::log::Secrets::default());
+    take_effect(&gate, &live, off, &gateway_platform::Secrets::default());
     let answer = call(&gate, chat(&asked, true)).await;
     assert!(answer.headers().get(HEADER).is_none());
     assert!(gate.monitor.entries().is_empty());
     let back =
         read("config-version = 0\n[server]\napi_key = \"the-key\"\nrequest_monitor = true\n");
-    take_effect(&gate, &live, back, &crate::log::Secrets::default());
+    take_effect(&gate, &live, back, &gateway_platform::Secrets::default());
     let answer = call(&gate, chat(&asked, true)).await;
     assert!(answer.headers().get(HEADER).is_some());
     assert_eq!(gate.monitor.entries().len(), 1);

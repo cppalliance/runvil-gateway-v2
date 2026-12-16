@@ -1,9 +1,9 @@
-use serde_json::Value;
-
 use super::openapi::document;
+use crate::http::registry::Access;
+use crate::http::registry::ROUTES;
+use crate::http::registry::Route;
 use crate::http::registry::operation::Content;
-use crate::http::registry::{Access, ROUTES, Route};
-
+use serde_json::Value;
 /// The document for every route, as JSON.
 fn made() -> Value {
     serde_json::from_str(&document(&ROUTES).unwrap()).unwrap()
@@ -343,6 +343,12 @@ fn e2_1_a_merge_patch_body_requires_no_field() {
         checked += 1;
     }
     assert!(checked >= 6, "{checked}");
+}
+
+#[test]
+fn e2_1_e2_5_committed_openapi_document_matches_routes() {
+    let expected = include_str!("../../../docs/openapi.json").replace("\r\n", "\n");
+    assert_eq!(document(&ROUTES).unwrap(), expected.trim_end());
 }
 
 #[test]

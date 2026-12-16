@@ -1,5 +1,5 @@
 //! The fake graphics tool (`fake-gpu-tool`): a stand-in for `nvidia-smi`,
-//! `hipinfo` and `rocminfo` (S-12.3, S-13.5), so no real graphics tool
+//! `hipinfo` and `rocminfo`, so no real graphics tool
 //! ever runs in a test.
 //!
 //! A test copies the built program into a test folder under the tool's

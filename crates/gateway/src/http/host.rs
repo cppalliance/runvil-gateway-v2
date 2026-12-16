@@ -1,11 +1,11 @@
-//! Which names stand for this computer (C-1.5, S-3.5, D-137). While the
+//! Which names stand for this computer. While the
 //! Gateway listens on a loopback address, a request must name this computer
 //! and the port it listens on ([`admitted`]). Wherever that check does not
 //! apply (the home-network listener, a main listener bound off loopback), a
 //! `Host` naming anything else is still served, but earns nothing: only a
 //! `Host` that names this computer ([`ThisComputer::own_host`]) can make an
-//! `Origin` the Gateway's own (S-3.18) or let a request in without a key
-//! (S-3.2). This computer's own network address is the one the request
+//! `Origin` the Gateway's own or let a request in without a key.
+//! This computer's own network address is the one the request
 //! arrived at ([`Arrived`]): no list of every address is kept.
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
@@ -21,11 +21,11 @@ pub(crate) struct Arrived(pub(crate) SocketAddr);
 /// What names this computer for one request: the port of the listener it
 /// came through (unknown: nothing names it) and the address it arrived at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct ThisComputer {
+pub(in crate::http) struct ThisComputer {
     /// The listener's port.
-    pub(crate) port: Option<u16>,
+    pub(in crate::http) port: Option<u16>,
     /// The address on this computer the request arrived at.
-    pub(crate) own: Option<IpAddr>,
+    pub(in crate::http) own: Option<IpAddr>,
 }
 
 impl ThisComputer {

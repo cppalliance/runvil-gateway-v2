@@ -1,4 +1,4 @@
-//! The command queue (S-18.36, C-7.2, C-8.5): the jobs from the download
+//! The command queue: the jobs from the download
 //! routes, a running apply and the start-up speech load, each holding a
 //! [`Slot`] from [`Queue::add`] for as long as it runs. Jobs run side by
 //! side, so the queue is a list, not a line: `active` is the running
@@ -6,21 +6,22 @@
 //! command, oldest first. Dropping the slot takes the command off.
 //!
 //! Cancelling is not done here: [`Queue::at`] says which command a place
-//! names and what it is, and the cancel routes ([`routes`])
+//! names and what it is, and the cancel routes (`routes`)
 //! ask the owner of that kind of command to cancel it.
 
-mod routes;
-
-use std::sync::atomic::{AtomicU8, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{SystemTime, UNIX_EPOCH};
-
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::PoisonError;
+use std::sync::atomic::AtomicU8;
+use std::sync::atomic::Ordering;
+use std::time::SystemTime;
+use std::time::UNIX_EPOCH;
 /// What a command is, which says how it is cancelled.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Kind {
-    /// Download job `id` (S-18.17).
+    /// Download job `id`.
     Download(u64),
-    /// An apply (S-2.9).
+    /// An apply.
     Apply,
     /// The start-up speech load, which cannot be cancelled (decision on
     /// SPEC-QUESTIONS.md row 89).
@@ -74,7 +75,7 @@ pub(crate) struct Found {
     /// What it is.
     pub(crate) kind: Kind,
     /// Its cancel decision.
-    pub(crate) flag: Arc<Flag>,
+    pub(in crate::progress) flag: Arc<Flag>,
 }
 
 /// `queue` in `GET /admin/status`: names and times in seconds since 1970.

@@ -1,5 +1,5 @@
 //! How a run ended, as the person sees it: the [`Outcome`], the line saying
-//! which Gateway is in the Runvil folder now (decision 634), and the
+//! which Gateway is in the Runvil folder now, and the
 //! sentence naming the kept switcher.
 
 use std::path::Path;
@@ -14,7 +14,7 @@ use crate::swap::{self, InPlace, State};
 pub struct Report {
     /// How it ended.
     pub outcome: Outcome,
-    /// "In use now: ..." as the folder is after the run; none when no
+    /// "In use now:..." as the folder is after the run; none when no
     /// Runvil folder was found or its Gateway cannot be read.
     pub in_use: Option<String>,
     /// Where the kept switcher is, after a swap or a switch back.

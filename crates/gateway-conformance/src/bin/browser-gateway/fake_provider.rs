@@ -10,7 +10,7 @@
 //! decision 627), answered on `POST <any>/models/<model>:streamGenerateContent`
 //! as Google answers, with [`GEMINI_TEXT`]. Every connection's address (the
 //! fake's) is written into `gateway.toml` by hand, with no key and no
-//! models (S-16.24).
+//! models.
 
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
@@ -22,19 +22,19 @@ use gateway_conformance::discovery::settings_path;
 use gateway_conformance::{HarnessError, TestHome, fake_exe};
 
 /// The OpenAI-style fake provider's name in the sheet, which the page uses
-/// as the connection's id (S-20.20).
+/// as the connection's id.
 pub(crate) const PROVIDER_ID: &str = "fakeai";
 
 /// The fake provider's answer to every OpenAI-style chat.
 const REPLY: &str = "Hello from the fake provider.";
 
-/// Anthropic's name in the sheet and in the built-in list (S-16.25).
+/// Anthropic's name in the sheet and in the built-in list.
 pub(crate) const ANTHROPIC_ID: &str = "anthropic";
 
 /// The pieces of the fake Anthropic's answer (`text_delta` when streamed).
 const ANTHROPIC_TEXT: [&str; 2] = ["Hello from ", "the fake Anthropic."];
 
-/// Google Gemini's name in the sheet and in the built-in list (S-16.25).
+/// Google Gemini's name in the sheet and in the built-in list.
 pub(crate) const GEMINI_ID: &str = "gemini";
 
 /// The pieces of the fake Gemini's answer (one event each when streamed).
@@ -44,7 +44,7 @@ const GEMINI_TEXT: [&str; 2] = ["Hello from ", "the fake Gemini."];
 /// stop once its input ends.
 const PROVIDER_WAIT: Duration = Duration::from_secs(20);
 
-/// One chat model of the sheet (C-14.1), `context` tokens long.
+/// One chat model of the sheet, `context` tokens long.
 fn sheet_model(id: &str, display_name: &str, family: &str, context: u64) -> serde_json::Value {
     serde_json::json!({
         "id": id, "display_name": display_name, "family": family,
@@ -60,7 +60,7 @@ fn sheet_model(id: &str, display_name: &str, family: &str, context: u64) -> serd
     })
 }
 
-/// The cloud model sheet the fake provider serves (S-16.29, C-14.1): the
+/// The cloud model sheet the fake provider serves: the
 /// OpenAI-style provider at `base_url` with one chat model of 128K,
 /// Anthropic with one Claude model of 200K and no OpenAI-style address, and
 /// Google Gemini with one model of 1M and Google's OpenAI-style address,
@@ -185,10 +185,10 @@ impl FakeProvider {
     }
 
     /// Writes every connection's address (the fake's) into `home`'s
-    /// `gateway.toml`, as an owner writes a local server's by hand
-    /// (S-16.24), with no key and no models: the page connects them.
+    /// `gateway.toml`, as an owner writes a local server's by hand,
+    /// with no key and no models: the page connects them.
     /// Anthropic's and Gemini's are in their own formats, so the page sends
-    /// no address and the Gateway keeps these (decision 449).
+    /// no address and the Gateway keeps these.
     pub(crate) fn write_by_hand(&self, home: &TestHome) -> Result<(), HarnessError> {
         let settings = settings_path(home);
         let text = std::fs::read_to_string(&settings)

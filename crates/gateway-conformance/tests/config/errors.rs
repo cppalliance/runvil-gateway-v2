@@ -158,7 +158,7 @@ fn e1_5_refusals_about_the_whole_request_have_an_empty_pointer() {
 fn e1_5_an_apply_refusal_lists_its_problems_with_empty_pointers() {
     let (home, gateway, found) = start("e1_5_an_apply_refusal_lists", &file(""));
     // A cache folder whose parent is gone at apply (S-2.17; a staged write
-    // may not add a `${NAME}` reference, OVERNIGHT-DECISIONS.md 406).
+    // may not add a `${NAME}` reference).
     let parent = home.root().join("e1-5-cache-parent");
     fs::create_dir_all(&parent).unwrap();
     let mut edited = config(&found);

@@ -1,23 +1,31 @@
-//! The sheet's routes (S-16.30, S-16.31): `GET /admin/cloud-models` and
-//! `POST /admin/cloud-models/refresh`, for this computer only (C-10.4),
+//! The sheet's routes: `GET /admin/cloud-models` and
+//! `POST /admin/cloud-models/refresh`, for this computer only,
 //! with the key or the sign-in cookie.
 
-use std::sync::Arc;
-
+use crate::download::sheet::Failure;
+use crate::download::sheet::InUse;
+use crate::http::AppState;
+use crate::http::error::ApiError;
+use crate::http::error::ErrorType;
+use crate::http::registry::Access;
+use crate::http::registry::ROUTES;
+use crate::http::registry::Route;
+use crate::http::registry::operation::Answer;
+use crate::http::registry::operation::Content;
+use crate::http::registry::operation::Marks;
+use crate::http::registry::operation::Operation;
+use crate::http::registry::operation::Tag;
+use crate::http::registry::operation::schema;
 use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::http::header::CONTENT_TYPE;
 use axum::response::Response;
 use futures_util::future::BoxFuture;
+use gateway_secrets::Scope;
 use linkme::distributed_slice;
-use serde_json::{Map, Value};
-
-use super::{Failure, InUse};
-use crate::http::Gate;
-use crate::http::error::{ApiError, ErrorType};
-use crate::http::registry::operation::{Answer, Content, Marks, Operation, Tag, schema};
-use crate::http::registry::{Access, ROUTES, Route, Scope};
-
+use serde_json::Map;
+use serde_json::Value;
+use std::sync::Arc;
 #[distributed_slice(ROUTES)]
 #[expect(
     unsafe_code,
@@ -98,17 +106,17 @@ fn answer(in_use: &InUse) -> Response {
     response
 }
 
-/// The 503 while the sheet is not there yet (S-16.30, S-16.31).
+/// The 503 while the sheet is not there yet.
 fn loading() -> ApiError {
     ApiError::new(
         StatusCode::SERVICE_UNAVAILABLE,
         ErrorType::Server,
-        "cloud_models_loading",
+        crate::http::error::ErrorCode::CloudModelsLoading,
         "the cloud model sheet is still downloading",
     )
 }
 
-/// The 502 for a failed download (S-16.30, S-16.31).
+/// The 502 for a failed download.
 fn failed(failure: Failure) -> ApiError {
     ApiError::new(
         StatusCode::BAD_GATEWAY,
@@ -118,14 +126,14 @@ fn failed(failure: Failure) -> ApiError {
     )
 }
 
-/// `GET /admin/cloud-models` (S-16.30).
-fn sheet(gate: Arc<Gate>, _: Request) -> BoxFuture<'static, Response> {
+/// `GET /admin/cloud-models`.
+fn sheet(gate: Arc<AppState>, _: Request) -> BoxFuture<'static, Response> {
     Box::pin(async move {
         match gate.sheets.in_use() {
             Ok(in_use) => answer(&in_use),
             Err(None) => loading().into_response(),
             Err(Some(failure)) => failed(Failure {
-                code: "cloud_models_unavailable",
+                code: crate::http::error::ErrorCode::CloudModelsUnavailable,
                 ..failure
             })
             .into_response(),
@@ -133,8 +141,8 @@ fn sheet(gate: Arc<Gate>, _: Request) -> BoxFuture<'static, Response> {
     })
 }
 
-/// `POST /admin/cloud-models/refresh` (S-16.31).
-fn refresh(gate: Arc<Gate>, _: Request) -> BoxFuture<'static, Response> {
+/// `POST /admin/cloud-models/refresh`.
+fn refresh(gate: Arc<AppState>, _: Request) -> BoxFuture<'static, Response> {
     Box::pin(async move {
         if !gate.sheets.started() {
             return loading().into_response();

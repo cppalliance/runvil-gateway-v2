@@ -1,7 +1,7 @@
 //! Putting the new Gateway in (steps 5 and 6).
 //!
 //! The new Gateway is first written as `runvil-gateway.exe.new` and checked
-//! against its checksum (OVERNIGHT-DECISIONS.md 502); a `.new` left by an
+//! against its checksum; a `.new` left by an
 //! earlier run is reused when it matches, and written again when it does
 //! not. Right before the first rename the folder is read again and checked
 //! for running programs once more. Every rename is a move that never

@@ -941,23 +941,21 @@ dependencies = [
 name = "gateway"
 version = "0.4.0-dev"
 dependencies = [
- "aws-lc-rs",
  "axum",
  "base64 0.23.1",
- "bolero",
  "clap",
- "dirs",
  "dotenvy",
- "flate2",
  "futures-util",
- "hmac",
+ "gateway-hf",
+ "gateway-library",
+ "gateway-llama",
+ "gateway-platform",
+ "gateway-providers",
+ "gateway-secrets",
+ "gateway-speech",
  "hyper",
  "hyper-util",
- "libloading",
  "linkme",
- "loom",
- "minijinja",
- "proptest",
  "rand 0.10.4",
  "reqwest",
  "schemars",
@@ -965,7 +963,6 @@ dependencies = [
  "serde_json",
  "sha2",
  "subtle",
- "tar",
  "thiserror",
  "time",
  "tokio",
@@ -1012,6 +1009,139 @@ dependencies = [
  "thiserror",
  "tokio",
  "zip",
+]
+
+[[package]]
+name = "gateway-hf"
+version = "0.4.0-dev"
+dependencies = [
+ "gateway-platform",
+ "hmac",
+ "rand 0.10.4",
+ "reqwest",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2",
+ "subtle",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "gateway-library"
+version = "0.4.0-dev"
+dependencies = [
+ "futures-util",
+ "gateway-hf",
+ "gateway-platform",
+ "hmac",
+ "rand 0.10.4",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror",
+ "tokio",
+ "toml",
+ "tracing",
+]
+
+[[package]]
+name = "gateway-llama"
+version = "0.4.0-dev"
+dependencies = [
+ "gateway-platform",
+ "minijinja",
+ "reqwest",
+ "schemars",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "time",
+ "tokio",
+ "toml",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "gateway-platform"
+version = "0.4.0-dev"
+dependencies = [
+ "base64 0.23.1",
+ "bolero",
+ "dirs",
+ "flate2",
+ "futures-util",
+ "hyper",
+ "hyper-util",
+ "proptest",
+ "rand 0.10.4",
+ "reqwest",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tar",
+ "thiserror",
+ "time",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "windows-sys 0.61.2",
+ "zip",
+]
+
+[[package]]
+name = "gateway-providers"
+version = "0.4.0-dev"
+dependencies = [
+ "bolero",
+ "proptest",
+ "schemars",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "url",
+]
+
+[[package]]
+name = "gateway-secrets"
+version = "0.4.0-dev"
+dependencies = [
+ "aws-lc-rs",
+ "gateway-platform",
+ "hmac",
+ "rand 0.10.4",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2",
+ "subtle",
+ "thiserror",
+ "time",
+ "toml",
+ "toml_edit 0.25.17+spec-1.1.0",
+ "tracing",
+]
+
+[[package]]
+name = "gateway-speech"
+version = "0.4.0-dev"
+dependencies = [
+ "base64 0.23.1",
+ "gateway-platform",
+ "libloading",
+ "loom",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]

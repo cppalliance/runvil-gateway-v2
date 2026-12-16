@@ -1,26 +1,56 @@
-//! `GET /admin/status`'s body (S-10.24) and each local model's entry in it
-//! (S-10.25), built from the Gateway's services. Names that are locations
-//! are shown as location codes to key holders, and paths in error texts
-//! are replaced (S-3.9, S-3.10); the sign-in cookie sees both as they are.
-//!
-//! Not built yet, so answered empty: `vram_gb` (the cards' planned memory, S-12,
-//! feature 13), and an entry's `recommended_sampling` (S-6.11) and
-//! `max_context` (S-12).
+//! Assembles `GET /admin/status` and per-model status rows behind the narrow
+//! [`StatusSources`] trait, redacting disk paths and replacing location names
+//! with `loc:` codes for non-cookie callers.
 
+use crate::library::hide::hide_paths;
+use crate::library::hide::public_name;
+use crate::progress::routes::Row;
+use crate::progress::routes::endpoints;
+use gateway_platform::Summary;
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use super::Summary;
-use super::routes::{Row, endpoints};
-use crate::http::Gate;
-use crate::library::hide::{hide_paths, public_name};
+/// Narrow read-only capability projection required to assemble `GET /admin/status`
+/// without importing `AppState`.
+pub(crate) trait StatusSources {
+    fn library(&self) -> &crate::library::Library;
+    fn models(&self) -> &crate::llama::models::Models;
+    fn loads(&self) -> &crate::llama::loads::Loads;
+    fn online_models(&self) -> Vec<crate::settings::online::OnlineModel>;
+    fn speech(&self) -> &crate::speech::Speech;
+    fn progress(&self) -> &crate::progress::Progress;
+    fn profiles(&self) -> &crate::settings::profiles::Selection;
+}
 
-/// `GET /admin/status`'s body: the contract's minimum (C-7.2), the
-/// fields of S-10.24, `speech` (S-23.6) and `version` (S-4.14).
+impl<T: StatusSources> StatusSources for std::sync::Arc<T> {
+    fn library(&self) -> &crate::library::Library {
+        (**self).library()
+    }
+    fn models(&self) -> &crate::llama::models::Models {
+        (**self).models()
+    }
+    fn loads(&self) -> &crate::llama::loads::Loads {
+        (**self).loads()
+    }
+    fn online_models(&self) -> Vec<crate::settings::online::OnlineModel> {
+        (**self).online_models()
+    }
+    fn speech(&self) -> &crate::speech::Speech {
+        (**self).speech()
+    }
+    fn progress(&self) -> &crate::progress::Progress {
+        (**self).progress()
+    }
+    fn profiles(&self) -> &crate::settings::profiles::Selection {
+        (**self).profiles()
+    }
+}
+/// `GET /admin/status`'s body: the contract's minimum, the
+/// fields of S-10.24, `speech` and `version`.
 #[derive(Serialize, JsonSchema)]
 #[schemars(rename = "StatusReport")]
 pub(crate) struct Status {
-    /// The running profile's name, or null with no profile (C-7.2).
+    /// The running profile's name, or null with no profile.
     profile: Option<String>,
     progress: Summary,
     /// The ids `GET /v1/models` lists now, in its order.
@@ -32,23 +62,23 @@ pub(crate) struct Status {
     /// Always false: the Gateway is restarted only by its owner.
     supervised: bool,
     /// The running profile's `models` list, or null with no profile. It
-    /// does not limit which models may be loaded (S-10.26).
+    /// does not limit which models may be loaded.
     model_allowlist: Option<Vec<String>>,
     /// How many model servers run now.
     local_children: usize,
     /// The graphics-card memory planned by the running local models, in
-    /// GB; 0 until memory is planned (S-12).
+    /// GB; 0 until memory is planned.
     vram_gb: f64,
-    /// The command queue (S-18.36).
+    /// The command queue.
     queue: Queue,
-    /// One row per capability route (S-10.24, S-23.6).
+    /// One row per capability route.
     endpoints: Vec<Row>,
-    /// Live transcription's state (S-23.6).
+    /// Live transcription's state.
     speech: crate::speech::Report,
-    /// The Gateway's version, as `--version` gives it (S-4.14).
+    /// The Gateway's version, as `--version` gives it.
     version: &'static str,
     /// Each configured local model's entry in the file's order, then each
-    /// other local model not unloaded (S-10.25).
+    /// other local model not unloaded.
     local_models: Vec<LocalModelEntry>,
     /// The names of the local models that are ready.
     loaded: Vec<String>,
@@ -58,7 +88,7 @@ pub(crate) struct Status {
     co_residency: &'static str,
 }
 
-/// The command queue's running and waiting commands (S-18.36).
+/// The command queue's running and waiting commands.
 #[derive(Serialize, JsonSchema)]
 #[schemars(rename = "StatusQueue")]
 struct Queue {
@@ -68,29 +98,29 @@ struct Queue {
     pending: Vec<Pending>,
 }
 
-/// The running command that started last (S-18.36).
+/// The running command that started last.
 #[derive(Serialize, JsonSchema)]
 #[schemars(rename = "StatusActive")]
 struct Active {
-    /// The progress text's name for it (S-18.35).
+    /// The progress text's name for it.
     name: String,
     /// Seconds since 1970 when it started.
     started_at: u64,
 }
 
-/// Another running or waiting command (S-18.36).
+/// Another running or waiting command.
 #[derive(Serialize, JsonSchema)]
 #[schemars(rename = "StatusPending")]
 struct Pending {
-    /// The progress text's name for it (S-18.35).
+    /// The progress text's name for it.
     name: String,
     /// Seconds since 1970 when it was queued or started.
     queued_at: u64,
 }
 
-/// The command queue now (S-18.36).
-fn queue(gate: &Gate) -> Queue {
-    let listing = gate.progress.queue().listing();
+/// The command queue now.
+fn queue(sources: &impl StatusSources) -> Queue {
+    let listing = sources.progress().queue().listing();
     Queue {
         active: listing
             .active
@@ -101,7 +131,7 @@ fn queue(gate: &Gate) -> Queue {
     }
 }
 
-/// One local model's entry (S-10.25).
+/// One local model's entry.
 #[derive(Serialize, JsonSchema)]
 #[schemars(rename = "LocalModelEntry")]
 pub(crate) struct LocalModelEntry {
@@ -121,7 +151,7 @@ pub(crate) struct LocalModelEntry {
     idle_seconds: u64,
     /// How many times its model server was started again after dying.
     restarts: u32,
-    /// The bytes loaded (S-10.22).
+    /// The bytes loaded.
     bytes_loaded: u64,
     /// The bytes to load, 0 when not known.
     bytes_total: u64,
@@ -131,22 +161,21 @@ pub(crate) struct LocalModelEntry {
     running: Option<usize>,
     /// The requests waiting in its line.
     waiting: Option<usize>,
-    /// Whether it runs with other load settings than a load would use now
-    /// (S-10.7).
+    /// Whether it runs with other load settings than a load would use now.
     reload_required: bool,
-    /// Always null in this version (S-6.11).
+    /// Always null in this version.
     recommended_sampling: Option<Sampling>,
     /// The context its model server runs with; null when not running.
     context: Option<u32>,
-    /// Always null in this version (S-12).
+    /// Always null in this version.
     max_context: Option<u32>,
-    /// The load report's warning (S-12.37).
+    /// The load report's warning.
     memory_warning: Option<String>,
-    /// Why it runs on the processor (S-13.40).
+    /// Why it runs on the processor.
     cpu_fallback: Option<&'static str>,
 }
 
-/// The five sampling values recommended for a model (S-6.3, S-6.11); built
+/// The five sampling values recommended for a model; built
 /// with section 6's recommendation.
 #[derive(Serialize, JsonSchema)]
 #[schemars(rename = "RecommendedSampling")]
@@ -160,59 +189,66 @@ struct Sampling {
 
 /// The status now; `paths` is whether the caller may see paths (the
 /// sign-in cookie).
-pub(super) fn build(gate: &Gate, paths: bool) -> Status {
-    let (order, online) = (gate.library.order(), gate.chat.providers.get());
-    let (aliases, speech) = (gate.library.aliases(), gate.speech.listed());
-    let (models, kinds) = (gate.models).listed_now(&order, &online.models, &aliases, &speech);
-    let entries = gate.library.local_models();
+pub(super) fn build(sources: &impl StatusSources, paths: bool) -> Status {
+    let (order, online) = (sources.library().order(), sources.online_models());
+    let (aliases, speech) = (sources.library().aliases(), sources.speech().listed());
+    let (models, kinds) = sources
+        .models()
+        .listed_now(&order, &online, &aliases, &speech);
+    let entries = sources.library().local_models();
     let configured: Vec<String> = entries.iter().map(|entry| entry.name.clone()).collect();
-    let others = gate.models.not_unloaded_beside(&configured);
-    let loading = gate.loads.loading();
+    let others = sources.models().not_unloaded_beside(&configured);
+    let loading = sources.loads().loading();
     Status {
-        profile: gate.profiles.running().map(str::to_owned),
-        progress: gate.progress.snapshot(),
+        profile: sources.profiles().running().map(str::to_owned),
+        progress: sources.progress().snapshot(),
         models,
-        loading_models: gate
-            .models
+        loading_models: sources
+            .models()
             .loading_names()
             .iter()
             .map(|name| public_name(name))
             .collect(),
-        config_generation: format!("{}-{}", gate.models.started_at(), std::process::id()),
+        config_generation: format!("{}-{}", sources.models().started_at(), std::process::id()),
         supervised: false,
-        model_allowlist: gate.profiles.allowlist().map(|names| {
+        model_allowlist: sources.profiles().allowlist().map(|names| {
             (names.iter())
-                .map(|name| gate.loads.shown(name, paths))
+                .map(|name| sources.loads().shown(name, paths))
                 .collect()
         }),
-        local_children: gate.models.live_servers(),
+        local_children: sources.models().live_servers(),
         vram_gb: 0.0,
-        queue: queue(gate),
-        endpoints: endpoints(gate, &kinds),
-        speech: gate.speech.report(),
+        queue: queue(sources),
+        endpoints: endpoints(
+            sources.library(),
+            sources.models(),
+            sources.speech(),
+            &kinds,
+        ),
+        speech: sources.speech().report(),
         version: env!("CARGO_PKG_VERSION"),
         local_models: configured
             .iter()
             .chain(&others)
-            .map(|name| entry(gate, name, paths))
+            .map(|name| entry(sources, name, paths))
             .collect(),
-        loaded: (gate.models.running().iter())
-            .map(|name| gate.loads.shown(name, paths))
+        loaded: (sources.models().running().iter())
+            .map(|name| sources.loads().shown(name, paths))
             .collect(),
         max_loaded_models: loading.max_loaded_models,
         co_residency: loading.co_residency.name(),
     }
 }
 
-/// `name`'s entry (S-10.25).
-pub(super) fn entry(gate: &Gate, name: &str, paths: bool) -> LocalModelEntry {
-    let row = gate.models.status_row(name);
-    let configured = gate.library.local_models();
-    let reload_required = gate
-        .models
+/// `name`'s entry.
+pub(super) fn entry(sources: &impl StatusSources, name: &str, paths: bool) -> LocalModelEntry {
+    let row = sources.models().status_row(name);
+    let configured = sources.library().local_models();
+    let reload_required = sources
+        .models()
         .reload_required(name, configured.iter().find(|entry| entry.name == name));
     LocalModelEntry {
-        name: gate.loads.shown(name, paths),
+        name: sources.loads().shown(name, paths),
         state: row.state.name(),
         error: row
             .error

@@ -1,4 +1,4 @@
-//! Reading the discovery file `gateway.json` (C-1.2) the way a reader does,
+//! Reading the discovery file `gateway.json` the way a reader does,
 //! and waiting for it to go live.
 
 use std::fs::{self, File, OpenOptions};
@@ -12,7 +12,7 @@ use crate::{GatewayCommand, HarnessError, RunningGateway, TestHome};
 /// poll, C-3.4).
 const POLL: Duration = Duration::from_millis(25);
 
-/// The six fields of `gateway.json` (C-1.2), with the file's text.
+/// The six fields of `gateway.json`, with the file's text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Discovery {
     /// The port.
@@ -32,7 +32,7 @@ pub struct Discovery {
 }
 
 impl Discovery {
-    /// Reads `bytes` with the contract's types (C-1.2): `None` when they do
+    /// Reads `bytes` with the contract's types: `None` when they do
     /// not hold the six fields with the right types.
     #[must_use]
     pub fn parse(bytes: &[u8]) -> Option<Self> {
@@ -57,32 +57,32 @@ impl Discovery {
     }
 }
 
-/// `<home>/.runvil/run`, the run folder (C-1.1).
+/// `<home>/.runvil/run`, the run folder.
 #[must_use]
 pub fn run_dir(home: &TestHome) -> PathBuf {
     home.home().join(".runvil").join("run")
 }
 
-/// `<home>/.runvil/run/gateway.json` (C-1.2).
+/// `<home>/.runvil/run/gateway.json`.
 #[must_use]
 pub fn discovery_path(home: &TestHome) -> PathBuf {
     run_dir(home).join("gateway.json")
 }
 
-/// `<home>/.runvil/logs/gateway.log` (C-12.5).
+/// `<home>/.runvil/logs/gateway.log`.
 #[must_use]
 pub fn log_path(home: &TestHome) -> PathBuf {
     home.home().join(".runvil").join("logs").join("gateway.log")
 }
 
-/// `<home>/.runvil/gateway.toml`, the default settings file (C-12.1).
+/// `<home>/.runvil/gateway.toml`, the default settings file.
 #[must_use]
 pub fn settings_path(home: &TestHome) -> PathBuf {
     home.home().join(".runvil").join("gateway.toml")
 }
 
 /// How long a launch may take to publish a live `gateway.json`: Workshop's
-/// limit (C-2.3, C-3.2).
+/// limit.
 pub const LIVE_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Starts `command`'s Gateway in `home` and waits until it is live.
@@ -167,7 +167,7 @@ pub fn lock_file_within(path: &Path, timeout: Duration) -> Result<Option<File>, 
 }
 
 /// Takes the operating-system lock on `path` (creating it, never truncating
-/// it) as Workshop takes `gateway.json.lock` (C-3.4); `None` when another
+/// it) as Workshop takes `gateway.json.lock`; `None` when another
 /// process holds it. The lock lasts while the file is open.
 ///
 /// # Errors

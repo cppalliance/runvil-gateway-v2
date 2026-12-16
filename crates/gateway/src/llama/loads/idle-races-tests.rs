@@ -1,18 +1,28 @@
 //! The races and limits of idle unload's saving (S-10.18, S-10.20, R-7),
 //! beside `idle-tests.rs`'s basics.
 
-use std::fs;
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
-
-use super::super::fake_slots::{Fake, Reply, lists};
+use super::super::fake_slots::Fake;
+use super::super::fake_slots::Reply;
+use super::super::fake_slots::lists;
 use super::super::saves::Fingerprint;
-use super::tests::{files, loads_of, on, ready, ready_as, state};
+use super::tests::files;
+use super::tests::loads_of;
+use super::tests::on;
+use super::tests::ready;
+use super::tests::ready_as;
+use super::tests::state;
 use crate::llama::loads::Loads;
-use crate::llama::models::{Launched, Models, Starter, State};
+use crate::llama::models::Launched;
+use crate::llama::models::Models;
+use crate::llama::models::Starter;
+use crate::llama::models::State;
 use crate::llama::scratch::Scratch;
-use crate::settings::{Loading, LocalModel};
-
+use crate::settings::Loading;
+use crate::settings::LocalModel;
+use std::fs;
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::time::Duration;
 /// A model server stand-in that an unload has to stop.
 fn ping_server(name: &str) -> Arc<crate::llama::server::Server> {
     let child = std::process::Command::new("ping")
@@ -153,7 +163,7 @@ async fn s10_20_a_delete_during_the_save_wins_over_the_save() {
 #[tokio::test]
 async fn s10_19_s11_18_a_model_with_a_chat_template_file_is_restored_at_its_next_load() {
     use crate::llama::options::Inputs;
-    use crate::llama::server::template_file;
+
     use crate::settings::Written;
     let scratch = Scratch::new("idle-template-restore");
     let (loads, models) = loads_of(&scratch, &["a"]);
@@ -170,11 +180,17 @@ async fn s10_19_s11_18_a_model_with_a_chat_template_file_is_restored_at_its_next
         templates,
         ..Inputs::default()
     };
-    let options = inputs.options(&model);
-    assert!(options.template.is_some(), "a chat template file is used");
+    let options = inputs.options(&model.args_spec());
+    assert!(
+        gateway_llama::test_support::has_template_override(&options),
+        "a chat template file is used"
+    );
     // Two starts of the model give its model server the same template path.
-    let (first, _file) = template_file::put("a", &options);
-    let (second, _other) = template_file::put("a", &inputs.options(&model));
+    let (first, _file) = gateway_llama::test_support::put_template_for_test("a", &options);
+    let (second, _other) = gateway_llama::test_support::put_template_for_test(
+        "a",
+        &inputs.options(&model.args_spec()),
+    );
     assert_eq!(first, second);
     assert!(first.iter().any(|arg| arg == "--chat-template-file"));
     let fake = lists(slots.clone(), (200, r#"[{"id":0}]"#), |_| {
@@ -191,8 +207,8 @@ async fn s10_19_s11_18_a_model_with_a_chat_template_file_is_restored_at_its_next
     assert_eq!(loads.idle_check().await, ["a"]);
     assert!(loads.kept_save());
     // The next load works its options out afresh and finds the save.
-    let again = inputs.options(&model);
-    let now = Fingerprint::of("a", &file, &program, &again.args);
+    let again = inputs.options(&model.args_spec());
+    let now = Fingerprint::of("a", &file, &program, again.args());
     let server = Fake::new(|_| Reply::Answer(200, "{}"));
     loads
         .loader

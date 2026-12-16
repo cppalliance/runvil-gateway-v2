@@ -229,7 +229,7 @@ mod tests {
             "a file that is not GGUF leaves the values unknown: {junk}"
         );
         assert_eq!(junk["native_context"], json!(null));
-        // An unreadable header loads with 32,768 (S-11.4; OVERNIGHT-DECISIONS.md 162).
+        // An unreadable header loads with 32,768 (S-11.4).
         assert_eq!(junk["load_settings"]["context"], json!(32_768));
         assert_eq!(junk["vision"], json!(false));
 
@@ -316,7 +316,6 @@ mod tests {
             ),
             // A relative folder is read from the settings file's folder,
             // `<root>/home/.runvil`, not the working folder `<root>`
-            // (OVERNIGHT-DECISIONS.md 84).
             (
                 "model_storage_dir = \"../../store\"".to_owned(),
                 "acme/Stored-GGUF:Q4_0",

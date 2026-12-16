@@ -1,10 +1,10 @@
-//! The route registry (R-25): each area of the Gateway signs up its own
+//! The route registry: each area of the Gateway signs up its own
 //! routes in its own `routes.rs`, and no file lists them all.
 //!
 //! An area signs up a route with
 //! `#[distributed_slice(ROUTES)] static NAME: Route = Route { … };`, its
 //! description ([`Operation`]) included, and
-//! llama-server's own paths, which the Gateway refuses (S-4.16), with
+//! llama-server's own paths, which the Gateway refuses, with
 //! `#[distributed_slice(REFUSED_PATHS)]`. The linker gathers both slices;
 //! [`Table::build`] turns them into the lookup table once, at start, and
 //! refuses two routes that one request could reach.
@@ -20,41 +20,41 @@ use axum::response::Response;
 use futures_util::future::BoxFuture;
 use linkme::distributed_slice;
 
-use super::Gate;
+use super::AppState;
 pub(crate) use operation::Operation;
 use pattern::Segment;
 
 /// Who may call a route. "This computer" means a loopback peer; a peer
-/// elsewhere gets a bare 403 before any key is looked at (C-3.7, C-10.4).
+/// elsewhere gets a bare 403 before any key is looked at.
 /// The sign-in cookie counts in place of the key on every route, but only
-/// on requests whose `Sec-Fetch-Site` is `same-origin` or `none` (S-3.3).
+/// on requests whose `Sec-Fetch-Site` is `same-origin` or `none`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Access {
-    /// Anyone the `Host` check admits; no key (C-2.1).
+    /// Anyone the `Host` check admits; no key.
     Open,
-    /// Callers with the key or the sign-in cookie (C-10.1, S-3.3).
+    /// Callers with the key or the sign-in cookie.
     KeyOrCookie,
     /// Callers with the key or the sign-in cookie; a program on this
     /// computer may also come with neither, on the conditions of loopback
-    /// trust (C-10.2, S-3.2): the model-round routes (local models only),
+    /// trust: the model-round routes (local models only),
     /// the model lists and web search.
     KeyOrLoopbackTrust,
-    /// Callers on this computer with the key or the sign-in cookie (C-3.7).
+    /// Callers on this computer with the key or the sign-in cookie.
     ThisComputerKeyOrCookie,
     /// Callers on this computer with the Settings page's sign-in cookie
     /// only: the key alone is refused with 403 `sign_in_required`, and
-    /// loopback trust never lets a request in (S-21.2). The log routes and
+    /// loopback trust never lets a request in. The log routes and
     /// the request monitor.
     ThisComputerCookieOnly,
     /// Callers on this computer; with no key at all, a program there is
-    /// let in on the conditions of loopback trust (C-10.2, S-3.2), else it
-    /// needs the key or the sign-in cookie. The page's files (C-8.1).
+    /// let in on the conditions of loopback trust, else it
+    /// needs the key or the sign-in cookie. The page's files.
     ThisComputerNoKey,
     /// Callers on this computer, with no credential needed whatever
     /// `[server] trust_loopback` says (the identity proof, S-3.17; the
     /// owner's decision 619): a key or the sign-in cookie that is presented
     /// is judged as on every route, and a website on the allow-list must
-    /// send the key (S-3.19).
+    /// send the key.
     ThisComputerKeyless,
     /// Callers on this computer; the route checks what it needs itself and
     /// the headers' keys are not looked at (the sign-in link's `?key=`,
@@ -63,7 +63,7 @@ pub(crate) enum Access {
 }
 
 impl Access {
-    /// Whether a route with this access is for this computer only (S-3.4).
+    /// Whether a route with this access is for this computer only.
     pub(crate) const fn for_this_computer_only(self) -> bool {
         matches!(
             self,
@@ -76,55 +76,24 @@ impl Access {
     }
 }
 
-/// The lowest scope that may call a route (E-1.18), lowest first: a key
-/// whose scope is below it is refused before the route runs. The Gateway's
-/// key and the sign-in cookie are always `admin` (E-1.17). It is also the
-/// route's `x-scope` in the OpenAPI document (E-2.2).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum Scope {
-    /// No key is needed at all (`/health`, the sign-in link, the identity
-    /// proof, and the routes loopback trust may let in, S-3.2); a key of
-    /// any scope that is presented passes.
-    None,
-    /// What changes nothing, and dry runs (E-1.4).
-    Read,
-    /// The configuration writes that stage, as long as they carry no new
-    /// key (E-3.5), and a revert of the key's own changes (E-3.6).
-    Stage,
-    /// Everything.
-    Admin,
-}
-
-impl Scope {
-    /// Its name, as E-1.18 and the OpenAPI document write it.
-    pub(crate) const fn name(self) -> &'static str {
-        match self {
-            Self::None => "none",
-            Self::Read => "read",
-            Self::Stage => "stage",
-            Self::Admin => "admin",
-        }
-    }
-}
-
 /// What let a request in; in the request's extensions when its handler is
-/// called, so a route can tell the sign-in cookie from the key (S-3.9).
+/// called, so a route can tell the sign-in cookie from the key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Credential {
     /// The Gateway's key, as a bearer header or `x-api-key`.
     Key,
-    /// A named key (S-3.16), with its id and scope (E-1.17), the same way.
-    NamedKey(super::key::KeyId, Scope),
-    /// The sign-in cookie (S-3.3).
+    /// A named key, with its id and scope, the same way.
+    NamedKey(gateway_secrets::KeyId, gateway_secrets::Scope),
+    /// The sign-in cookie.
     Cookie,
-    /// Nothing: an open route, loopback trust (S-3.2) or a route that
+    /// Nothing: an open route, loopback trust or a route that
     /// checks for itself.
     Nothing,
 }
 
 /// The code that answers a route: the Gateway's state and the request, with
 /// the pattern's named pieces in its extensions ([`Params`]).
-pub(crate) type Handler = fn(Arc<Gate>, Request) -> BoxFuture<'static, Response>;
+pub(in crate::http) type Handler = fn(Arc<AppState>, Request) -> BoxFuture<'static, Response>;
 
 /// One route.
 #[derive(Clone, Copy)]
@@ -138,20 +107,20 @@ pub(crate) struct Route {
     pub(crate) pattern: &'static str,
     /// Who may call it.
     pub(crate) access: Access,
-    /// The lowest scope of key that may call it (E-1.18).
-    pub(crate) scope: Scope,
+    /// The lowest scope of key that may call it.
+    pub(crate) scope: gateway_secrets::Scope,
     /// The code that answers it.
     pub(crate) handler: Handler,
     /// Whether every 4xx it answers, the key and cross-site refusals
-    /// included, lists its problems (E-1.5): the routes of
+    /// included, lists its problems: the routes of
     /// ENHANCEMENTS.md section 1. Others keep the contract's envelope alone.
     pub(crate) lists_problems: bool,
-    /// Its description in the OpenAPI document (E-2.1, E-2.2).
+    /// Its description in the OpenAPI document.
     pub(crate) doc: Operation,
 }
 
 impl Route {
-    /// Whether it takes `?dry_run=` (E-1.4): its description lists the
+    /// Whether it takes `?dry_run=`: its description lists the
     /// parameter, as the staging writes' do; the revert and the apply do
     /// not.
     pub(crate) fn takes_dry_run(&self) -> bool {
@@ -178,7 +147,7 @@ impl fmt::Debug for Route {
 pub(crate) static ROUTES: [Route];
 
 /// Paths the Gateway refuses with 404 whatever the method, unless a route
-/// serves them with the request's method (S-4.16). Each entry is a list of
+/// serves them with the request's method. Each entry is a list of
 /// patterns written without the `/` at either end and in lower case; a
 /// request's path is compared with its `/`s at both ends removed and in
 /// lower case.
@@ -197,6 +166,12 @@ impl Params {
             .iter()
             .find(|(key, _)| *key == name)
             .map(|(_, value)| value.as_str())
+    }
+
+    /// The piece named `name` decoded per RFC 3986 (`%XX` hex bytes, `+`
+    /// preserved literally), or `None` if `name` is absent or not valid UTF-8.
+    pub(crate) fn decoded(&self, name: &str) -> Option<String> {
+        self.get(name).and_then(gateway_platform::percent_decode)
     }
 }
 
@@ -302,8 +277,8 @@ impl Table {
         self.routes.iter().map(|entry| entry.route)
     }
 
-    /// Finds the route for `method` and `path` (S-4.17). A refused path
-    /// (S-4.16) that no route serves with `method` is not found, even when
+    /// Finds the route for `method` and `path`. A refused path
+    /// that no route serves with `method` is not found, even when
     /// it is served with another method.
     pub(crate) fn find(&self, method: &str, path: &str) -> Found {
         let mut methods = Vec::new();
@@ -323,7 +298,7 @@ impl Table {
         Found::MethodNotAllowed(methods)
     }
 
-    /// Whether `path` is a refused path (S-4.16).
+    /// Whether `path` is a refused path.
     fn is_refused(&self, path: &str) -> bool {
         let path = format!("/{}", path.trim_matches('/').to_ascii_lowercase());
         self.refused

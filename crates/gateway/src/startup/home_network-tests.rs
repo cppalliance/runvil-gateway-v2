@@ -3,14 +3,15 @@
 //! listener is bound at `127.0.0.1` here, and what makes it the
 //! home-network listener is which router serves it.
 
+use super::address;
+use super::listen;
+use super::router;
+use super::serve;
 use std::net::SocketAddr;
 use std::sync::Arc;
-
-use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+use tokio::io::AsyncReadExt as _;
+use tokio::io::AsyncWriteExt as _;
 use tokio::net::TcpStream;
-
-use super::{address, listen, router, serve};
-
 const MAIN: &str = "127.0.0.1:8081";
 
 fn at(text: &str) -> SocketAddr {
@@ -93,7 +94,7 @@ async fn s2_28_s3_4_requests_through_it_count_as_another_computer() {
 /// off as when it is bound off loopback (D-137, S-3.2, S-3.18): only a
 /// `Host` naming this computer, with the port of the listener reached,
 /// earns trust or the Gateway's own origin. Inside only: both listen at
-/// `127.0.0.1` (OVERNIGHT-DECISIONS.md 146).
+/// `127.0.0.1`.
 #[tokio::test]
 async fn s2_28_s3_2_s3_18_over_real_connections_only_this_computer_s_names_earn_anything() {
     let main = tokio::net::TcpListener::bind(at("127.0.0.1:0"))
@@ -107,9 +108,12 @@ async fn s2_28_s3_2_s3_18_over_real_connections_only_this_computer_s_names_earn_
         home.local_addr().unwrap().port(),
     );
     // The main listener's port, as the Gateway records it at start.
-    let mut gate = crate::http::tests::gate(false);
-    gate.port = main_port;
-    let gate = Arc::new(gate);
+    let gate = Arc::new(crate::http::tests::gate_with(
+        main_port,
+        false,
+        true,
+        Arc::new(gateway_secrets::NamedKeys::for_tests()),
+    ));
     let app = crate::http::router(Arc::clone(&gate), crate::http::Listener::Main).unwrap();
     let (close, server) = super::spawn((main, app), Some(home), &gate).unwrap();
     // The main listener: a program here, its `Host` a website's own name

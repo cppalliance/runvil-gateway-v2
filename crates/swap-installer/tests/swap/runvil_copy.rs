@@ -1,5 +1,5 @@
 //! The `.runvil` copy offered before each swap (question 4, the owner's
-//! yes, OVERNIGHT-DECISIONS.md 512): beside it as
+//! yes): beside it as
 //! `.runvil-backup-<stamp>`, without downloaded models (folders named
 //! `models`, `*.gguf` and `*.part` files, as the `.cmd` file leaves out),
 //! never overwriting anything; the `.runvil` folder itself is only read.

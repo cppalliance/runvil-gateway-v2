@@ -134,7 +134,7 @@ fn s10_29_gpu_layers_minus_one_passes_no_layer_count() {
     let (gateway, found) = launch(&setup);
     wait_for_list(&found, &["itself"]);
     let run = runs(&setup).remove(0);
-    // llama.cpp's own fitting (OVERNIGHT-DECISIONS.md 332).
+    // llama.cpp's own fitting.
     assert_eq!(
         load_options(&run),
         then(&["--fit", "on", "--flash-attn", "on"], &defaults(&setup))

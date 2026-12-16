@@ -1,4 +1,4 @@
-//! The real-speech check (PLAN-32.md, milestone 20.13): the built Gateway
+//! The real-speech check: the built Gateway
 //! with the real speech runtime, its real pins and the real binding (no
 //! stand-in switch), on the processor (`whisper_backend = "cpu"`). The
 //! runtime zip and the voice-activity model are served from the fake Hugging
@@ -329,7 +329,7 @@ fn s23_2_s23_4_s23_5_s23_6_s23_7_c9_1_c9_3_real_speech_on_the_processor_transcri
         .unwrap_or_else(|| panic!("no vocabulary warning:\n{log}"));
     eprintln!("warning: {warning}");
     // One 30-second append does not hold up other requests for long (the
-    // one-thread risk, PLAN-32.md section 7).
+    // one-thread risksection 7).
     let thirty: Vec<i16> = samples.iter().copied().cycle().take(24_000 * 30).collect();
     let (events, worst) = worst_health(found.port, || {
         block_on(async {

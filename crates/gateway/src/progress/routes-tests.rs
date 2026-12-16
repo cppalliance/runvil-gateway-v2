@@ -1,13 +1,13 @@
+use crate::http::tests::call;
+use crate::http::tests::gate;
+use axum::body::Body;
+use axum::extract::ConnectInfo;
+use axum::extract::Request;
+use axum::http::StatusCode;
+use serde_json::Value;
+use serde_json::json;
 use std::net::SocketAddr;
 use std::sync::Arc;
-
-use axum::body::Body;
-use axum::extract::{ConnectInfo, Request};
-use axum::http::StatusCode;
-use serde_json::{Value, json};
-
-use crate::http::tests::{call, gate};
-
 #[tokio::test]
 async fn s4_14_c7_2_status_gives_the_version_beside_the_contract_s_fields() {
     let gate = Arc::new(gate(true));
@@ -38,7 +38,7 @@ fn e2_2_the_status_example_names_a_version() {
 }
 
 /// `GET path` on `gate` with the key: the status code and the JSON body.
-async fn status_of(gate: &Arc<crate::http::Gate>, path: &str) -> (StatusCode, Value) {
+async fn status_of(gate: &Arc<crate::http::AppState>, path: &str) -> (StatusCode, Value) {
     let mut request = Request::get(path)
         .header("host", "127.0.0.1:8081")
         .header("authorization", "Bearer the-key")

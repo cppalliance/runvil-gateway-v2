@@ -1,4 +1,4 @@
-//! The Windows swap installer (PLAN-SWAP-INSTALLER.md): puts the new Runvil
+//! The Windows swap installer: puts the new Runvil
 //! Gateway, carried at the end of the program's own file ([`payload`]), in
 //! place of Workshop's own `runvil-gateway.exe` in an existing Runvil
 //! install, keeping Workshop's as `runvil-gateway.exe.original`; run again,
@@ -6,7 +6,7 @@
 //!
 //! [`run`] goes through the plan's steps in order: the file checks itself,
 //! finds Runvil ([`find`]), looks at what is in place ([`swap`]), asks
-//! ([`ask`]; Windows message boxes in release builds, [`window`]), makes
+//! ([`ask`]; Windows message boxes in release builds, `window`), makes
 //! sure nothing runs from that folder ([`running`]; "Retry" while something
 //! does), offers to copy the `.runvil` folder ([`runvil_copy`]), then puts
 //! the new Gateway in, or Workshop's own back, putting everything back on a
@@ -65,7 +65,7 @@ pub fn run(
 
 /// [`run`], with what the person is told around the outcome: every question
 /// begins with the "In use now" line, and so does the result (as the folder
-/// is after the run), which also names the kept switcher (decision 634).
+/// is after the run), which also names the kept switcher.
 pub fn run_reporting(
     installer: &Path,
     environment: &Environment,

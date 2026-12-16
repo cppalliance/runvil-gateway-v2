@@ -1,7 +1,7 @@
 //! The routes the docs area signs up: for any caller with the key or the
-//! sign-in cookie, `GET /openapi.json` (E-2.1) and the settings schema
-//! `GET /admin/schema` (E-2.3); and the page that shows both, `GET /docs`
-//! (E-2.4), admitted like the Settings page (this computer only, no key
+//! sign-in cookie, `GET /openapi.json` and the settings schema
+//! `GET /admin/schema`; and the page that shows both, `GET /docs`,
+//! admitted like the Settings page (this computer only, no key
 //! needed for the page itself, decision 520).
 
 use std::sync::Arc;
@@ -15,10 +15,11 @@ use linkme::distributed_slice;
 
 use super::config_schema::{MEDIA, schema as settings_schema};
 use super::openapi::{Document, document};
-use crate::http::Gate;
+use crate::http::AppState;
 use crate::http::error::{ApiError, ErrorType, json};
 use crate::http::registry::operation::{Answer, Content, Marks, Operation, Tag, schema};
-use crate::http::registry::{Access, ROUTES, Route, Scope, now};
+use crate::http::registry::{Access, ROUTES, Route, now};
+use gateway_secrets::Scope;
 
 #[distributed_slice(ROUTES)]
 #[expect(
@@ -55,14 +56,14 @@ static OPENAPI: Route = Route {
     },
 };
 
-/// `GET /openapi.json`: the document, made from every route (E-2.1).
-fn openapi(_: Arc<Gate>, _: Request) -> BoxFuture<'static, Response> {
+/// `GET /openapi.json`: the document, made from every route.
+fn openapi(_: Arc<AppState>, _: Request) -> BoxFuture<'static, Response> {
     now(match document(&ROUTES) {
         Ok(made) => json(StatusCode::OK, made.into_bytes()),
         Err(problem) => ApiError::new(
             StatusCode::INTERNAL_SERVER_ERROR,
             ErrorType::Server,
-            "internal_error",
+            crate::http::error::ErrorCode::InternalError,
             problem,
         )
         .into_response(),
@@ -105,9 +106,8 @@ static CONFIG_SCHEMA: Route = Route {
     },
 };
 
-/// `GET /admin/schema`: the settings schema, made from the key lists
-/// (E-2.3).
-fn config_schema(_: Arc<Gate>, _: Request) -> BoxFuture<'static, Response> {
+/// `GET /admin/schema`: the settings schema, made from the key lists.
+fn config_schema(_: Arc<AppState>, _: Request) -> BoxFuture<'static, Response> {
     now(match settings_schema() {
         Ok(made) => {
             let mut response = json(StatusCode::OK, made.into_bytes());
@@ -119,7 +119,7 @@ fn config_schema(_: Arc<Gate>, _: Request) -> BoxFuture<'static, Response> {
         Err(problem) => ApiError::new(
             StatusCode::INTERNAL_SERVER_ERROR,
             ErrorType::Server,
-            "internal_error",
+            crate::http::error::ErrorCode::InternalError,
             problem,
         )
         .into_response(),
@@ -161,8 +161,8 @@ static DOCS_PAGE: Route = Route {
     },
 };
 
-/// `GET /docs`: the API reference page (E-2.4), one of the page's own
+/// `GET /docs`: the API reference page, one of the page's own
 /// files, with S-3.13's headers.
-fn docs_page(_: Arc<Gate>, _: Request) -> BoxFuture<'static, Response> {
+fn docs_page(_: Arc<AppState>, _: Request) -> BoxFuture<'static, Response> {
     now(crate::web::answer(crate::web::DOCS))
 }

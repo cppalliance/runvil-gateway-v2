@@ -11,20 +11,19 @@
 //! While serving, [`Selection`] answers the profile routes: the defined
 //! names in the file's order, the running profile, and the switch, which
 //! saves the selection (written whole to a temporary file, then renamed
-//! over the old one, [`super::safe_write`], S-2.33) or deletes the file for "no profile", and
-//! loads or unloads nothing (S-10.26).
+//! over the old one, [`gateway_platform::atomic_replace_private`], S-2.33) or deletes the file for "no profile", and
+//! loads or unloads nothing.
 
+use gateway_platform::{PlatformError, atomic_replace_private};
+use serde::Deserialize;
 use std::fmt::Write as _;
 use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
-
-use serde::Deserialize;
-
-use super::safe_write;
-
-/// The variable that chooses the profile for one run (C-12.2).
+use std::path::Path;
+use std::path::PathBuf;
+use std::sync::Mutex;
+use std::sync::PoisonError;
+/// The variable that chooses the profile for one run.
 pub(crate) const VARIABLE: &str = "RUNVIL_PROFILE";
 
 /// One `[[profile]]` as written.
@@ -48,7 +47,7 @@ pub(crate) enum Saved {
     Unreadable(String),
 }
 
-/// The saved selection in the file `path` (C-12.2).
+/// The saved selection in the file `path`.
 pub(crate) fn read_saved(path: &Path) -> Saved {
     match fs::read_to_string(path) {
         Ok(text) => parse_saved(&text),
@@ -80,7 +79,7 @@ pub(crate) struct Choice {
 }
 
 /// `text` with each control character written as `\uXXXX`, so a message
-/// holding it stays on one line (C-11.1).
+/// holding it stays on one line.
 fn one_line(text: &str) -> String {
     let mut line = String::with_capacity(text.len());
     for c in text.chars() {
@@ -108,7 +107,7 @@ fn listed<'a>(names: impl Iterator<Item = &'a str>) -> String {
     }
 }
 
-/// Chooses the profile at start (C-12.2, S-1.2): `flag` (`--profile`, as
+/// Chooses the profile at start: `flag` (`--profile`, as
 /// typed), then `variable` (`RUNVIL_PROFILE`, empty counts as not set),
 /// then `saved`, read from `state_file`. A flag or variable naming no
 /// profile in `defined` is the start's failure, with S-1.2's message.
@@ -167,8 +166,7 @@ pub(crate) fn choose(
     })
 }
 
-/// Why a profile name is malformed, if it is: the name rules of S-2.5
-/// (OVERNIGHT-DECISIONS.md 91).
+/// Why a profile name is malformed, if it is: the name rules of S-2.5.
 fn name_fault(name: &str) -> Option<&'static str> {
     if name.is_empty() {
         Some("the name is empty")
@@ -202,7 +200,7 @@ pub(crate) fn toml_string(text: &str) -> String {
     quoted
 }
 
-/// A switch's outcome (C-7.3).
+/// A switch's outcome.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Switched {
     /// The selection now saved, or `None` for no profile.
@@ -211,7 +209,7 @@ pub(crate) struct Switched {
     pub(crate) restart_required: bool,
 }
 
-/// Why a switch was refused (C-7.3); each changes nothing.
+/// Why a switch was refused; each changes nothing.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum SwitchError {
     /// The name breaks the name rules (400 `switch_failed`).
@@ -226,10 +224,10 @@ pub(crate) enum SwitchError {
 /// the saved selection.
 #[derive(Debug)]
 pub(crate) struct Selection {
-    /// The defined names, replaced at apply (S-2.9, C-7.3).
+    /// The defined names, replaced at apply.
     names: std::sync::RwLock<Vec<String>>,
     running: Option<String>,
-    /// The running profile's `models`, as they were at start (S-2.9).
+    /// The running profile's `models`, as they were at start.
     running_models: Option<Vec<String>>,
     state_file: PathBuf,
     /// Held while the file is written, so switches are saved one at a time.
@@ -255,7 +253,7 @@ impl Selection {
         }
     }
 
-    /// Every defined profile's name, in the settings file's order (C-7.1).
+    /// Every defined profile's name, in the settings file's order.
     pub(crate) fn names(&self) -> Vec<String> {
         self.names
             .read()
@@ -263,14 +261,14 @@ impl Selection {
             .clone()
     }
 
-    /// The profiles an apply defined (S-2.9): any of them can be switched
-    /// to (C-7.3); the running profile stays as it is until the next start.
+    /// The profiles an apply defined: any of them can be switched
+    /// to; the running profile stays as it is until the next start.
     pub(crate) fn set_defined(&self, defined: &[Profile]) {
         *self.names.write().unwrap_or_else(PoisonError::into_inner) =
             defined.iter().map(|profile| profile.name.clone()).collect();
     }
 
-    /// The running profile's name, or `None` (C-7.2).
+    /// The running profile's name, or `None`.
     pub(crate) fn running(&self) -> Option<&str> {
         self.running.as_deref()
     }
@@ -281,9 +279,12 @@ impl Selection {
         self.running_models.as_deref()
     }
 
-    /// Saves `wanted` as the selection, or deletes the file for `None`
-    /// (C-7.3, C-12.2). Loads and unloads nothing (S-10.26).
-    pub(crate) fn switch(&self, wanted: Option<&str>) -> Result<Switched, SwitchError> {
+    /// Saves `wanted` as the selection, or deletes the file for `None`.
+    /// Loads and unloads nothing.
+    pub(in crate::settings) fn switch(
+        &self,
+        wanted: Option<&str>,
+    ) -> Result<Switched, SwitchError> {
         if let Some(name) = wanted {
             if let Some(fault) = name_fault(name) {
                 return Err(SwitchError::Malformed(format!(
@@ -313,8 +314,8 @@ impl Selection {
         })
     }
 
-    /// Writes the file for `name` whole, then renames it into place
-    /// (S-2.33); for `None`, deletes it.
+    /// Writes the file for `name` whole, then renames it into place;
+    /// for `None`, deletes it.
     fn save(&self, name: Option<&str>) -> io::Result<()> {
         let Some(name) = name else {
             return match fs::remove_file(&self.state_file) {
@@ -323,7 +324,7 @@ impl Selection {
             };
         };
         let text = format!("active_profile = {}\n", toml_string(name));
-        safe_write::replace(&self.state_file, text.as_bytes())
+        atomic_replace_private(&self.state_file, text.as_bytes()).map_err(PlatformError::into_io)
     }
 }
 

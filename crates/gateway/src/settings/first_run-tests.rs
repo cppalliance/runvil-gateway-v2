@@ -1,11 +1,15 @@
+use super::RECOMMENDED_SPEECH_MODELS;
+use super::Speech;
+use super::default_profile_models;
+use super::first_run_text;
+use crate::llama::scratch::Scratch;
+use crate::settings::FIRST_RUN_MODEL;
+use crate::settings::load_or_create;
+use crate::settings::parse;
+use crate::settings::unsaved_key;
 use std::cell::Cell;
 use std::fs;
 use std::path::Path;
-
-use super::{RECOMMENDED_SPEECH_MODELS, Speech, default_profile_models, first_run_text};
-use crate::llama::scratch::Scratch;
-use crate::settings::{FIRST_RUN_MODEL, load_or_create, parse, unsaved_key};
-
 const KEY: &str = "abababababababababababababababababababababababababababababababab";
 
 /// The recommended speech models exactly as S-23.3 writes them, in S-2.1's
@@ -61,7 +65,7 @@ fn c3_11_s23_3_declined_speech_leaves_out_the_speech_models() {
     assert!(!text.contains("stt_model"), "{text}");
     assert!(!text.contains("whisper"), "{text}");
     // The local model's entry stays, and `default` still names it
-    // (the owner's answer, 2026-11-21: A; OVERNIGHT-DECISIONS.md 120).
+    // (the owner's answer, 2026-11-21: A).
     assert!(text.contains("[[local_model]]\n"), "{text}");
     let settings = parse(Path::new("s.toml"), &text).unwrap();
     assert_eq!(settings.start_up_models(Some("default")), [FIRST_RUN_MODEL]);
@@ -69,7 +73,7 @@ fn c3_11_s23_3_declined_speech_leaves_out_the_speech_models() {
 
 #[test]
 fn c3_11_s23_3_declined_speech_keeps_the_local_model_in_default() {
-    // The owner's answer, 2026-11-21: A (OVERNIGHT-DECISIONS.md 120):
+    // The owner's answer, 2026-11-21: A:
     // only the speech models are dropped.
     let text = first_run_text(KEY, Speech::Declined);
     assert!(
@@ -138,6 +142,7 @@ fn c3_11_c12_1_an_included_choice_writes_the_speech_models() {
     )
     .unwrap();
     assert!(created);
+    assert!(gateway_platform::test_support::only_owner(&path).unwrap());
     assert_eq!(
         settings.profiles[0].models,
         [FIRST_RUN_MODEL, "whisper-base-en", "whisper-small-en"]

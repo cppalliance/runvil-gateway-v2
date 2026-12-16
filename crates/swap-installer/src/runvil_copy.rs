@@ -1,5 +1,5 @@
 //! The copy of the `.runvil` folder offered before each swap (question 4;
-//! the owner's yes, OVERNIGHT-DECISIONS.md 512): the new Gateway may change
+//! the owner's yes): the new Gateway may change
 //! files there that Workshop's own Gateway may not accept after switching
 //! back.
 //!

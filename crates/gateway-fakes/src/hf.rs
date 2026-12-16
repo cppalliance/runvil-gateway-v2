@@ -1,5 +1,5 @@
 //! The fake Hugging Face (`fake-hf`), reached by the Gateway through
-//! `[hf] base_url` (S-17.3, S-18.3 to S-18.5).
+//! `[hf] base_url`.
 //!
 //! Started by a test with `--root <folder> [--port <port>]`. It serves the
 //! files under `<folder>/repos/<org>/<repo>/` (made by the test, for example
@@ -20,7 +20,7 @@
 //!   repo's file `releases/download/<tag>/<name>`, served as above (a
 //!   release file, such as the speech runtime's zip, S-23.4).
 //! - `GET /api/models?search=&filter=&sort=&direction=&limit=&full=&pipeline_tag=`:
-//!   the search (S-17.13): every repo whose `<org>/<repo>` holds `search`
+//!   the search: every repo whose `<org>/<repo>` holds `search`
 //!   (letter case ignored), with the tag `gguf` for `filter=gguf` and the
 //!   pipeline tag asked for, sorted by `downloads`, `trendingScore` or
 //!   `lastModified` (largest first) and cut at `limit`; each result is
@@ -28,7 +28,7 @@
 //!   "trendingScore", "lastModified", "createdAt", "private", "gated",
 //!   "pipeline_tag", "library_name", "tags"}`, plus `siblings` (each
 //!   `{"rfilename"}`) with `full=true`.
-//! - `GET /api/models/<org>/<repo>[?blobs=true]`: the model page (S-17.14):
+//! - `GET /api/models/<org>/<repo>[?blobs=true]`: the model page:
 //!   the same fields with `sha`, `disabled`, `usedStorage` and `siblings`;
 //!   with `blobs=true` each sibling also has `blobId`, `size` and, unless
 //!   listed without a checksum, `lfs` (`{"sha256", "size",
@@ -38,8 +38,8 @@
 //!   or 404 with `X-Error-Code: EntryNotFound` when the repo has no such
 //!   file. Cards are public, so gated repos answer too.
 //! - `GET /api/avatars/<owner>`: 404, so the page falls back to its own
-//!   mark (S-20.29).
-//! - `GET /api/whoami-v2`: the token check (S-17.9): 200 with
+//!   mark.
+//! - `GET /api/whoami-v2`: the token check: 200 with
 //!   `{"type": "user", "name": "fake-user"}` for `Authorization: Bearer
 //!   <token>` naming one of [`HfConfig::tokens`], else 401 with
 //!   `{"error": "Invalid credentials in Authorization header"}`; held while
@@ -52,7 +52,7 @@
 //! [`HfConfig::models`]; a repo with a `.gguf` file has the tag `gguf`.
 //!
 //! A missing repo is 401 with `X-Error-Code: RepoNotFound`, as Hugging Face
-//! answers a missing or private repo (S-17.17; 404 when chosen), a missing
+//! answers a missing or private repo, a missing
 //! file 404 with `EntryNotFound`, another revision than `main` 404 with
 //! `RevisionNotFound`. With `redirect_downloads`, downloads answer 302 (with
 //! the same file headers) to a file host on a second port of `127.0.0.1`,
@@ -111,13 +111,13 @@ pub struct HfConfig {
     pub missing_repo_404: bool,
     /// The search results' and model pages' details, by `<org>/<repo>`.
     pub models: BTreeMap<String, ModelDetails>,
-    /// The tokens `GET /api/whoami-v2` accepts (S-17.9): 200 with
+    /// The tokens `GET /api/whoami-v2` accepts: 200 with
     /// `Authorization: Bearer <token>` for one of them, else 401.
     pub tokens: Vec<String>,
     /// Tokens Hugging Face no longer accepts (expired or revoked): every
     /// request to Hugging Face itself with `Authorization: Bearer <token>`
     /// naming one is answered 401 with `X-Error-Message: Invalid credentials
-    /// in Authorization header`, as Hugging Face answers them (S-17.6).
+    /// in Authorization header`, as Hugging Face answers them.
     pub refused_tokens: Vec<String>,
     /// Hold each `GET /api/whoami-v2` until a file of this name exists in
     /// the fake's folder, so a test decides when the check answers; at most
@@ -161,7 +161,7 @@ pub struct ModelDetails {
 pub struct FileOptions {
     /// List this SHA-256 instead of the file's own (a wrong checksum).
     pub sha256: Option<String>,
-    /// List the file without `lfs`, so with no checksum (S-17.3).
+    /// List the file without `lfs`, so with no checksum.
     pub no_lfs: bool,
     /// Break the connection after sending this many bytes of the file.
     pub drop_after: Option<u64>,

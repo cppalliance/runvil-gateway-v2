@@ -16,8 +16,16 @@ def shell_status(status):
 
 def run_checks(options, root):
     """Build the requested target, discover matching tests, then run them."""
+    if options.workers:
+        package, default_filter = "gateway-platform", "worker_property_tests::"
+    elif options.loom or options.registry:
+        package = "gateway-speech"
+        default_filter = "loom_" if options.loom else "realtime_registry::"
+    else:
+        package, default_filter = "gateway-providers", "sse::"
+    target = package.replace("-", "_")
     command = [
-        "cargo", "rustc", "--locked", "-p", "gateway", "--test", "robustness",
+        "cargo", "rustc", "--locked", "-p", package, "--lib", "--profile", "test",
         "--message-format=json",
     ]
     if options.loom:
@@ -40,8 +48,8 @@ def run_checks(options, root):
             if message.get("reason") == "compiler-message":
                 print(message["message"].get("rendered", ""), end="", file=sys.stderr)
             if (message.get("reason") == "compiler-artifact"
-                    and message.get("target", {}).get("name") == "robustness"
-                    and "test" in message.get("target", {}).get("kind", [])
+                    and message.get("target", {}).get("name") == target
+                    and "lib" in message.get("target", {}).get("kind", [])
                     and message.get("profile", {}).get("test")
                     and message.get("executable")):
                 executable = message["executable"]
@@ -55,7 +63,7 @@ def run_checks(options, root):
     if executable is None:
         print("Cargo did not produce the robustness test executable", file=sys.stderr)
         return 1
-    selected = options.filter or ("loom_" if options.loom else "")
+    selected = options.filter or default_filter
     listing = subprocess.run(
         [executable, selected, "--list", "--format", "terse"],
         cwd=root, stdout=subprocess.PIPE, text=True,
@@ -101,7 +109,9 @@ def run_all(root):
     """Stop at the first failed stage; never run competing Cargo commands."""
     stages = [
         ("runner", [sys.executable, str(Path(__file__).with_name("check-robustness-tests.py"))]),
-        ("ordinary", [sys.executable, str(Path(__file__))]),
+        ("parser", [sys.executable, str(Path(__file__))]),
+        ("registry", [sys.executable, str(Path(__file__)), "--registry"]),
+        ("workers", [sys.executable, str(Path(__file__)), "--workers"]),
         ("loom", [sys.executable, str(Path(__file__)), "--loom"]),
     ]
     for index, (name, command) in enumerate(stages):
@@ -119,6 +129,8 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--all", action="store_true",
                       help="run runner tests, ordinary checks, then Loom sequentially")
+    mode.add_argument("--registry", action="store_true", help="check session ownership and cleanup")
+    mode.add_argument("--workers", action="store_true", help="generate log-worker fault sequences")
     mode.add_argument("--loom", action="store_true", help="use Loom synchronization")
     parser.add_argument("--filter", default="", help="select a test-name substring")
     parser.add_argument("--list", action="store_true", help="list matching Rust tests without running them")

@@ -1,7 +1,7 @@
-//! The routes the page's area signs up (C-8.1, S-3.13): `GET /config`
+//! The routes the page's area signs up: `GET /config`
 //! (a redirect to `/config/`), `GET /config/` (the page) and
 //! `GET /config/{*rest}` (its other files). All three are for this
-//! computer only, and a program on it needs no key (S-3.2, C-10.2).
+//! computer only, and a program on it needs no key.
 
 use std::sync::Arc;
 
@@ -10,11 +10,12 @@ use axum::response::Response;
 use futures_util::future::BoxFuture;
 use linkme::distributed_slice;
 
-use crate::http::Gate;
+use crate::http::AppState;
 use crate::http::registry::operation::{Answer, Content, Marks, Operation, Parameter, Tag, piece};
-use crate::http::registry::{Access, Params, ROUTES, Route, Scope, now};
+use crate::http::registry::{Access, Params, ROUTES, Route, now};
+use gateway_secrets::Scope;
 
-/// The words for the page's files' path (E-2.2).
+/// The words for the page's files' path.
 const REST_PATH: &[Parameter] = &[piece(
     "rest",
     "The rest of the path, the name of one of the page's files; it may hold `/`.",
@@ -120,18 +121,18 @@ static PAGE_FILE: Route = Route {
     },
 };
 
-/// `GET /config`: `302 Found` to `/config/` (C-8.1).
-fn config(_: Arc<Gate>, _: Request) -> BoxFuture<'static, Response> {
+/// `GET /config`: `302 Found` to `/config/`.
+fn config(_: Arc<AppState>, _: Request) -> BoxFuture<'static, Response> {
     now(super::found("/config/"))
 }
 
 /// `GET /config/`: the page, with S-3.13's headers.
-fn page(_: Arc<Gate>, _: Request) -> BoxFuture<'static, Response> {
+fn page(_: Arc<AppState>, _: Request) -> BoxFuture<'static, Response> {
     now(super::answer(super::INDEX))
 }
 
 /// `GET /config/<file>`: one of the page's files, or 404.
-fn page_file(_: Arc<Gate>, request: Request) -> BoxFuture<'static, Response> {
+fn page_file(_: Arc<AppState>, request: Request) -> BoxFuture<'static, Response> {
     Box::pin(async move {
         let rest = request
             .extensions()

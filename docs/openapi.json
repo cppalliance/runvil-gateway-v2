@@ -894,14 +894,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "description": "`GET /admin/caches`'s answer (S-19.36).",
+                  "description": "`GET /admin/caches`'s answer.",
                   "type": "object",
                   "properties": {
                     "caches": {
                       "description": "The rows, in order.",
                       "type": "array",
                       "items": {
-                        "description": "One row of `GET /admin/caches` (S-19.36).",
+                        "description": "One row of `GET /admin/caches`.",
                         "type": "object",
                         "properties": {
                           "key": {
@@ -1150,7 +1150,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "description": "`POST /admin/caches/clear`'s body (S-19.38), for the OpenAPI document\nonly: the route reads the body itself, so its refusals keep the spec's\nwords.",
+                "description": "`POST /admin/caches/clear`'s body, for the OpenAPI document\nonly: the route reads the body itself, so its refusals keep the spec's\nwords.",
                 "type": "object",
                 "properties": {
                   "keys": {
@@ -1180,14 +1180,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "description": "`POST /admin/caches/clear`'s answer (S-19.38).",
+                  "description": "`POST /admin/caches/clear`'s answer.",
                   "type": "object",
                   "properties": {
                     "results": {
                       "description": "One result per cache named, in the order first named.",
                       "type": "array",
                       "items": {
-                        "description": "One result of `POST /admin/caches/clear` (S-19.38).",
+                        "description": "One result of `POST /admin/caches/clear`.",
                         "type": "object",
                         "properties": {
                           "key": {
@@ -1236,7 +1236,7 @@
                           "description": "The rows, in order.",
                           "type": "array",
                           "items": {
-                            "description": "One row of `GET /admin/caches` (S-19.36).",
+                            "description": "One row of `GET /admin/caches`.",
                             "type": "object",
                             "properties": {
                               "key": {
@@ -1507,14 +1507,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "description": "`GET /admin/caches/{key}`'s answer (S-19.37).",
+                  "description": "`GET /admin/caches/{key}`'s answer.",
                   "type": "object",
                   "properties": {
                     "entries": {
                       "description": "Every entry directly in the cache's measured folders.",
                       "type": "array",
                       "items": {
-                        "description": "One entry of `GET /admin/caches/{key}` (S-19.37).",
+                        "description": "One entry of `GET /admin/caches/{key}`.",
                         "type": "object",
                         "properties": {
                           "name": {
@@ -3555,7 +3555,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "description": "`GET /admin/folders`'s answer (S-19.23).",
+                  "description": "`GET /admin/folders`'s answer.",
                   "type": "object",
                   "properties": {
                     "current": {
@@ -3573,15 +3573,15 @@
                       "description": "Its subfolders: with models first, then plain, then hidden.",
                       "type": "array",
                       "items": {
-                        "description": "One subfolder (S-19.23).",
+                        "description": "One subfolder.",
                         "type": "object",
                         "properties": {
                           "name": {
-                            "description": "Its name.",
+                            "description": "Subfolder name.",
                             "type": "string"
                           },
                           "has_models": {
-                            "description": "Whether it seems to hold models.",
+                            "description": "Whether it appears to hold models.",
                             "type": "boolean"
                           },
                           "hidden": {
@@ -3695,7 +3695,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "description": "`GET /admin/folders/suggested`'s answer (S-19.20).",
+                  "description": "`GET /admin/folders/suggested`'s answer.",
                   "type": "object",
                   "properties": {
                     "folders": {
@@ -8124,6 +8124,12 @@
                     "free": 1
                   },
                   "enabled": true,
+                  "outcomes": {
+                    "completed": 1,
+                    "error": 0,
+                    "cancelled": 0,
+                    "client_disconnected": 0
+                  },
                   "entries": [
                     {
                       "id": "mon-0123456789abcdef0123456789abcdef",
@@ -12387,7 +12393,7 @@
         "properties": {
           "revision": {
             "type": "string",
-            "description": "The settings' revision (E-1.1), also in `ETag`."
+            "description": "The settings' revision, also in `ETag`."
           },
           "alias": {
             "$ref": "#/components/schemas/NamedEntry",
@@ -12407,7 +12413,7 @@
           "alias",
           "running"
         ],
-        "description": "One alias (E-1.11)."
+        "description": "One alias."
       },
       "AliasRemoveResult": {
         "anyOf": [
@@ -12433,7 +12439,7 @@
         "required": [
           "alias"
         ],
-        "description": "What a removal removed (E-1.6)."
+        "description": "What a removal removed."
       },
       "AliasRemovedStaged": {
         "type": "object",
@@ -12447,7 +12453,7 @@
           },
           "revision": {
             "type": "string",
-            "description": "The settings' revision after the write (E-1.1)."
+            "description": "The settings' revision after the write."
           },
           "removed": {
             "$ref": "#/components/schemas/AliasRemoved",
@@ -12459,7 +12465,7 @@
           "revision",
           "removed"
         ],
-        "description": "A removal's answer (E-1.6)."
+        "description": "A removal's answer."
       },
       "AliasStaged": {
         "type": "object",
@@ -12473,7 +12479,7 @@
           },
           "revision": {
             "type": "string",
-            "description": "The settings' revision after the write (E-1.1)."
+            "description": "The settings' revision after the write."
           },
           "alias": {
             "$ref": "#/components/schemas/NamedEntry",
@@ -12485,7 +12491,7 @@
           "revision",
           "alias"
         ],
-        "description": "A write's answer (E-1.6)."
+        "description": "A write's answer."
       },
       "AliasValues": {
         "type": "object",
@@ -12510,7 +12516,7 @@
         "properties": {
           "revision": {
             "type": "string",
-            "description": "The settings' revision (E-1.1), also in `ETag`."
+            "description": "The settings' revision, also in `ETag`."
           },
           "aliases": {
             "type": "array",
@@ -12524,7 +12530,7 @@
           "revision",
           "aliases"
         ],
-        "description": "The list (E-1.11)."
+        "description": "The list."
       },
       "AnyModelListEntry": {
         "anyOf": [
@@ -12564,7 +12570,7 @@
           },
           "scope": {
             "$ref": "#/components/schemas/ApiKeyScope",
-            "description": "What it may do (E-1.18)."
+            "description": "What it may do."
           },
           "created_at": {
             "type": "string",
@@ -12621,7 +12627,7 @@
                 "type": "null"
               }
             ],
-            "description": "What it may do: `read`, `stage` or `admin` (E-1.18); `admin`\nwhen left out or null."
+            "description": "What it may do: `read`, `stage` or `admin`; `admin`\nwhen left out or null."
           },
           "expires_at": {
             "type": [
@@ -12667,7 +12673,7 @@
             "description": "Everything."
           }
         ],
-        "description": "A named key's scope (E-1.17): what it may do (E-1.18)."
+        "description": "A named key's scope: what it may do."
       },
       "Applies": {
         "oneOf": [
@@ -12697,7 +12703,7 @@
             "description": "At the next start."
           }
         ],
-        "description": "When a change takes effect (S-2.6)."
+        "description": "When a change takes effect."
       },
       "ApplyAnswer": {
         "type": "object",
@@ -12716,7 +12722,7 @@
           },
           "revision": {
             "type": "string",
-            "description": "The settings' revision after this apply (E-1.1)."
+            "description": "The settings' revision after this apply."
           }
         },
         "required": [
@@ -12725,7 +12731,7 @@
           "restart_required",
           "revision"
         ],
-        "description": "`POST /admin/config-apply`'s answer (S-2.9)."
+        "description": "`POST /admin/config-apply`'s answer."
       },
       "CancelledDownload": {
         "type": "object",
@@ -12745,7 +12751,7 @@
           "cancelled",
           "id"
         ],
-        "description": "`DELETE /admin/downloads/{id}`'s body (S-18.17)."
+        "description": "`DELETE /admin/downloads/{id}`'s body."
       },
       "Card": {
         "type": "object",
@@ -12762,11 +12768,11 @@
           },
           "vendor": {
             "type": "string",
-            "description": "Its maker (S-12.8)."
+            "description": "Its maker."
           },
           "backend": {
             "type": "string",
-            "description": "Its graphics library (S-12.6)."
+            "description": "Its graphics library."
           },
           "name": {
             "type": "string",
@@ -12802,7 +12808,7 @@
           "free_bytes",
           "integrated"
         ],
-        "description": "One graphics card (S-12.9)."
+        "description": "One graphics card."
       },
       "ChatTemplateCheck": {
         "type": "object",
@@ -12823,7 +12829,7 @@
           "valid",
           "error"
         ],
-        "description": "The check's answer (S-11.22)."
+        "description": "The check's answer."
       },
       "CheckRequest": {
         "type": "object",
@@ -12850,7 +12856,7 @@
         "required": [
           "cleared"
         ],
-        "description": "`DELETE /admin/requests`'s answer (S-21.23)."
+        "description": "`DELETE /admin/requests`'s answer."
       },
       "ConfigAnswer": {
         "type": "object",
@@ -12868,7 +12874,7 @@
           },
           "revision": {
             "type": "string",
-            "description": "The settings' revision (E-1.1), also in `ETag`."
+            "description": "The settings' revision, also in `ETag`."
           }
         },
         "required": [
@@ -12876,7 +12882,7 @@
           "settings",
           "revision"
         ],
-        "description": "`GET /admin/config`'s body (S-2.6)."
+        "description": "`GET /admin/config`'s body."
       },
       "ConfigDirty": {
         "type": "object",
@@ -12901,7 +12907,7 @@
           },
           "revision": {
             "type": "string",
-            "description": "The settings' revision (E-1.1), also in `ETag`; it changes whenever\nthe settings or the staged edit change."
+            "description": "The settings' revision, also in `ETag`; it changes whenever\nthe settings or the staged edit change."
           }
         },
         "required": [
@@ -12910,7 +12916,7 @@
           "sections",
           "revision"
         ],
-        "description": "`GET /admin/config-dirty`'s answer (S-2.8)."
+        "description": "`GET /admin/config-dirty`'s answer."
       },
       "ConfigLogAction": {
         "oneOf": [
@@ -12937,12 +12943,12 @@
           {
             "type": "string",
             "const": "api_key_create",
-            "description": "A named key made (S-3.16)."
+            "description": "A named key made."
           },
           {
             "type": "string",
             "const": "api_key_revoke",
-            "description": "A named key revoked (S-3.16)."
+            "description": "A named key revoked."
           }
         ],
         "description": "What an entry records (E-1.19's `action`)."
@@ -12995,7 +13001,7 @@
           {
             "type": "string",
             "const": "named_key",
-            "description": "A named key (S-3.16), with its name."
+            "description": "A named key, with its name."
           },
           {
             "type": "string",
@@ -13022,14 +13028,14 @@
           },
           "revision": {
             "type": "string",
-            "description": "The settings' revision after it (E-1.1)."
+            "description": "The settings' revision after it."
           },
           "changes": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/StagedChange"
             },
-            "description": "The rows of the change set (E-1.15); empty for a hand edit and the\nkey actions."
+            "description": "The rows of the change set; empty for a hand edit and the\nkey actions."
           },
           "id": {
             "type": [
@@ -13063,7 +13069,7 @@
           "name",
           "scope"
         ],
-        "description": "One entry of the change log (E-1.19), for the OpenAPI document only:\nthe route answers the entries as the file holds them."
+        "description": "One entry of the change log, for the OpenAPI document only:\nthe route answers the entries as the file holds them."
       },
       "Cpu": {
         "type": "object",
@@ -13101,7 +13107,7 @@
               "string",
               "null"
             ],
-            "description": "The located folder; empty for key holders (S-3.9)."
+            "description": "The located folder; empty for key holders."
           },
           "total_gb": {
             "type": [
@@ -13212,7 +13218,7 @@
           "model",
           "started_by"
         ],
-        "description": "One row of `GET /admin/downloads` (S-18.16), in its order."
+        "description": "One row of `GET /admin/downloads`, in its order."
       },
       "DownloadList": {
         "type": "object",
@@ -13228,7 +13234,7 @@
         "required": [
           "downloads"
         ],
-        "description": "`GET /admin/downloads`'s body (S-18.16)."
+        "description": "`GET /admin/downloads`'s body."
       },
       "DownloadRequest": {
         "type": "object",
@@ -13266,14 +13272,14 @@
           },
           "revision": {
             "type": "string",
-            "description": "The settings' revision now, unchanged (E-1.1)."
+            "description": "The settings' revision now, unchanged."
           },
           "changes": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/StagedChange"
             },
-            "description": "The rows the review would show after the write (E-1.15); keys only\nas \"***\" or null."
+            "description": "The rows the review would show after the write; keys only\nas \"***\" or null."
           },
           "restart_required": {
             "type": "boolean",
@@ -13300,7 +13306,7 @@
           "changes",
           "restart_required"
         ],
-        "description": "The answer to a dry run (E-1.4)."
+        "description": "The answer to a dry run."
       },
       "EmbeddingModelChoice": {
         "type": "object",
@@ -13447,7 +13453,7 @@
           "hint",
           "models"
         ],
-        "description": "One connection (S-16.26), its key only as `status` and `hint`."
+        "description": "One connection, its key only as `status` and `hint`."
       },
       "EndpointConnect": {
         "type": "object",
@@ -13457,7 +13463,7 @@
               "string",
               "null"
             ],
-            "description": "A new key, saved encrypted; left out to keep the current one.\nMarked `writeOnly` (E-2.1): the Gateway never sends it back.",
+            "description": "A new key, saved encrypted; left out to keep the current one.\nMarked `writeOnly`: the Gateway never sends it back.",
             "writeOnly": true
           },
           "base_url": {
@@ -13476,7 +13482,7 @@
             "description": "Models to add: the provider's name for each (text), or an object with\n`upstream` and any other `[[model]]` keys."
           }
         },
-        "description": "`POST /admin/endpoints/{id}`'s body (S-16.27), for the OpenAPI\ndocument only: the route reads the body itself."
+        "description": "`POST /admin/endpoints/{id}`'s body, for the OpenAPI\ndocument only: the route reads the body itself."
       },
       "EndpointConnectResult": {
         "anyOf": [
@@ -13614,21 +13620,21 @@
           "headers",
           "pending"
         ],
-        "description": "One connection as it will be once applied, with how it differs from\nwhat runs (E-1.6)."
+        "description": "One connection as it will be once applied, with how it differs from\nwhat runs."
       },
       "EndpointList": {
         "type": "object",
         "properties": {
           "revision": {
             "type": "string",
-            "description": "The settings' revision (E-1.1), also in `ETag`."
+            "description": "The settings' revision, also in `ETag`."
           },
           "supported": {
             "type": "object",
             "additionalProperties": {
               "type": "string"
             },
-            "description": "The built-in list of providers, `id` to `protocol` (S-16.25)."
+            "description": "The built-in list of providers, `id` to `protocol`."
           },
           "endpoints": {
             "type": "array",
@@ -13643,7 +13649,7 @@
           "supported",
           "endpoints"
         ],
-        "description": "`GET /admin/endpoints`' answer (S-16.26, E-1.1)."
+        "description": "`GET /admin/endpoints`' answer."
       },
       "EndpointModel": {
         "type": "object",
@@ -13668,7 +13674,7 @@
         "properties": {
           "revision": {
             "type": "string",
-            "description": "The settings' revision (E-1.1), also in `ETag`."
+            "description": "The settings' revision, also in `ETag`."
           },
           "endpoint": {
             "$ref": "#/components/schemas/EndpointItem",
@@ -13691,7 +13697,7 @@
           "endpoint",
           "running"
         ],
-        "description": "`GET /admin/endpoints/{id}`'s answer (E-1.10)."
+        "description": "`GET /admin/endpoints/{id}`'s answer."
       },
       "EndpointPatch": {
         "type": "object",
@@ -13744,7 +13750,7 @@
             "default": null
           }
         },
-        "description": "`PATCH /admin/endpoints/{id}`'s body (E-1.10), for the OpenAPI document\nonly: the route reads the body itself."
+        "description": "`PATCH /admin/endpoints/{id}`'s body, for the OpenAPI document\nonly: the route reads the body itself."
       },
       "EndpointPatchResult": {
         "anyOf": [
@@ -13771,7 +13777,7 @@
           },
           "revision": {
             "type": "string",
-            "description": "The settings' revision after the write (E-1.1)."
+            "description": "The settings' revision after the write."
           },
           "endpoint": {
             "$ref": "#/components/schemas/EndpointItem",
@@ -13783,7 +13789,7 @@
           "revision",
           "endpoint"
         ],
-        "description": "A patch's answer (E-1.6)."
+        "description": "A patch's answer."
       },
       "EndpointRemoved": {
         "type": "object",
@@ -13797,7 +13803,7 @@
           },
           "revision": {
             "type": "string",
-            "description": "The settings' revision after the write (E-1.1)."
+            "description": "The settings' revision after the write."
           },
           "removed": {
             "$ref": "#/components/schemas/EndpointRemovedItems",
@@ -13809,7 +13815,7 @@
           "revision",
           "removed"
         ],
-        "description": "A disconnect's answer (S-16.28)."
+        "description": "A disconnect's answer."
       },
       "EndpointRemovedItems": {
         "type": "object",
@@ -13880,7 +13886,7 @@
           },
           "revision": {
             "type": "string",
-            "description": "The settings' revision after the write (E-1.1)."
+            "description": "The settings' revision after the write."
           },
           "endpoint": {
             "$ref": "#/components/schemas/Endpoint",
@@ -13892,7 +13898,7 @@
           "revision",
           "endpoint"
         ],
-        "description": "A connect's answer (S-16.27)."
+        "description": "A connect's answer."
       },
       "Entry": {
         "type": "object",
@@ -14069,7 +14075,7 @@
           "stop_reason",
           "error"
         ],
-        "description": "A row as the routes show it (S-21.15)."
+        "description": "A row as the routes show it."
       },
       "EntryPending": {
         "oneOf": [
@@ -14089,7 +14095,7 @@
             "description": "Running, and gone once applied."
           }
         ],
-        "description": "How an entry differs from what runs (E-1.6)."
+        "description": "How an entry differs from what runs."
       },
       "EnvAnswer": {
         "type": "object",
@@ -14105,7 +14111,116 @@
         "required": [
           "variables"
         ],
-        "description": "`GET /admin/env`'s body (S-2.3)."
+        "description": "`GET /admin/env`'s body."
+      },
+      "ErrorCode": {
+        "type": "string",
+        "enum": [
+          "alias_exists",
+          "alias_not_found",
+          "api_key_not_found",
+          "api_key_scope_refused",
+          "apply_cancelled",
+          "apply_reload_failed",
+          "blocking_task_failed",
+          "chat_template_too_large",
+          "cloud_models_body_too_large",
+          "cloud_models_loading",
+          "cloud_models_schema_version",
+          "cloud_models_unavailable",
+          "config_file_changed",
+          "config_log_error",
+          "config_read_error",
+          "config_revision_required",
+          "config_revision_stale",
+          "config_staged_by_others",
+          "config_write_error",
+          "config_write_rejected",
+          "download_in_progress",
+          "download_not_found",
+          "embedding_model_unverified",
+          "empty_prompt",
+          "endpoint_not_found",
+          "env_file_error",
+          "first_token_timeout",
+          "folder_not_browsable",
+          "folder_not_found",
+          "folder_read_error",
+          "gateway_stopping",
+          "hf_address_changed",
+          "hf_token_rejected",
+          "internal_error",
+          "invalid_chat_template",
+          "invalid_folder",
+          "invalid_load_settings",
+          "kind_mismatch",
+          "llama_already_installed",
+          "llama_folder_not_empty",
+          "llama_update_running",
+          "llama_update_unsupported",
+          "load_cancelled",
+          "local_model_exists",
+          "local_model_not_found",
+          "log_export_failed",
+          "log_export_running",
+          "log_source_not_found",
+          "malformed_request",
+          "method_not_allowed",
+          "model_access_denied",
+          "model_busy",
+          "model_entry_exists",
+          "model_entry_not_found",
+          "model_file_missing",
+          "model_load_failed",
+          "model_load_in_progress",
+          "model_loading",
+          "model_lookup_failed",
+          "model_not_found",
+          "model_not_loaded",
+          "model_not_local",
+          "model_provisioning",
+          "model_remove_error",
+          "model_unreadable",
+          "not_found",
+          "not_gguf",
+          "not_on_disk",
+          "not_removable",
+          "not_revealable",
+          "origin_not_allowed",
+          "pending_config_error",
+          "profile_exists",
+          "profile_not_found",
+          "remove_in_progress",
+          "request_not_found",
+          "request_timeout",
+          "request_too_large",
+          "reveal_error",
+          "reveal_path_not_found",
+          "route_not_found",
+          "route_unsupported",
+          "secret_not_found",
+          "set_by_environment",
+          "settings_section_not_found",
+          "sign_in_required",
+          "stream_stall_timeout",
+          "stt_model_exists",
+          "stt_model_not_found",
+          "switch_failed",
+          "token_count_failed",
+          "too_many_wrong_keys",
+          "unauthorized",
+          "unsupported_content",
+          "unsupported_media_type",
+          "unsupported_parameter",
+          "upstream_client_error",
+          "upstream_connect",
+          "upstream_error",
+          "upstream_protocol",
+          "upstream_rate_limited",
+          "upstream_transport",
+          "upstream_unavailable"
+        ],
+        "description": "Typed error code in the Gateway's JSON error envelope (`error.code`)."
       },
       "ErrorDetail": {
         "type": "object",
@@ -14119,7 +14234,7 @@
             "description": "The kind of failure."
           },
           "code": {
-            "type": "string",
+            "$ref": "#/components/schemas/ErrorCode",
             "description": "A short code for the failure, such as `model_not_found`."
           },
           "param": {
@@ -14134,7 +14249,7 @@
               "string",
               "null"
             ],
-            "description": "The configuration's current revision, when a write named another\n(E-1.2)."
+            "description": "The configuration's current revision, when a write named another."
           },
           "errors": {
             "type": [
@@ -14144,7 +14259,7 @@
             "items": {
               "$ref": "#/components/schemas/ErrorProblem"
             },
-            "description": "On the admin routes' refusals: every problem found, each with where\nit is in the request body as sent (E-1.5). `message` joins theirs."
+            "description": "On the admin routes' refusals: every problem found, each with where\nit is in the request body as sent. `message` joins theirs."
           }
         },
         "required": [
@@ -14165,7 +14280,7 @@
         "required": [
           "error"
         ],
-        "description": "The error envelope every refusal and failure is answered with (C-11.1)."
+        "description": "The error envelope every refusal and failure is answered with."
       },
       "ErrorProblem": {
         "type": "object",
@@ -14191,7 +14306,7 @@
           "message",
           "hint"
         ],
-        "description": "One problem of an admin route's refusal (E-1.5)."
+        "description": "One problem of an admin route's refusal."
       },
       "ErrorType": {
         "oneOf": [
@@ -14216,22 +14331,22 @@
             "description": "A failure on the Gateway's or the model server's side."
           }
         ],
-        "description": "The error types of the envelope (C-11.1)."
+        "description": "The error types of the envelope."
       },
       "Family": {
         "oneOf": [
           {
             "type": "string",
             "const": "llama-server",
-            "description": "A model server's log (S-1.12)."
+            "description": "A model server's log."
           },
           {
             "type": "string",
             "const": "gateway",
-            "description": "The Gateway's own log (S-21.1)."
+            "description": "The Gateway's own log."
           }
         ],
-        "description": "A log's family (S-21.5)."
+        "description": "A log's family."
       },
       "Full": {
         "type": "object",
@@ -14421,7 +14536,7 @@
           "reply",
           "prompt"
         ],
-        "description": "One row in full (S-21.22)."
+        "description": "One row in full."
       },
       "Health": {
         "type": "object",
@@ -14457,7 +14572,7 @@
           "models",
           "hf_relay"
         ],
-        "description": "`GET /health`'s body (C-2.1, S-4.15)."
+        "description": "`GET /health`'s body."
       },
       "HealthModel": {
         "type": "object",
@@ -14475,25 +14590,25 @@
           "id",
           "state"
         ],
-        "description": "One model of `/health` (S-4.15)."
+        "description": "One model of `/health`."
       },
       "HfToken": {
         "type": "object",
         "properties": {
           "revision": {
             "type": "string",
-            "description": "The settings' revision (E-1.1), also in `ETag`."
+            "description": "The settings' revision, also in `ETag`."
           },
           "status": {
             "$ref": "#/components/schemas/SecretStatus",
-            "description": "The token in use: set, missing, or reenter (S-2.12)."
+            "description": "The token in use: set, missing, or reenter."
           },
           "hint": {
             "type": [
               "string",
               "null"
             ],
-            "description": "The token in use's hint, never the token (S-2.12); null when there\nis none."
+            "description": "The token in use's hint, never the token; null when there\nis none."
           },
           "source": {
             "anyOf": [
@@ -14504,11 +14619,11 @@
                 "type": "null"
               }
             ],
-            "description": "Where the token in use comes from (S-2.2), or null when there is\nnone."
+            "description": "Where the token in use comes from, or null when there is\nnone."
           },
           "stored": {
             "$ref": "#/components/schemas/SecretStatus",
-            "description": "The token saved from the Settings page: set, missing, or reenter\n(S-2.14)."
+            "description": "The token saved from the Settings page: set, missing, or reenter."
           }
         },
         "required": [
@@ -14518,7 +14633,7 @@
           "source",
           "stored"
         ],
-        "description": "`GET /admin/hf/token`'s answer (S-17.8)."
+        "description": "`GET /admin/hf/token`'s answer."
       },
       "HfTokenCheck": {
         "type": "object",
@@ -14541,7 +14656,7 @@
           "status",
           "retry_after_seconds"
         ],
-        "description": "`POST /admin/hf/token/validate`'s answer (S-17.9)."
+        "description": "`POST /admin/hf/token/validate`'s answer."
       },
       "HfTokenCheckStatus": {
         "oneOf": [
@@ -14571,7 +14686,7 @@
             "description": "Any other answer, no answer within 10 seconds, or no connection."
           }
         ],
-        "description": "What the check says (S-17.9)."
+        "description": "What the check says."
       },
       "HfTokenRequest": {
         "type": "object",
@@ -14579,13 +14694,13 @@
           "token": {
             "type": "string",
             "writeOnly": true,
-            "description": "The new token: 1 to 512 characters once surrounding spaces and\nquotes are removed. Write-only: never sent back (E-2.1)."
+            "description": "The new token: 1 to 512 characters once surrounding spaces and\nquotes are removed. Write-only: never sent back."
           }
         },
         "required": [
           "token"
         ],
-        "description": "`PUT /admin/hf/token`'s body (S-17.8), for the OpenAPI document only:\nthe route reads the body itself."
+        "description": "`PUT /admin/hf/token`'s body, for the OpenAPI document only:\nthe route reads the body itself."
       },
       "HfTokenResult": {
         "anyOf": [
@@ -14612,14 +14727,14 @@
           },
           "revision": {
             "type": "string",
-            "description": "The settings' revision after this write (E-1.1)."
+            "description": "The settings' revision after this write."
           }
         },
         "required": [
           "staged",
           "revision"
         ],
-        "description": "A write's answer (S-2.7): the staged files and the revision after it."
+        "description": "A write's answer: the staged files and the revision after it."
       },
       "IdentityProof": {
         "type": "object",
@@ -14782,8 +14897,7 @@
             "type": [
               "string",
               "null"
-            ],
-            "description": "The load report's warning while loaded (S-12.37): only S-11.4's note\non a model's own limit below 32,768 tokens is built; `null`\notherwise."
+            ]
           }
         },
         "required": [
@@ -14804,7 +14918,7 @@
           "reload_required",
           "memory_warning"
         ],
-        "description": "One row of `GET /admin/library` (S-9.7), in its order."
+        "description": "One row of `GET /admin/library`."
       },
       "Listed": {
         "type": "object",
@@ -14833,7 +14947,7 @@
           "default_source_id",
           "log_dir"
         ],
-        "description": "`GET /admin/logs/sources`'s answer (S-21.5)."
+        "description": "`GET /admin/logs/sources`'s answer."
       },
       "Listed2": {
         "type": "object",
@@ -14884,6 +14998,10 @@
             "type": "boolean",
             "description": "`[server] request_monitor`."
           },
+          "outcomes": {
+            "$ref": "#/components/schemas/OutcomeSnapshot",
+            "description": "Always-on atomic request end-state counters (active even when `enabled` is `false`)."
+          },
           "entries": {
             "type": "array",
             "items": {
@@ -14900,9 +15018,10 @@
           "active_requests",
           "queue",
           "enabled",
+          "outcomes",
           "entries"
         ],
-        "description": "`GET /admin/requests`'s answer (S-21.21)."
+        "description": "`GET /admin/requests`'s answer."
       },
       "LlamaBuildOption": {
         "type": "object",
@@ -15013,7 +15132,7 @@
           },
           "job": {
             "$ref": "#/components/schemas/LlamaJob",
-            "description": "The llama.cpp job (S-13.26)."
+            "description": "The llama.cpp job."
           }
         },
         "required": [
@@ -15029,7 +15148,7 @@
           "error",
           "job"
         ],
-        "description": "`GET /admin/llama/backend`'s answer (S-13.31)."
+        "description": "`GET /admin/llama/backend`'s answer."
       },
       "LlamaInstallRequest": {
         "type": "object",
@@ -15057,7 +15176,7 @@
             "description": "Replace the files in the llama.cpp folder when it holds files but no\ninstall of the Gateway's own."
           }
         },
-        "description": "`POST /admin/llama/install`'s body (S-13.42), for the OpenAPI document\nonly: [`parse`] reads the body itself, so its refusals keep the spec's\nwords. The body may be empty."
+        "description": "Request body for `POST /admin/llama/install`. The body may be empty."
       },
       "LlamaInstallStarted": {
         "type": "object",
@@ -15075,7 +15194,7 @@
           "started",
           "job"
         ],
-        "description": "`POST /admin/llama/install`'s answer (S-13.42)."
+        "description": "`POST /admin/llama/install`'s answer."
       },
       "LlamaJob": {
         "type": "object",
@@ -15181,7 +15300,7 @@
           "started_at",
           "finished_at"
         ],
-        "description": "The job as the routes show it (S-13.26)."
+        "description": "The job as the routes show it."
       },
       "LlamaOptions": {
         "type": "object",
@@ -15244,7 +15363,7 @@
           "parallel_slots_clamped",
           "probe_ok"
         ],
-        "description": "The answer of `GET /admin/llama/options` (S-11.14)."
+        "description": "The answer of `GET /admin/llama/options`."
       },
       "LlamaReleaseChange": {
         "type": "object",
@@ -15265,7 +15384,7 @@
           "summary",
           "links"
         ],
-        "description": "One change (S-13.29)."
+        "description": "One change."
       },
       "LlamaReleaseNoteLink": {
         "type": "object",
@@ -15283,7 +15402,7 @@
           "label",
           "url"
         ],
-        "description": "One link in a change (S-13.30): only to `https://github.com/`."
+        "description": "One link in a change: only to `https://github.com/`."
       },
       "LlamaReleaseNotes": {
         "type": "object",
@@ -15348,7 +15467,7 @@
           "release_url",
           "error"
         ],
-        "description": "`GET /admin/llama/release-notes`'s answer (S-13.28)."
+        "description": "`GET /admin/llama/release-notes`'s answer."
       },
       "LlamaSwitch": {
         "type": "object",
@@ -15382,7 +15501,7 @@
           "message",
           "job"
         ],
-        "description": "`POST /admin/llama/backend`'s answer (S-13.32)."
+        "description": "`POST /admin/llama/backend`'s answer."
       },
       "LlamaSwitchRequest": {
         "type": "object",
@@ -15402,7 +15521,7 @@
         "required": [
           "backend"
         ],
-        "description": "`POST /admin/llama/backend`'s body (S-13.32), for the OpenAPI document\nonly: [`parse`] reads the body itself, so its refusals keep the spec's\nwords. Other keys are ignored."
+        "description": "Request body for `POST /admin/llama/backend`. Other keys are ignored."
       },
       "LlamaUpdate": {
         "type": "object",
@@ -15488,7 +15607,7 @@
           },
           "job": {
             "$ref": "#/components/schemas/LlamaJob",
-            "description": "The llama.cpp job (S-13.26)."
+            "description": "The llama.cpp job."
           }
         },
         "required": [
@@ -15507,7 +15626,7 @@
           "error",
           "job"
         ],
-        "description": "`GET /admin/llama/update`'s answer (S-13.24)."
+        "description": "`GET /admin/llama/update`'s answer."
       },
       "LlamaUpdateRequest": {
         "type": "object",
@@ -15535,7 +15654,7 @@
             "description": "Download a build over 1 GB."
           }
         },
-        "description": "`POST /admin/llama/update`'s body (S-13.25), for the OpenAPI document\nonly: [`parse`] reads the body itself, so its refusals keep the spec's\nwords. The body may be empty."
+        "description": "Request body for `POST /admin/llama/update`. The body may be empty."
       },
       "LlamaUpdateStarted": {
         "type": "object",
@@ -15553,7 +15672,7 @@
           "started",
           "job"
         ],
-        "description": "`POST /admin/llama/update`'s answer (S-13.25)."
+        "description": "`POST /admin/llama/update`'s answer."
       },
       "LoadProgress": {
         "type": "object",
@@ -15602,7 +15721,7 @@
           "fraction",
           "error"
         ],
-        "description": "`GET /admin/load-progress`'s answer (S-10.22)."
+        "description": "`GET /admin/load-progress`'s answer."
       },
       "LoadRequest": {
         "type": "object",
@@ -15724,11 +15843,10 @@
             ],
             "format": "uint64",
             "minimum": 0,
-            "description": "The context size in tokens; null when the Gateway picks it."
+            "description": "Context size in tokens; `null` when chosen automatically."
           },
           "gpu_layers": {
-            "$ref": "#/components/schemas/ShownLayers",
-            "description": "Layers on the graphics card: \"auto\" to let the Gateway fit them, -1\nto leave them to llama.cpp, or a whole number."
+            "$ref": "#/components/schemas/ShownLayers"
           },
           "parallel": {
             "type": [
@@ -15736,15 +15854,13 @@
               "null"
             ],
             "format": "uint32",
-            "minimum": 0,
-            "description": "Requests answered at once; null for the model server's own number."
+            "minimum": 0
           },
           "extra_args": {
             "type": "array",
             "items": {
               "type": "string"
-            },
-            "description": "Extra model server options, as written."
+            }
           },
           "gpus": {
             "type": [
@@ -15755,8 +15871,7 @@
               "type": "integer",
               "format": "uint32",
               "minimum": 0
-            },
-            "description": "The graphics cards; null in this version."
+            }
           },
           "tensor_split": {
             "type": [
@@ -15766,8 +15881,7 @@
             "items": {
               "type": "number",
               "format": "double"
-            },
-            "description": "How the model is split across the cards; null in this version."
+            }
           }
         },
         "required": [
@@ -15778,7 +15892,7 @@
           "gpus",
           "tensor_split"
         ],
-        "description": "What a model would load with now (S-9.17)."
+        "description": "Effective load settings shown in `GET /admin/model-info`."
       },
       "LoadedModel": {
         "type": "object",
@@ -15821,14 +15935,14 @@
               "string",
               "null"
             ],
-            "description": "The load report's warning (S-12.37): in this version the note on a\nmodel found on disk whose own limit is below the 32,768 tokens\nWorkshop's chat needs (S-11.4), then, when the load read its public\nmodel without a token Hugging Face refused, S-17.7's notice, one\nspace between; else null."
+            "description": "The load report's warning: in this version the note on a\nmodel found on disk whose own limit is below the 32,768 tokens\nWorkshop's chat needs, then, when the load read its public\nmodel without a token Hugging Face refused, S-17.7's notice, one\nspace between; else null."
           },
           "cpu_fallback": {
             "type": [
               "string",
               "null"
             ],
-            "description": "Why it runs on the processor after its graphics driver crashed\nwhile it started (S-13.40): `vulkan_startup_crash` in this version\n(`vulkan_startup_stall` and `vulkan_no_device` come with the Vulkan\nreading, S-12.5); else null."
+            "description": "Why it runs on the processor after its graphics driver crashed\nwhile it started: `vulkan_startup_crash` in this version\n(`vulkan_startup_stall` and `vulkan_no_device` come with the Vulkan\nreading, S-12.5); else null."
           }
         },
         "required": [
@@ -15840,14 +15954,14 @@
           "memory_warning",
           "cpu_fallback"
         ],
-        "description": "`POST /admin/load-model`'s answer (S-10.5)."
+        "description": "`POST /admin/load-model`'s answer."
       },
       "LocalModel": {
         "type": "object",
         "properties": {
           "revision": {
             "type": "string",
-            "description": "The settings' revision (E-1.1), also in `ETag`."
+            "description": "The settings' revision, also in `ETag`."
           },
           "local_model": {
             "$ref": "#/components/schemas/LocalModelEntry",
@@ -15867,7 +15981,7 @@
           "local_model",
           "running"
         ],
-        "description": "One entry (E-1.8)."
+        "description": "One entry."
       },
       "LocalModelEntry": {
         "type": "object",
@@ -15943,7 +16057,7 @@
             "type": "integer",
             "format": "uint64",
             "minimum": 0,
-            "description": "The bytes loaded (S-10.22)."
+            "description": "The bytes loaded."
           },
           "bytes_total": {
             "type": "integer",
@@ -15980,7 +16094,7 @@
           },
           "reload_required": {
             "type": "boolean",
-            "description": "Whether it runs with other load settings than a load would use now\n(S-10.7)."
+            "description": "Whether it runs with other load settings than a load would use now."
           },
           "recommended_sampling": {
             "anyOf": [
@@ -15991,7 +16105,7 @@
                 "type": "null"
               }
             ],
-            "description": "Always null in this version (S-6.11)."
+            "description": "Always null in this version."
           },
           "context": {
             "type": [
@@ -16009,21 +16123,21 @@
             ],
             "format": "uint32",
             "minimum": 0,
-            "description": "Always null in this version (S-12)."
+            "description": "Always null in this version."
           },
           "memory_warning": {
             "type": [
               "string",
               "null"
             ],
-            "description": "The load report's warning (S-12.37)."
+            "description": "The load report's warning."
           },
           "cpu_fallback": {
             "type": [
               "string",
               "null"
             ],
-            "description": "Why it runs on the processor (S-13.40)."
+            "description": "Why it runs on the processor."
           }
         },
         "required": [
@@ -16047,7 +16161,7 @@
           "memory_warning",
           "cpu_fallback"
         ],
-        "description": "One local model's entry (S-10.25)."
+        "description": "One local model's entry."
       },
       "LocalModelPending": {
         "oneOf": [
@@ -16067,7 +16181,7 @@
             "description": "Running, and gone once applied."
           }
         ],
-        "description": "How an entry differs from what runs (E-1.6)."
+        "description": "How an entry differs from what runs."
       },
       "LocalModelRemoveResult": {
         "anyOf": [
@@ -16109,7 +16223,7 @@
           "profiles",
           "aliases"
         ],
-        "description": "What removing an entry removed with it (E-1.8)."
+        "description": "What removing an entry removed with it."
       },
       "LocalModelRemovedStaged": {
         "type": "object",
@@ -16123,7 +16237,7 @@
           },
           "revision": {
             "type": "string",
-            "description": "The settings' revision after the write (E-1.1)."
+            "description": "The settings' revision after the write."
           },
           "removed": {
             "$ref": "#/components/schemas/LocalModelRemoved",
@@ -16135,7 +16249,7 @@
           "revision",
           "removed"
         ],
-        "description": "A removal's answer (E-1.8)."
+        "description": "A removal's answer."
       },
       "LocalModelStaged": {
         "type": "object",
@@ -16149,7 +16263,7 @@
           },
           "revision": {
             "type": "string",
-            "description": "The settings' revision after the write (E-1.1)."
+            "description": "The settings' revision after the write."
           },
           "local_model": {
             "$ref": "#/components/schemas/LocalModelEntry",
@@ -16161,7 +16275,7 @@
           "revision",
           "local_model"
         ],
-        "description": "A write's answer (E-1.6)."
+        "description": "A write's answer."
       },
       "LocalModelValues": {
         "type": "object",
@@ -16186,7 +16300,7 @@
         "properties": {
           "revision": {
             "type": "string",
-            "description": "The settings' revision (E-1.1), also in `ETag`."
+            "description": "The settings' revision, also in `ETag`."
           },
           "local_models": {
             "type": "array",
@@ -16200,7 +16314,7 @@
           "revision",
           "local_models"
         ],
-        "description": "The list (E-1.8)."
+        "description": "The list."
       },
       "LocalModelsRead": {
         "anyOf": [
@@ -16229,7 +16343,7 @@
         "required": [
           "entries"
         ],
-        "description": "`GET /admin/config-log`'s answer (E-1.19)."
+        "description": "`GET /admin/config-log`'s answer."
       },
       "LogRead": {
         "type": "object",
@@ -16323,7 +16437,7 @@
           "more_pending",
           "size_bytes"
         ],
-        "description": "`GET /admin/logs`'s answer (S-21.6)."
+        "description": "`GET /admin/logs`'s answer."
       },
       "ModelChatTemplate": {
         "type": "object",
@@ -16344,7 +16458,7 @@
           "model",
           "chat_template"
         ],
-        "description": "`GET /admin/model-chat-template`'s answer (S-9.19)."
+        "description": "`GET /admin/model-chat-template`'s answer."
       },
       "ModelInfo": {
         "type": "object",
@@ -16419,7 +16533,7 @@
           "loaded",
           "load_settings"
         ],
-        "description": "`GET /admin/model-info`'s answer: a local model's details (S-9.17), or\nwhat Hugging Face says about a repo not on the computer (S-9.18)."
+        "description": "`GET /admin/model-info`'s answer."
       },
       "ModelList": {
         "type": "object",
@@ -16438,14 +16552,14 @@
           "object",
           "data"
         ],
-        "description": "The model list (C-5.1)."
+        "description": "The model list."
       },
       "ModelListEntry": {
         "type": "object",
         "properties": {
           "id": {
             "type": "string",
-            "description": "The model's name, or the public name of a model named by its\nfile's location (S-9.9)."
+            "description": "The model's name, or the public name of a model named by its\nfile's location."
           },
           "object": {
             "type": "string"
@@ -16500,7 +16614,7 @@
               "string",
               "null"
             ],
-            "description": "Its quant (S-9.16); left out when not known, or in a list over\n48 KiB (S-9.5)."
+            "description": "Its quant; left out when not known, or in a list over\n48 KiB."
           },
           "native_context": {
             "type": [
@@ -16509,14 +16623,14 @@
             ],
             "format": "uint64",
             "minimum": 0,
-            "description": "The context length in its file's header; left out when not known,\nor in a list over 48 KiB (S-9.5)."
+            "description": "The context length in its file's header; left out when not known,\nor in a list over 48 KiB."
           },
           "alias_for": {
             "type": [
               "string",
               "null"
             ],
-            "description": "For an alias's entry (S-9.4): the `id` of the model it names, as\nlisted; left out of other entries, and in a list over 48 KiB (S-9.5)."
+            "description": "For an alias's entry: the `id` of the model it names, as\nlisted; left out of other entries, and in a list over 48 KiB."
           }
         },
         "required": [
@@ -16547,7 +16661,7 @@
           "path",
           "folder"
         ],
-        "description": "`GET /admin/model-path`'s answer (S-19.30)."
+        "description": "`GET /admin/model-path`'s answer."
       },
       "ModelVersion": {
         "type": "object",
@@ -16620,7 +16734,7 @@
           "missing_helper_file",
           "missing_helper_bytes"
         ],
-        "description": "One row of the version list (S-17.17), in its order."
+        "description": "One row of the version list, in its order."
       },
       "ModelVersions": {
         "type": "object",
@@ -16654,7 +16768,7 @@
           "default_version",
           "from_disk"
         ],
-        "description": "The version list (S-17.17)."
+        "description": "The version list."
       },
       "NamedEntry": {
         "type": "object",
@@ -16709,7 +16823,7 @@
           },
           "scope": {
             "$ref": "#/components/schemas/ApiKeyScope",
-            "description": "What it may do (E-1.17, E-1.18)."
+            "description": "What it may do."
           },
           "last_used_at": {
             "type": [
@@ -16736,7 +16850,7 @@
         "properties": {
           "revision": {
             "type": "string",
-            "description": "The settings' revision (E-1.1), also in `ETag`."
+            "description": "The settings' revision, also in `ETag`."
           },
           "model": {
             "$ref": "#/components/schemas/NamedEntry",
@@ -16756,7 +16870,7 @@
           "model",
           "running"
         ],
-        "description": "One entry (E-1.9)."
+        "description": "One entry."
       },
       "OnlineModelListEntry": {
         "type": "object",
@@ -16805,7 +16919,7 @@
               "string",
               "null"
             ],
-            "description": "For an alias's entry (S-9.4): the online model it names; left out\nof other entries, and in a list over 48 KiB (S-9.5)."
+            "description": "For an alias's entry: the online model it names; left out\nof other entries, and in a list over 48 KiB."
           }
         },
         "required": [
@@ -16816,7 +16930,7 @@
           "thinking"
         ],
         "additionalProperties": true,
-        "description": "An online model's entry (S-9.3): its `[[model]]` entry's fields, with\nthe capability fields it sets."
+        "description": "An online model's entry: its `[[model]]` entry's fields, with\nthe capability fields it sets."
       },
       "OnlineModelRemoveResult": {
         "anyOf": [
@@ -16850,7 +16964,7 @@
           "model",
           "aliases"
         ],
-        "description": "What a removal removed (E-1.9)."
+        "description": "What a removal removed."
       },
       "OnlineModelRemovedStaged": {
         "type": "object",
@@ -16864,7 +16978,7 @@
           },
           "revision": {
             "type": "string",
-            "description": "The settings' revision after the write (E-1.1)."
+            "description": "The settings' revision after the write."
           },
           "removed": {
             "$ref": "#/components/schemas/OnlineModelRemoved",
@@ -16876,7 +16990,7 @@
           "revision",
           "removed"
         ],
-        "description": "A removal's answer (E-1.9)."
+        "description": "A removal's answer."
       },
       "OnlineModelStaged": {
         "type": "object",
@@ -16890,7 +17004,7 @@
           },
           "revision": {
             "type": "string",
-            "description": "The settings' revision after the write (E-1.1)."
+            "description": "The settings' revision after the write."
           },
           "model": {
             "$ref": "#/components/schemas/NamedEntry",
@@ -16902,7 +17016,7 @@
           "revision",
           "model"
         ],
-        "description": "A write's answer (E-1.6)."
+        "description": "A write's answer."
       },
       "OnlineModelValues": {
         "type": "object",
@@ -16927,7 +17041,7 @@
         "properties": {
           "revision": {
             "type": "string",
-            "description": "The settings' revision (E-1.1), also in `ETag`."
+            "description": "The settings' revision, also in `ETag`."
           },
           "models": {
             "type": "array",
@@ -16941,7 +17055,7 @@
           "revision",
           "models"
         ],
-        "description": "The list (E-1.9)."
+        "description": "The list."
       },
       "OnlineModelsRead": {
         "anyOf": [
@@ -16966,12 +17080,12 @@
           {
             "type": "string",
             "const": "update",
-            "description": "An update (S-13.25)."
+            "description": "An update."
           },
           {
             "type": "string",
             "const": "switch",
-            "description": "A switch (S-13.32)."
+            "description": "A switch."
           }
         ],
         "description": "What the job does."
@@ -16998,7 +17112,43 @@
           "orphans",
           "total_bytes"
         ],
-        "description": "`GET /admin/orphans`'s answer (S-19.27)."
+        "description": "`GET /admin/orphans`'s answer."
+      },
+      "OutcomeSnapshot": {
+        "type": "object",
+        "properties": {
+          "completed": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0,
+            "description": "Requests that completed normally."
+          },
+          "error": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0,
+            "description": "Requests that ended with an upstream or gateway error."
+          },
+          "cancelled": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0,
+            "description": "Requests explicitly cancelled (`request_cancelled`)."
+          },
+          "client_disconnected": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0,
+            "description": "Requests dropped because the caller disconnected before completion."
+          }
+        },
+        "required": [
+          "completed",
+          "error",
+          "cancelled",
+          "client_disconnected"
+        ],
+        "description": "Snapshot of always-on atomic request outcome counters."
       },
       "PendingConfig": {
         "type": "object",
@@ -17035,11 +17185,11 @@
           },
           "file_changed_since_staged": {
             "type": "boolean",
-            "description": "Whether `gateway.toml` was changed by hand since the edit was\nstaged, so the apply is refused until it is staged again or reverted\n(E-1.3); false when nothing is staged."
+            "description": "Whether `gateway.toml` was changed by hand since the edit was\nstaged, so the apply is refused until it is staged again or reverted;\nfalse when nothing is staged."
           },
           "revision": {
             "type": "string",
-            "description": "The settings' revision (E-1.1), also in `ETag`."
+            "description": "The settings' revision, also in `ETag`."
           }
         },
         "required": [
@@ -17051,7 +17201,7 @@
           "file_changed_since_staged",
           "revision"
         ],
-        "description": "`GET /admin/config-pending`'s answer (S-2.8)."
+        "description": "`GET /admin/config-pending`'s answer."
       },
       "PendingProfile": {
         "type": "object",
@@ -17067,7 +17217,7 @@
         "required": [
           "active_profile"
         ],
-        "description": "The saved profile selection (C-12.2)."
+        "description": "The saved profile selection."
       },
       "PendingRequest": {
         "type": "object",
@@ -17089,7 +17239,7 @@
         "properties": {
           "revision": {
             "type": "string",
-            "description": "The settings' revision (E-1.1), also in `ETag`."
+            "description": "The settings' revision, also in `ETag`."
           },
           "profile": {
             "$ref": "#/components/schemas/NamedEntry",
@@ -17109,7 +17259,7 @@
           "profile",
           "running"
         ],
-        "description": "One profile (E-1.12)."
+        "description": "One profile."
       },
       "ProfileRemoveResult": {
         "anyOf": [
@@ -17135,7 +17285,7 @@
         "required": [
           "profile"
         ],
-        "description": "What a removal removed (E-1.6)."
+        "description": "What a removal removed."
       },
       "ProfileRemovedStaged": {
         "type": "object",
@@ -17149,7 +17299,7 @@
           },
           "revision": {
             "type": "string",
-            "description": "The settings' revision after the write (E-1.1)."
+            "description": "The settings' revision after the write."
           },
           "removed": {
             "$ref": "#/components/schemas/ProfileRemoved",
@@ -17161,7 +17311,7 @@
           "revision",
           "removed"
         ],
-        "description": "A removal's answer (E-1.6)."
+        "description": "A removal's answer."
       },
       "ProfileStaged": {
         "type": "object",
@@ -17175,7 +17325,7 @@
           },
           "revision": {
             "type": "string",
-            "description": "The settings' revision after the write (E-1.1)."
+            "description": "The settings' revision after the write."
           },
           "profile": {
             "$ref": "#/components/schemas/NamedEntry",
@@ -17187,7 +17337,7 @@
           "revision",
           "profile"
         ],
-        "description": "A write's answer (E-1.6)."
+        "description": "A write's answer."
       },
       "ProfileValues": {
         "type": "object",
@@ -17221,7 +17371,7 @@
         "required": [
           "profiles"
         ],
-        "description": "`GET /admin/profiles`'s body (C-7.1)."
+        "description": "`GET /admin/profiles`'s body."
       },
       "ProgressSummary": {
         "type": "object",
@@ -17239,7 +17389,7 @@
           "busy",
           "text"
         ],
-        "description": "The summary: exactly the contract's two fields (C-7.4)."
+        "description": "The summary: exactly the contract's two fields."
       },
       "Queue": {
         "type": "object",
@@ -17275,7 +17425,7 @@
           "queued",
           "free"
         ],
-        "description": "The slots, running requests, waiting requests and free slots of the\nloaded local models (S-21.21, decision 574)."
+        "description": "The slots, running requests, waiting requests and free slots of the\nloaded local models."
       },
       "QueueCancelled": {
         "type": "object",
@@ -17288,7 +17438,7 @@
         "required": [
           "cancelled"
         ],
-        "description": "The answer of both routes (S-18.36)."
+        "description": "The answer of both routes."
       },
       "Ram": {
         "type": "object",
@@ -17343,7 +17493,7 @@
           "min_p",
           "presence_penalty"
         ],
-        "description": "The five sampling values recommended for a model (S-6.3, S-6.11); built\nwith section 6's recommendation."
+        "description": "The five sampling values recommended for a model; built\nwith section 6's recommendation."
       },
       "RemovalPreview": {
         "type": "object",
@@ -17371,7 +17521,7 @@
           "version",
           "freed_bytes"
         ],
-        "description": "`POST /admin/library/remove-preview`'s answer (S-19.28)."
+        "description": "`POST /admin/library/remove-preview`'s answer."
       },
       "RemovePreviewRequest": {
         "type": "object",
@@ -17424,7 +17574,7 @@
           "removed",
           "freed_bytes"
         ],
-        "description": "`POST /admin/library/remove`'s answer (S-19.24)."
+        "description": "`POST /admin/library/remove`'s answer."
       },
       "Reset": {
         "oneOf": [
@@ -17449,7 +17599,7 @@
             "description": "A cursor pointing past the file's end."
           }
         ],
-        "description": "Why a read starts again from the end of the log (S-21.6)."
+        "description": "Why a read starts again from the end of the log."
       },
       "RevealRequest": {
         "type": "object",
@@ -17482,7 +17632,7 @@
         "required": [
           "path"
         ],
-        "description": "`POST /admin/reveal`'s answer (S-19.31)."
+        "description": "`POST /admin/reveal`'s answer."
       },
       "RevertAnswer": {
         "type": "object",
@@ -17496,14 +17646,14 @@
           },
           "revision": {
             "type": "string",
-            "description": "The settings' revision after this revert (E-1.1)."
+            "description": "The settings' revision after this revert."
           }
         },
         "required": [
           "reverted",
           "revision"
         ],
-        "description": "`POST /admin/config-revert`'s answer (S-2.10)."
+        "description": "`POST /admin/config-revert`'s answer."
       },
       "RouterDone": {
         "type": "object",
@@ -17521,7 +17671,7 @@
           "success",
           "model"
         ],
-        "description": "The answer of `POST /models/load` and `POST /models/unload` (S-4.13)."
+        "description": "The answer of `POST /models/load` and `POST /models/unload`."
       },
       "RouterLoadRequest": {
         "type": "object",
@@ -17557,7 +17707,7 @@
           "object",
           "status"
         ],
-        "description": "One local model of `GET /models` (S-4.13)."
+        "description": "One local model of `GET /models`."
       },
       "RouterModelList": {
         "type": "object",
@@ -17578,7 +17728,7 @@
           "object",
           "data"
         ],
-        "description": "`GET /models`'s answer (S-4.13)."
+        "description": "`GET /models`'s answer."
       },
       "RouterModelStatus": {
         "type": "object",
@@ -17591,33 +17741,33 @@
         "required": [
           "value"
         ],
-        "description": "A model's state as llama-server's router gives it (S-4.13)."
+        "description": "A model's state as llama-server's router gives it."
       },
       "ScanFolder": {
         "type": "object",
         "properties": {
           "path": {
             "type": "string",
-            "description": "The folder as written (without surrounding spaces)."
+            "description": "Folder path as written."
           },
           "subfolders": {
             "type": "boolean",
-            "description": "Whether every folder below it is searched too."
+            "description": "Whether subfolders are searched."
           },
           "source": {
             "$ref": "#/components/schemas/ScanFolderSource",
-            "description": "`file` for `[local] scan_dirs`, `command_line` for `--scan-dir`."
+            "description": "`file` or `command_line`."
           },
           "status": {
             "$ref": "#/components/schemas/ScanFolderStatus",
-            "description": "Its status, worked out now; `slow` when it was not looked at in time."
+            "description": "Current folder status (`slow` when timed out)."
           },
           "models": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "The names of the scan-folder models whose file is inside it, as the\nlibrary names them (location codes for a caller with the key)."
+            "description": "Model names inside this scan folder (`loc:` codes when paths are hidden)."
           }
         },
         "required": [
@@ -17627,22 +17777,22 @@
           "status",
           "models"
         ],
-        "description": "One scan folder in the report (S-19.18)."
+        "description": "One scan folder in the status report."
       },
       "ScanFolderSource": {
         "oneOf": [
           {
             "type": "string",
             "const": "file",
-            "description": "`[local] scan_dirs` in the settings file."
+            "description": "`[local] scan_dirs` in `gateway.toml`."
           },
           {
             "type": "string",
             "const": "command_line",
-            "description": "`--scan-dir`, for this run only."
+            "description": "`--scan-dir` CLI flag for this run only."
           }
         ],
-        "description": "Where a scan folder comes from (S-1.5, S-19.18)."
+        "description": "Origin of a scan folder."
       },
       "ScanFolderStatus": {
         "oneOf": [
@@ -17674,10 +17824,10 @@
           {
             "type": "string",
             "const": "slow",
-            "description": "Not looked at in time (S-19.41): the walk ran past the report's time\nlimit, or a walk of the folder from an earlier report still runs."
+            "description": "Not looked at in time: the walk ran past the report's time\nlimit, or a walk of the folder from an earlier report still runs."
           }
         ],
-        "description": "A scan folder's status (S-19.18)."
+        "description": "Scan folder inspection status."
       },
       "Secret": {
         "type": "object",
@@ -17688,7 +17838,7 @@
           },
           "status": {
             "$ref": "#/components/schemas/SecretStatus",
-            "description": "Set, missing or reenter, as it will be once the staged edit is\napplied (S-2.12)."
+            "description": "Set, missing or reenter, as it will be once the staged edit is\napplied."
           },
           "hint": {
             "type": [
@@ -17736,14 +17886,14 @@
           "changeable",
           "pending"
         ],
-        "description": "One secret as `GET /admin/secrets` shows it (E-1.14)."
+        "description": "One secret as `GET /admin/secrets` shows it."
       },
       "SecretList": {
         "type": "object",
         "properties": {
           "revision": {
             "type": "string",
-            "description": "The settings' revision (E-1.1), also in `ETag`."
+            "description": "The settings' revision, also in `ETag`."
           },
           "secrets": {
             "type": "array",
@@ -17757,7 +17907,7 @@
           "revision",
           "secrets"
         ],
-        "description": "`GET /admin/secrets`' answer (E-1.14)."
+        "description": "`GET /admin/secrets`' answer."
       },
       "SecretRequest": {
         "type": "object",
@@ -17805,7 +17955,7 @@
           },
           "revision": {
             "type": "string",
-            "description": "The settings' revision after the write (E-1.1)."
+            "description": "The settings' revision after the write."
           },
           "secret": {
             "$ref": "#/components/schemas/Secret",
@@ -17817,7 +17967,7 @@
           "revision",
           "secret"
         ],
-        "description": "A write's answer (E-1.6)."
+        "description": "A write's answer."
       },
       "SecretStatus": {
         "oneOf": [
@@ -17834,10 +17984,10 @@
           {
             "type": "string",
             "const": "reenter",
-            "description": "A saved key that cannot be read; it must be entered again (S-2.14)."
+            "description": "A saved key that cannot be read; it must be entered again."
           }
         ],
-        "description": "A secret's state (S-2.12)."
+        "description": "A secret's state."
       },
       "SectionSetting": {
         "type": "object",
@@ -17866,7 +18016,7 @@
           },
           "source": {
             "$ref": "#/components/schemas/Source",
-            "description": "Where the value comes from (S-2.2)."
+            "description": "Where the value comes from."
           },
           "applies": {
             "$ref": "#/components/schemas/Applies",
@@ -17874,7 +18024,7 @@
           },
           "changeable": {
             "type": "boolean",
-            "description": "Whether it can be changed through the Gateway: not for the settings\nonly a hand edit changes (S-2.11, S-11.24), nor while an\nenvironment variable decides it."
+            "description": "Whether it can be changed through the Gateway: not for the settings\nonly a hand edit changes, nor while an\nenvironment variable decides it."
           },
           "status": {
             "anyOf": [
@@ -17885,14 +18035,14 @@
                 "type": "null"
               }
             ],
-            "description": "A secret's state (S-2.12); only for secrets."
+            "description": "A secret's state; only for secrets."
           },
           "hint": {
             "type": [
               "string",
               "null"
             ],
-            "description": "A secret's hint (S-2.12), null when there is none; only for secrets."
+            "description": "A secret's hint, null when there is none; only for secrets."
           },
           "home_dir": {
             "type": "string",
@@ -17938,7 +18088,7 @@
             "items": {
               "$ref": "#/components/schemas/ScanFolder"
             },
-            "description": "Each scan folder in effect, with its status and models (S-19.18);\nonly for `local.scan_dirs`."
+            "description": "Each scan folder in effect, with its status and models;\nonly for `local.scan_dirs`."
           },
           "state": {
             "$ref": "#/components/schemas/State",
@@ -17976,7 +18126,7 @@
           "applies",
           "changeable"
         ],
-        "description": "One setting of a section (E-1.7): its entry as `GET /admin/config`\ngives it, and its staged value when a staged edit changes it."
+        "description": "One setting of a section: its entry as `GET /admin/config`\ngives it, and its staged value when a staged edit changes it."
       },
       "SettingEntry": {
         "type": "object",
@@ -18005,7 +18155,7 @@
           },
           "source": {
             "$ref": "#/components/schemas/Source",
-            "description": "Where the value comes from (S-2.2)."
+            "description": "Where the value comes from."
           },
           "applies": {
             "$ref": "#/components/schemas/Applies",
@@ -18013,7 +18163,7 @@
           },
           "changeable": {
             "type": "boolean",
-            "description": "Whether it can be changed through the Gateway: not for the settings\nonly a hand edit changes (S-2.11, S-11.24), nor while an\nenvironment variable decides it."
+            "description": "Whether it can be changed through the Gateway: not for the settings\nonly a hand edit changes, nor while an\nenvironment variable decides it."
           },
           "status": {
             "anyOf": [
@@ -18024,14 +18174,14 @@
                 "type": "null"
               }
             ],
-            "description": "A secret's state (S-2.12); only for secrets."
+            "description": "A secret's state; only for secrets."
           },
           "hint": {
             "type": [
               "string",
               "null"
             ],
-            "description": "A secret's hint (S-2.12), null when there is none; only for secrets."
+            "description": "A secret's hint, null when there is none; only for secrets."
           },
           "home_dir": {
             "type": "string",
@@ -18077,7 +18227,7 @@
             "items": {
               "$ref": "#/components/schemas/ScanFolder"
             },
-            "description": "Each scan folder in effect, with its status and models (S-19.18);\nonly for `local.scan_dirs`."
+            "description": "Each scan folder in effect, with its status and models;\nonly for `local.scan_dirs`."
           },
           "state": {
             "$ref": "#/components/schemas/State",
@@ -18104,14 +18254,14 @@
           "applies",
           "changeable"
         ],
-        "description": "One setting's entry in `GET /admin/config` (S-2.6)."
+        "description": "One setting's entry in `GET /admin/config`."
       },
       "SettingsSection": {
         "type": "object",
         "properties": {
           "revision": {
             "type": "string",
-            "description": "The settings' revision (E-1.1), also in `ETag`."
+            "description": "The settings' revision, also in `ETag`."
           },
           "section": {
             "type": "string",
@@ -18130,7 +18280,7 @@
           "section",
           "settings"
         ],
-        "description": "`GET /admin/settings/{section}`'s answer (E-1.7)."
+        "description": "`GET /admin/settings/{section}`'s answer."
       },
       "SettingsSectionResult": {
         "anyOf": [
@@ -18157,7 +18307,7 @@
           },
           "revision": {
             "type": "string",
-            "description": "The settings' revision (E-1.1), also in `ETag`."
+            "description": "The settings' revision, also in `ETag`."
           },
           "section": {
             "type": "string",
@@ -18177,7 +18327,7 @@
           "section",
           "settings"
         ],
-        "description": "A section write's answer (E-1.6, E-1.7): the staged files and the\nsection as it now reads."
+        "description": "A section write's answer: the staged files and the\nsection as it now reads."
       },
       "SettingsSectionValues": {
         "type": "object",
@@ -18188,15 +18338,12 @@
         "anyOf": [
           {
             "type": "integer",
-            "format": "int64",
-            "description": "-1, or a whole number of layers from 0 up."
+            "format": "int64"
           },
           {
-            "type": "string",
-            "description": "\"auto\"."
+            "type": "string"
           }
-        ],
-        "description": "`gpu_layers` as the settings write it."
+        ]
       },
       "Source": {
         "oneOf": [
@@ -18226,7 +18373,7 @@
             "description": "The built-in default."
           }
         ],
-        "description": "Where a setting's value comes from (S-2.2)."
+        "description": "Where a setting's value comes from."
       },
       "Source2": {
         "type": "object",
@@ -18273,7 +18420,7 @@
           "modified_at",
           "is_current"
         ],
-        "description": "One log source (S-21.5)."
+        "description": "One log source."
       },
       "SpeechModelListEntry": {
         "type": "object",
@@ -18294,7 +18441,7 @@
           "object",
           "kind"
         ],
-        "description": "A live-transcription model's entry (S-9.3, C-5.1): exactly these three\nfields, with no `context`, so the Harness client skips it (C-5.2)."
+        "description": "A live-transcription model's entry: exactly these three\nfields, with no `context`, so the Harness client skips it."
       },
       "SpeechStatus": {
         "type": "object",
@@ -18317,7 +18464,7 @@
           "ready",
           "gpu"
         ],
-        "description": "`speech` in `/admin/status`, in the existing Gateway's shape (S-23.6)."
+        "description": "`speech` in `/admin/status`, in the existing Gateway's shape."
       },
       "StageAnswer": {
         "type": "object",
@@ -18331,7 +18478,7 @@
           },
           "revision": {
             "type": "string",
-            "description": "The settings' revision after this write (E-1.1)."
+            "description": "The settings' revision after this write."
           },
           "secrets_missing": {
             "type": "array",
@@ -18352,7 +18499,7 @@
           "staged",
           "revision"
         ],
-        "description": "`PUT /admin/config`'s answer (S-2.7)."
+        "description": "`PUT /admin/config`'s answer."
       },
       "StageRequest": {
         "type": "object",
@@ -18385,7 +18532,7 @@
             "description": "A dry run: nothing is staged."
           }
         ],
-        "description": "`PUT /admin/config`'s answers, for the OpenAPI document only: the\nstaged files, or a dry run's changes (E-1.4)."
+        "description": "`PUT /admin/config`'s answers, for the OpenAPI document only: the\nstaged files, or a dry run's changes."
       },
       "StagedBy": {
         "type": "object",
@@ -18411,7 +18558,7 @@
           "name",
           "via"
         ],
-        "description": "Who staged a change (E-1.15), as the change log's `by` (E-1.19)."
+        "description": "Who staged a change, as the change log's `by`."
       },
       "StagedByKind": {
         "oneOf": [
@@ -18428,7 +18575,7 @@
           {
             "type": "string",
             "const": "named_key",
-            "description": "A named key (S-3.16)."
+            "description": "A named key."
           }
         ],
         "description": "Who a caller is (E-1.19's `kind`)."
@@ -18479,15 +18626,15 @@
                 "type": "null"
               }
             ],
-            "description": "Who last staged this change (E-1.15); null for an edit staged\nbefore the Gateway kept it."
+            "description": "Who last staged this change; null for an edit staged\nbefore the Gateway kept it."
           },
           "restart_required": {
             "type": "boolean",
-            "description": "Whether it takes effect only at the next start (E-1.15)."
+            "description": "Whether it takes effect only at the next start."
           },
           "needs_secret": {
             "type": "boolean",
-            "description": "Whether it is about a connection that will have no key once\napplied (E-1.15, E-3.5)."
+            "description": "Whether it is about a connection that will have no key once\napplied."
           }
         },
         "required": [
@@ -18499,7 +18646,7 @@
           "restart_required",
           "needs_secret"
         ],
-        "description": "One change a staged edit makes (S-2.8)."
+        "description": "One change a staged edit makes."
       },
       "StagedVia": {
         "oneOf": [
@@ -18534,7 +18681,7 @@
             "description": "It could not start at start-up, or ended by itself; see `error`."
           }
         ],
-        "description": "The tunnel's state, as `GET /admin/config` reports it (S-3.21)."
+        "description": "The tunnel's state, as `GET /admin/config` reports it."
       },
       "Status": {
         "oneOf": [
@@ -18554,7 +18701,7 @@
             "description": "The file could not be read; `reason` says why."
           }
         ],
-        "description": "What a read found (S-21.6, S-21.9)."
+        "description": "What a read found."
       },
       "Status2": {
         "oneOf": [
@@ -18579,14 +18726,14 @@
             "description": "The request was stopped, or the caller went away first."
           }
         ],
-        "description": "Where a row stands (S-21.19)."
+        "description": "Where a row stands."
       },
       "StatusActive": {
         "type": "object",
         "properties": {
           "name": {
             "type": "string",
-            "description": "The progress text's name for it (S-18.35)."
+            "description": "The progress text's name for it."
           },
           "started_at": {
             "type": "integer",
@@ -18599,14 +18746,14 @@
           "name",
           "started_at"
         ],
-        "description": "The running command that started last (S-18.36)."
+        "description": "The running command that started last."
       },
       "StatusPending": {
         "type": "object",
         "properties": {
           "name": {
             "type": "string",
-            "description": "The progress text's name for it (S-18.35)."
+            "description": "The progress text's name for it."
           },
           "queued_at": {
             "type": "integer",
@@ -18619,7 +18766,7 @@
           "name",
           "queued_at"
         ],
-        "description": "Another running or waiting command (S-18.36)."
+        "description": "Another running or waiting command."
       },
       "StatusQueue": {
         "type": "object",
@@ -18647,7 +18794,7 @@
           "active",
           "pending"
         ],
-        "description": "The command queue's running and waiting commands (S-18.36)."
+        "description": "The command queue's running and waiting commands."
       },
       "StatusReport": {
         "type": "object",
@@ -18657,7 +18804,7 @@
               "string",
               "null"
             ],
-            "description": "The running profile's name, or null with no profile (C-7.2)."
+            "description": "The running profile's name, or null with no profile."
           },
           "progress": {
             "$ref": "#/components/schemas/ProgressSummary"
@@ -18692,7 +18839,7 @@
             "items": {
               "type": "string"
             },
-            "description": "The running profile's `models` list, or null with no profile. It\ndoes not limit which models may be loaded (S-10.26)."
+            "description": "The running profile's `models` list, or null with no profile. It\ndoes not limit which models may be loaded."
           },
           "local_children": {
             "type": "integer",
@@ -18703,33 +18850,33 @@
           "vram_gb": {
             "type": "number",
             "format": "double",
-            "description": "The graphics-card memory planned by the running local models, in\nGB; 0 until memory is planned (S-12)."
+            "description": "The graphics-card memory planned by the running local models, in\nGB; 0 until memory is planned."
           },
           "queue": {
             "$ref": "#/components/schemas/StatusQueue",
-            "description": "The command queue (S-18.36)."
+            "description": "The command queue."
           },
           "endpoints": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/EndpointRow"
             },
-            "description": "One row per capability route (S-10.24, S-23.6)."
+            "description": "One row per capability route."
           },
           "speech": {
             "$ref": "#/components/schemas/SpeechStatus",
-            "description": "Live transcription's state (S-23.6)."
+            "description": "Live transcription's state."
           },
           "version": {
             "type": "string",
-            "description": "The Gateway's version, as `--version` gives it (S-4.14)."
+            "description": "The Gateway's version, as `--version` gives it."
           },
           "local_models": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/LocalModelEntry2"
             },
-            "description": "Each configured local model's entry in the file's order, then each\nother local model not unloaded (S-10.25)."
+            "description": "Each configured local model's entry in the file's order, then each\nother local model not unloaded."
           },
           "loaded": {
             "type": "array",
@@ -18768,14 +18915,14 @@
           "max_loaded_models",
           "co_residency"
         ],
-        "description": "`GET /admin/status`'s body: the contract's minimum (C-7.2), the\nfields of S-10.24, `speech` (S-23.6) and `version` (S-4.14)."
+        "description": "`GET /admin/status`'s body: the contract's minimum, the\nfields of S-10.24, `speech` and `version`."
       },
       "SttModel": {
         "type": "object",
         "properties": {
           "revision": {
             "type": "string",
-            "description": "The settings' revision (E-1.1), also in `ETag`."
+            "description": "The settings' revision, also in `ETag`."
           },
           "stt_model": {
             "$ref": "#/components/schemas/NamedEntry",
@@ -18795,7 +18942,7 @@
           "stt_model",
           "running"
         ],
-        "description": "One entry (E-1.13)."
+        "description": "One entry."
       },
       "SttModelRemoveResult": {
         "anyOf": [
@@ -18829,7 +18976,7 @@
           "stt_model",
           "profiles"
         ],
-        "description": "What a removal removed (E-1.13)."
+        "description": "What a removal removed."
       },
       "SttModelRemovedStaged": {
         "type": "object",
@@ -18843,7 +18990,7 @@
           },
           "revision": {
             "type": "string",
-            "description": "The settings' revision after the write (E-1.1)."
+            "description": "The settings' revision after the write."
           },
           "removed": {
             "$ref": "#/components/schemas/SttModelRemoved",
@@ -18855,7 +19002,7 @@
           "revision",
           "removed"
         ],
-        "description": "A removal's answer (E-1.13)."
+        "description": "A removal's answer."
       },
       "SttModelStaged": {
         "type": "object",
@@ -18869,7 +19016,7 @@
           },
           "revision": {
             "type": "string",
-            "description": "The settings' revision after the write (E-1.1)."
+            "description": "The settings' revision after the write."
           },
           "stt_model": {
             "$ref": "#/components/schemas/NamedEntry",
@@ -18881,7 +19028,7 @@
           "revision",
           "stt_model"
         ],
-        "description": "A write's answer (E-1.6)."
+        "description": "A write's answer."
       },
       "SttModelValues": {
         "type": "object",
@@ -18906,7 +19053,7 @@
         "properties": {
           "revision": {
             "type": "string",
-            "description": "The settings' revision (E-1.1), also in `ETag`."
+            "description": "The settings' revision, also in `ETag`."
           },
           "stt_models": {
             "type": "array",
@@ -18920,7 +19067,7 @@
           "revision",
           "stt_models"
         ],
-        "description": "The list (E-1.13)."
+        "description": "The list."
       },
       "SttModelsRead": {
         "anyOf": [
@@ -18954,7 +19101,7 @@
           "profile",
           "restart_required"
         ],
-        "description": "`POST /admin/switch-profile`'s answer (C-7.3)."
+        "description": "`POST /admin/switch-profile`'s answer."
       },
       "SwitchRequest": {
         "type": "object",
@@ -19020,7 +19167,7 @@
           "gpus",
           "hub"
         ],
-        "description": "`GET /admin/system`'s body (S-12.10)."
+        "description": "`GET /admin/system`'s body."
       },
       "Thinking": {
         "oneOf": [
@@ -19040,7 +19187,7 @@
             "description": "A request can switch it on and off."
           }
         ],
-        "description": "`thinking` in the model list (S-6.21, C-5.1)."
+        "description": "`thinking` in the model list."
       },
       "UnloadRequest": {
         "type": "object",
@@ -19081,7 +19228,7 @@
           "model",
           "was_loaded"
         ],
-        "description": "`POST /admin/unload-model`'s answer (S-10.8)."
+        "description": "`POST /admin/unload-model`'s answer."
       },
       "ValidateRequest": {
         "type": "object",
@@ -19092,7 +19239,7 @@
           },
           "keep_loaded": {
             "type": "boolean",
-            "description": "Count the load as keeping the other models (S-10.12).",
+            "description": "Count the load as keeping the other models.",
             "default": false
           },
           "allow_partial_fit": {
@@ -19233,7 +19380,7 @@
           "would_unload",
           "busy"
         ],
-        "description": "`POST /admin/validate-model`'s answer (S-9.21)."
+        "description": "`POST /admin/validate-model`'s answer."
       },
       "Variable": {
         "type": "object",
@@ -19251,7 +19398,7 @@
               "string",
               "null"
             ],
-            "description": "Its hint (S-2.12): the first 3 characters, `…` and the last 4 of a\nvalue longer than 10 characters, else `••••`; null when not set."
+            "description": "Its hint: the first 3 characters, `…` and the last 4 of a\nvalue longer than 10 characters, else `••••`; null when not set."
           },
           "used_by": {
             "type": "array",
@@ -19267,7 +19414,7 @@
           "hint",
           "used_by"
         ],
-        "description": "One variable (S-2.3)."
+        "description": "One variable."
       },
       "WebSearchReply": {
         "type": "object",

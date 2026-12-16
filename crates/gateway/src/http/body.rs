@@ -1,13 +1,12 @@
 //! Reading a route's JSON request body, the one way every route that takes
-//! one reads it (the owner's milestone 8.1, OVERNIGHT-DECISIONS.md 60 to
+//! one reads it (the owner's milestone 8.1to
 //! 62):
 //!
 //! - a `Content-Type` header that is present must say JSON
 //!   (`application/json` or `application/<anything>+json`, any parameters
 //!   such as `charset`, letter case ignored), else 415
 //!   `unsupported_media_type`; a body with no `Content-Type` at all is
-//!   still read (E-1.6), and Workshop's `application/json` always is
-//!   (C-4.1, C-8.4);
+//!   still read, and Workshop's `application/json` always is;
 //! - at most `[server] max_request_mb` (S-2.29, 64 MiB unless the settings
 //!   say otherwise), else 413 `request_too_large`;
 //! - a client that stops sending the body for 60 seconds gets 408
@@ -36,7 +35,7 @@ pub(crate) const BODY_READ_LIMIT: Duration = Duration::from_secs(60);
 /// The largest body, in bytes (`[server] max_request_mb`, S-2.29): put in
 /// every request's extensions before its route answers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct BodyLimit(pub(crate) usize);
+pub(in crate::http) struct BodyLimit(pub(crate) usize);
 
 /// The body, once the request's headers (`parts`) allow it as JSON and it
 /// arrived whole within its [`BodyLimit`] and [`BODY_READ_LIMIT`] between
@@ -73,7 +72,7 @@ pub(crate) async fn read_json_within(
             return Err(ApiError::new(
                 StatusCode::PAYLOAD_TOO_LARGE,
                 ErrorType::InvalidRequest,
-                "request_too_large",
+                crate::http::error::ErrorCode::RequestTooLarge,
                 format!(
                     "request body is larger than {} MB (server.max_request_mb)",
                     limit / (1024 * 1024)
@@ -97,7 +96,7 @@ pub(crate) fn json_type(headers: &HeaderMap) -> Result<(), ApiError> {
         Err(ApiError::new(
             StatusCode::UNSUPPORTED_MEDIA_TYPE,
             ErrorType::InvalidRequest,
-            "unsupported_media_type",
+            crate::http::error::ErrorCode::UnsupportedMediaType,
             "the request body must be JSON: send it with Content-Type: application/json",
         ))
     }
@@ -130,7 +129,7 @@ fn stalled(wait: Duration) -> ApiError {
     ApiError::new(
         StatusCode::REQUEST_TIMEOUT,
         ErrorType::InvalidRequest,
-        "request_timeout",
+        crate::http::error::ErrorCode::RequestTimeout,
         format!(
             "the request body stopped arriving for {} seconds",
             wait.as_secs()

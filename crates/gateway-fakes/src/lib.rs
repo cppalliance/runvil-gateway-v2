@@ -14,14 +14,14 @@
 //!   `RUNVIL_GITHUB_API_URL`.
 //! - `fake-cloudflared` ([`cloudflared`]): Cloudflare's `cloudflared`, put where
 //!   the Gateway keeps its own copy or served as the fake GitHub's release
-//!   file, so no test runs a real tunnel (S-3.21).
+//!   file, so no test runs a real tunnel.
 //! - `fake-gpu-tool` ([`gpu_tool`]): `nvidia-smi`, `hipinfo` or `rocminfo`,
 //!   copied into a test folder under that name and reached through
 //!   `RUNVIL_NVIDIA_SMI` or `PATH`.
 //!
 //! The library holds the programs' code and what tests need to use them: the
 //! settings types (written as JSON files), [`FakeServer`] to start and stop
-//! the two web fakes, [`TestDir`] for a temporary folder per test (R-40), and
+//! the two web fakes, [`TestDir`] for a temporary folder per test, and
 //! the request records ([`record`]), and stand-in folders of other apps
 //! with a check that they were left untouched ([`apps`]). This crate never depends on the
 //! `gateway` crate.

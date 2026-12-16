@@ -3,8 +3,8 @@
 ## Start here
 
 From the repository root, run `cargo xtask test-enhanced`. This runs the
-Python runner's contract tests, ordinary Rust properties and regressions,
-then Loom, one stage at a time. A failure stops the command and leaves later
+Python runner's contract tests, parser properties, session cleanup checks,
+generated log-worker fault sequences, then Loom, one stage at a time. A failure stops the command and leaves later
 stages unrun. Python 3.9 or later and the pinned Rust toolchain are required;
 the first Cargo build may fetch dependencies and take several minutes.
 No model, browser, nightly toolchain, or fuzzing tool is needed.
@@ -12,7 +12,9 @@ No model, browser, nightly toolchain, or fuzzing tool is needed.
 | Task | Command |
 | --- | --- |
 | Run all focused checks | `cargo xtask test-enhanced` |
-| List ordinary Rust tests | `cargo xtask test-enhanced --list` |
+| List parser tests | `cargo xtask test-enhanced --list` |
+| Run session cleanup regressions | `cargo xtask test-enhanced --registry` |
+| Generate log-worker fault sequences | `cargo xtask test-enhanced --workers` |
 | Run only concurrency exploration | `cargo xtask test-enhanced --loom` |
 | Run only the exhaustive delimiter check | `cargo xtask test-enhanced --filter formal_` |
 | Run all checks directly with Python | `python3 crates/gateway/check-robustness.py --all` |
@@ -25,9 +27,10 @@ does not replace the workspace checks in [process.md](../../process.md).
 
 ## What is checked
 
-These checks exercise the Gateway's stream splitter and speech-session
-registry directly. The focused test target includes their source modules;
-there is no second implementation standing in for production code.
+These checks exercise the Gateway's stream splitter, speech-session
+registry, and log workers directly in their owning libraries:
+`gateway-providers`, `gateway-speech`, and `gateway-platform`. The runner compiles native library test targets; there is
+no copied production implementation or source-module wrapper.
 
 | Technique | Question answered | Concrete benefit |
 | --- | --- | --- |
@@ -42,6 +45,8 @@ From the repository root, with Python 3 and the pinned Rust toolchain:
 
 ```sh
 python3 crates/gateway/check-robustness.py
+python3 crates/gateway/check-robustness.py --registry
+python3 crates/gateway/check-robustness.py --workers
 python3 crates/gateway/check-robustness.py --loom
 python3 crates/gateway/check-robustness.py --filter formal_
 ```
@@ -59,8 +64,8 @@ can be checked without Rust or Cargo:
 python3 crates/gateway/check-robustness-tests.py
 ```
 
-The ordinary tests also run with `cargo test -p gateway --test robustness`
-and in the workspace's normal suite. Each generated property uses 512 cases
+The ordinary tests also run with `cargo test -p gateway-providers --lib`
+and `cargo test -p gateway-speech --lib`, and in the normal workspace suite. Each parser property uses 512 cases
 and fixed seed `0x5eed20261214`; failures print the seed and a shrunk input.
 Failure persistence is disabled so ordinary tests never modify source files.
 Promote any discovered input into the explicit regression cases.
@@ -68,14 +73,14 @@ Promote any discovered input into the explicit regression cases.
 With `cargo-bolero` installed, run the coverage-guided parser target:
 
 ```sh
-cargo bolero test sse::tests::s8_1_fuzz_sse -p gateway \
+cargo bolero test sse::property_tests::s8_1_fuzz_sse -p gateway-providers \
   --profile dev --sanitizer NONE --runs 10000 -S 20261214 \
   --max-input-length 4096 -T 30s \
   --corpus-dir target/fuzz/sse/corpus \
   --crashes-dir target/fuzz/sse/crashes
 ```
 
-For structured fields, use `sse::tests::s8_1_fuzz_structured_sse` with the
+For structured fields, use `sse::property_tests::s8_1_fuzz_structured_sse` with the
 same budgets and separate `target/fuzz/structured-sse/corpus` and
 `target/fuzz/structured-sse/crashes` directories. It generates at most 32
 fields of 64 payload bytes each, choosing field spellings, LF or CRLF,
@@ -93,13 +98,49 @@ campaign; a saved failing input is the reliable regression across tool
 versions and corpus changes. Keep crashes and minimize them before adding
 regression cases. A short clean campaign is evidence, not a proof of safety.
 
+## Generated worker failures
+
+[PR #4](https://github.com/cppalliance/runvil-gateway-v2/pull/4) introduced
+`blocking_task_panic_is_reported_distinctly_from_timeout`. The enhanced checks
+extend that example with generated sequences of real worker operations.
+Proptest varies listing, reading, and exporting; caller completion, timeout,
+and cancellation; worker success or panic; and competing export requests.
+The expected result follows from these inputs, independently of the worker's
+internal error mapping. A failure shrinks to the sequence that exposes it.
+
+Channel gates hold the worker while the caller times out or is cancelled.
+An export must remain busy until its worker finishes, including a worker
+that panics after its caller has left. Every round also requires a successful
+export on the same service afterwards. Read timeouts must preserve the
+requested source identity. Independent watchdogs bound observation and release
+channels drop during assertion unwinding, so a broken timeout or assertion
+cannot leave the test's blocking worker waiting forever.
+
+The ordinary property uses 64 cases of up to eight rounds with fixed seed
+`0x5eed20261216`. The same assertions accept byte-decoded sequences for
+coverage-guided fuzzing:
+
+```sh
+cargo bolero test log::sources::sources_worker_property_tests::s21_9_s21_10_fuzz_worker_fault_sequences \
+  -p gateway-platform --profile dev --sanitizer NONE \
+  --runs 1000 -S 20261216 --max-input-length 8 -T 30s \
+  --corpus-dir target/fuzz/log-workers/corpus \
+  --crashes-dir target/fuzz/log-workers/crashes
+```
+
+These checks cover workers that have started. They do not model runtime
+shutdown or indefinitely blocked operating-system I/O. Injected worker panics
+are expected; the property checks the returned classification and recovery.
+
 ## Production invariants
 
 The splitter updates a small delimiter state once per byte and transfers
 each completed event's buffer without shifting later events. Fragmenting a
 long event cannot cause repeated scans of its unfinished bytes. Retained
-incomplete data is proportional to the unfinished event; there is no
-event-size limit in this splitter.
+incomplete data is bounded by the configured event-size limit (16 MiB by
+default). Rejecting an oversized event resets delimiter recognition and
+pending bytes. LF, CRLF, lone CR, and mixed consecutive line endings are
+preserved; a trailing CR waits for the next byte to resolve ambiguity.
 
 Cleanup owns its registration guard before its first poll. Completion or
 cancellation drops that guard exactly once. A live runtime must retain a
@@ -123,16 +164,13 @@ push, biased toward delimiters. The raw fuzz target also exercises this
 operation oracle. Explicit examples retain partial delimiters, repeated
 takes, and empty pushes as ordinary regressions.
 
-The formal check explores the product of the production delimiter state
-and a specification retaining the last three relevant bytes. Only carriage
-return and line feed distinguish delimiters; other bytes share one class,
-but every transition still tries all 256 possible input bytes. The initial
-states agree, every reachable transition produces the same answer, and
-exploration continues until no new state pair exists. Closure gives an
-inductive equivalence argument for arbitrarily long byte sequences, not
-merely inputs up to a sampled length. The check visits 71 state pairs and
-18,176 transitions. It proves delimiter decisions; allocation failure,
-buffer handling, UTF-8 conversion, and the network are outside that proof.
+The formal check explores the product of the incremental delimiter state
+and an independent line-break scanner, trying all 256 possible bytes at
+every reachable state pair. It checks both emission before a non-LF byte
+that resolves a trailing CR and emission after the current byte. Closure
+establishes equivalence of delimiter decisions for arbitrary byte sequences.
+The proof does not cover allocation, buffer handling, caps, UTF-8 conversion,
+or transport; ordinary and generated tests cover those parser operations.
 
 Loom models disconnects and cancelled cleanup as ownership drops. It checks
 the real admission, ownership transfer, and release code with Loom locks:
@@ -147,23 +185,19 @@ deadlines bound async waits; dropping the release sender unblocks a
 blocking pass during assertion unwinding. Existing stream and socket
 tests remain necessary for transport behavior.
 
-Sensitivity checks compiled temporary copies of the production modules and
-their tests against the built dependencies. Each named regression passed
-unchanged before introducing one deliberate defect. All four alterations
-compiled and then failed the intended test assertion; a build error or
-empty selection was not counted as detection:
+Sensitivity checks temporarily introduced two defects in the production log
+worker code, one at a time, after the unchanged property passed. Both altered
+versions compiled and failed the property; Proptest shrank each failure to a
+single operation. The original production source was restored after each run.
 
-| Deliberate defect | Regression that detected it |
+| Deliberate defect | Shrunk counterexample |
 | --- | --- |
-| Strip all leading whitespace from data values | Structured field examples |
-| Leave delimiter state intact after taking pending bytes | Stateful push/take sequence |
-| Release registration before cleanup finishes | Interim completion followed by a held final pass |
-| Omit cancellation of final passes | Both pass kinds must be cancelled |
+| Report a worker panic as a timeout | List; caller waits; worker panics. The model requires `LogTaskPanicked`, but receives a timeout. |
+| Keep the export guard with the caller instead of the worker | Export; caller deadline expires; worker remains held. The export slot is released too early. |
 
-These are targeted sensitivity checks, not exhaustive mutation coverage.
-The altered copies did not change the working sources. The runner's own
-subprocess tests separately reject empty and ignored-only selections and
-check build, discovery, execution, and stage-failure propagation.
+These are targeted sensitivity checks, not exhaustive mutation coverage. The
+runner's subprocess checks also reject empty and ignored-only selections and
+preserve build, discovery, execution, and stage-failure exit codes.
 
 ## Tool references and dependencies
 
@@ -178,26 +212,28 @@ check build, discovery, execution, and stage-failure propagation.
 The lightweight formal check uses the standard library and requires no
 separate solver. No optional test dependency enters the production build.
 
-## Validation limits in this checkout
+## Validation status
 
-`cargo xtask test-enhanced` passes 18 Python runner tests, 16 ordinary Rust
-checks, and four Loom scenarios. Formatting, focused Clippy (ordinary and
-Loom), and compilation of both fuzz entries pass. No new coverage-guided
-campaign was run for this change. The four sensitivity checks above passed.
+The merged branch passes `cargo xtask test-enhanced`: 19 Python runner
+checks, 23 parser checks, seven session cleanup checks, the generated worker
+property, and four Loom scenarios. The delimiter check covers 63 reachable
+state pairs and 16,128 byte transitions. Workspace Clippy passed with warnings
+denied. Both worker sensitivity mutations above were detected and shrank to
+single-operation counterexamples.
 
-The unrestricted workspace nextest run was interrupted after 2,854 of 4,092
-selected tests ran: 2,803 passed, 45 failed (including six interrupted tests),
-and six timed out. The remaining 1,238 selected tests were not run. Existing
-failures include Windows junction fixtures on Linux, filesystem-reporting
-assumptions, and timing-sensitive checks. Repeated two-minute conformance
-timeouts stopped useful progress. An initial sandboxed attempt was stopped
-because local socket creation was denied. Neither attempt bypassed the
-Gateway's test safeguard. This is not a green workspace result.
+Bounded coverage-guided campaigns passed: 10,000 raw parser executions,
+7,446 structured parser executions, and 102 worker sequences. The latter two
+reached their 30-second time budget before the iteration budget. These are
+short campaigns, not exhaustive coverage.
 
-Workspace Clippy with warnings denied stops on an unchanged unused import
-in an installer test. Workspace documentation stops on unchanged links to
-Windows-only installer modules. Structural checks pass 159 tests; the
-remaining ID check fails because the sibling `gateway-spec` checkout is
-missing. `cargo deny check` cannot run because `cargo-deny` is not installed.
-This change adds no dependencies, but the license-policy gate remains
-unverified. The full workspace must be green before a push.
+Full Linux workspace validation is still in progress at this checkpoint.
+The 4,100-test run has reached conformance without the former rebuild
+stalls, but found remaining Windows-specific path and free-space assertions
+in conformance fixtures. This checkpoint is not a green workspace result.
+The remaining documentation, license, structural, and web checks are pending.
+
+The private `gateway-spec` checkout is unavailable. Upstream's existing
+standalone ID checks can run, but validation against the full specification
+at pinned commit `04416499b7f6c456f69795b493c2fc24b1677ab3` remains unverified.
+The draft PR is expected to need review updates once that checkout is
+available. Browser and real-model tests are not part of this verification.

@@ -1,14 +1,16 @@
-//! The scope check (E-1.18): after the key check, a named key whose scope
+//! The scope check: after the key check, a named key whose scope
 //! is below its route's ([`Scope`]) is refused with 403
 //! `api_key_scope_refused` before the route runs, so nothing changes. The
-//! Gateway's own key and the sign-in cookie are `admin` (E-1.17); a request
+//! Gateway's own key and the sign-in cookie are `admin`; a request
 //! let in with no credential passes (its route needs none). A staging
 //! write asked as a dry run (`?dry_run=true`, E-1.4) needs only `read`:
 //! only a route that takes one ([`Route::takes_dry_run`]); the revert,
 //! which takes none, stays `stage`.
 
+use gateway_secrets::Scope;
+
 use super::error::ApiError;
-use super::registry::{Credential, Route, Scope};
+use super::registry::{Credential, Route};
 
 /// Whether `credential` may call `route` with the query `query`.
 ///
@@ -57,11 +59,11 @@ fn dry_run(query: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{Credential, Route, Scope, check};
-    use crate::http::key::KeyId;
     use crate::http::registry::operation::{FOR_TESTS, Operation, Parameter, schema};
     use crate::http::registry::{Access, now};
+    use gateway_secrets::KeyId;
 
-    /// A route that takes `?dry_run=` (E-1.4), as the staging writes do.
+    /// A route that takes `?dry_run=`, as the staging writes do.
     const DRY_RUN: Operation = Operation {
         query: &[Parameter {
             name: "dry_run",
@@ -74,7 +76,7 @@ mod tests {
     };
 
     fn nothing(
-        _: std::sync::Arc<crate::http::Gate>,
+        _: std::sync::Arc<crate::http::AppState>,
         _: axum::extract::Request,
     ) -> futures_util::future::BoxFuture<'static, axum::response::Response> {
         now(crate::http::error::bare(axum::http::StatusCode::NO_CONTENT))
@@ -93,7 +95,7 @@ mod tests {
     }
 
     fn named(scope: Scope) -> Credential {
-        Credential::NamedKey(KeyId(*b"0123456789abcdef"), scope)
+        Credential::NamedKey(KeyId::parse("0123456789abcdef").unwrap(), scope)
     }
 
     #[test]
@@ -147,7 +149,7 @@ mod tests {
             assert!(check(&stage, read, query).is_err(), "{query}");
         }
         // Only a route that takes a dry run: the revert, which takes none,
-        // stays stage (E-1.4).
+        // stays stage.
         let revert = Route {
             doc: FOR_TESTS,
             ..route("POST", Scope::Stage)

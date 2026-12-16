@@ -4,7 +4,7 @@
 //! `api-keys.toml` holds no key; and a key never reaches `gateway.log`,
 //! `GET /admin/config` or the log export. That another computer is refused
 //! (S-3.4) is tested inside only: an outside test would listen where other
-//! computers can reach it (OVERNIGHT-DECISIONS.md 146).
+//! computers can reach it.
 
 use std::fs;
 use std::io::Read as _;

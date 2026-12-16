@@ -47,7 +47,7 @@ pub(super) struct Shared {
     load_released: AtomicBool,
     /// Asks the program to exit at once with the code sent.
     crash: mpsc::UnboundedSender<u8>,
-    /// The tokens its chats read and wrote, for `/metrics` (S-21.25).
+    /// The tokens its chats read and wrote, for `/metrics`.
     pub(super) counts: Counts,
 }
 
@@ -286,7 +286,7 @@ fn models(shared: &Shared) -> Response {
     )
 }
 
-/// `/metrics` as llama-server writes it (S-21.25): nothing ever runs or
+/// `/metrics` as llama-server writes it: nothing ever runs or
 /// waits between two chats, and each word written counts as one decode call.
 fn metrics(shared: &Shared) -> Response {
     let prompt = shared.counts.prompt.load(Ordering::Relaxed);

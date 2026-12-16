@@ -1,7 +1,7 @@
 //! The fake provider's Gemini mode: `POST <any>/models/<model>:generateContent`
-//! answers as Google's Gemini API does (S-16.19), and
+//! answers as Google's Gemini API does, and
 //! `POST <any>/models/<model>:streamGenerateContent` with an event stream
-//! of `data:` objects (S-16.20), made from the test's choice of thought
+//! of `data:` objects, made from the test's choice of thought
 //! parts, text, function calls, finish reason and token counts
 //! ([`GeminiConfig`]).
 //!

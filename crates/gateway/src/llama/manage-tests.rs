@@ -1,8 +1,6 @@
-use std::time::Duration;
-
 use super::Manage;
 use crate::llama::find::Source;
-
+use std::time::Duration;
 /// OVERNIGHT-DECISIONS.md 186: past the update check's overall limit, the
 /// answer is the one when GitHub cannot be reached.
 #[tokio::test]

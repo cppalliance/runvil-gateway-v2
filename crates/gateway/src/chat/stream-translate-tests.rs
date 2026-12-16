@@ -1,15 +1,17 @@
 //! A translated stream in the shared relay (S-16.17, S-8.1, S-8.5 to S-8.7;
 //! decision 464).
 
+use super::super::limits::Clock;
+use super::super::limits::Limits;
+use super::Events;
+use super::Piece;
+use super::Translation;
+use super::tests::NOW;
+use super::tests::bytes;
+use gateway_providers::ProviderError;
 use std::time::Duration;
-
 use tokio::sync::mpsc;
 use tokio::time::Instant;
-
-use super::super::limits::{Clock, Limits};
-use super::tests::{NOW, bytes};
-use super::{Events, Piece, Translation};
-
 /// A stand-in translation: each line `x` is an event, sent as `data: X`;
 /// the line `ping` is an event that sends nothing; the line `stop` ends the
 /// stream, and nothing after it is sent; the end sends `data: END`.
@@ -20,7 +22,7 @@ struct Upper {
 }
 
 impl Translation for Upper {
-    fn push(&mut self, bytes: &[u8]) -> (bool, Vec<String>) {
+    fn push(&mut self, bytes: &[u8]) -> Result<(bool, Vec<String>), ProviderError> {
         self.held.push_str(&String::from_utf8_lossy(bytes));
         let mut sent = Vec::new();
         let mut any = false;
@@ -39,12 +41,12 @@ impl Translation for Upper {
                 other => sent.push(format!("data: {}\n\n", other.to_uppercase())),
             }
         }
-        (any, sent)
+        Ok((any, sent))
     }
 
-    fn end(&mut self) -> Vec<String> {
+    fn end(&mut self) -> Result<Vec<String>, ProviderError> {
         self.over = true;
-        vec!["data: END\n\n".to_owned()]
+        Ok(vec!["data: END\n\n".to_owned()])
     }
 
     fn finished(&self) -> bool {

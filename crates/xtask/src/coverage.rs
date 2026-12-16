@@ -349,20 +349,70 @@ pub(crate) fn check(root: &Path) -> Vec<String> {
 }
 
 fn gather(root: &Path) -> Result<Vec<String>, String> {
-    let spec = spec_dir(root)?;
-    spec_unchanged(&spec)?;
-    let ids = spec_ids(&spec)?;
-    let commit = spec_commit(&spec)?;
     let tests = workspace_tests(root)?;
     let (list, mut problems) = parse_list(&read(&root.join(LIST_FILE))?);
-    problems.extend(compare(&Inputs {
-        defined: &ids.defined,
-        removed: &ids.removed,
-        commit: &commit,
-        tests: &tests,
-        list: &list,
-    }));
+    let sibling_exists = root
+        .parent()
+        .is_some_and(|parent| parent.join("gateway-spec").exists());
+    if sibling_exists {
+        let spec = spec_dir(root)?;
+        spec_unchanged(&spec)?;
+        let ids = spec_ids(&spec)?;
+        let commit = spec_commit(&spec)?;
+        problems.extend(compare(&Inputs {
+            defined: &ids.defined,
+            removed: &ids.removed,
+            commit: &commit,
+            tests: &tests,
+            list: &list,
+        }));
+    } else {
+        problems.extend(standalone_compare(&tests, &list));
+    }
     Ok(problems)
+}
+
+fn standalone_compare(tests: &[(TestFn, String)], list: &List) -> Vec<String> {
+    let mut problems = Vec::new();
+    if list.commit.is_none() {
+        problems.push(format!("{LIST_FILE} does not record a spec commit"));
+    }
+    let mut tested: BTreeMap<Id, Vec<String>> = BTreeMap::new();
+    for (test, place) in tests {
+        match ids_in_name(&test.name) {
+            Ok(ids) => {
+                for id in ids {
+                    tested
+                        .entry(id)
+                        .or_default()
+                        .push(format!("`{}` ({place})", test.name));
+                }
+            }
+            Err(why) => problems.push(format!(
+                "test `{}` ({place}) names an ID wrongly: {why}",
+                test.name
+            )),
+        }
+    }
+    let mut listed: BTreeMap<Id, usize> = BTreeMap::new();
+    for Entry { id, line, missing } in &list.entries {
+        if let Some(first) = listed.insert(*id, *line) {
+            problems.push(format!(
+                "{LIST_FILE} lists {id} twice (lines {first} and {line})"
+            ));
+        }
+        match (tested.get(id), missing) {
+            (Some(found), None) => problems.push(format!(
+                "{id} is tested by {} and still listed in {LIST_FILE} (line {line})",
+                found.join(", ")
+            )),
+            (None, Some(_)) => problems.push(format!(
+                "{LIST_FILE} line {line} marks {id} partly built, but no test names it"
+            )),
+            _ => {}
+        }
+    }
+    problems
 }
 
 /// Writes the first `not-yet-built.txt`: every defined ID no test names.

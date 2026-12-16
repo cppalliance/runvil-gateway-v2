@@ -1,6 +1,5 @@
-//! The Gateway carried at the end of the installer's own file
-//! (OVERNIGHT-DECISIONS.md 498), and the mark a new Gateway is told by
-//! (decision 499).
+//! The Gateway carried at the end of the installer's own file,
+//! and the mark a new Gateway is told by.
 //!
 //! The file is the installer program, then the Gateway's bytes, then a
 //! footer: when the file was made (8 bytes, seconds since 1970 UTC, little

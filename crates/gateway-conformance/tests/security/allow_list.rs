@@ -7,7 +7,7 @@
 //! stay refused, named with the setting. That a route for this computer
 //! only still refuses another computer is tested inside only
 //! (`http-origin-tests.rs`): an outside test would listen where other
-//! computers can reach it (OVERNIGHT-DECISIONS.md 146).
+//! computers can reach it.
 
 use gateway_conformance::discovery::Discovery;
 use gateway_conformance::http::{RawConnection, RawResponse};

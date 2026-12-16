@@ -1,6 +1,6 @@
 //! Every route that changes something, for the security checks of
 //! `security.rs` and `security/cross_site.rs`. Split from `security.rs` to
-//! keep it under 500 lines.
+//!
 
 /// Every route the Gateway serves that changes something, with a body
 /// it would act on.

@@ -4,10 +4,10 @@
 //! requests from other sites (S-3.2, S-3.6; since sprint 9 with S-3.18's
 //! 403); a body marked as another type
 //! than JSON is refused with 415 while a body with no type, or Workshop's
-//! `application/json`, is read (OVERNIGHT-DECISIONS.md 60, 61); and a
+//! `application/json`, is read; and a
 //! client that stops half-way through its request's headers is cut off
 //! after 120 seconds, while a kept-alive connection left idle longer than
-//! Workshop's client keeps one is still served (OVERNIGHT-DECISIONS.md 62).
+//! Workshop's client keeps one is still served.
 //! The cross-site check for every request (S-3.18) is in
 //! `security/cross_site.rs`; the public address (S-3.21, S-3.22) in
 //! `security/public_address.rs`, `security/public_download.rs`,
@@ -243,7 +243,6 @@ mod tests {
 
     /// How long the Gateway gives a client to send a request's headers,
     /// which is also how long it keeps an idle connection open
-    /// (OVERNIGHT-DECISIONS.md 62).
     const HEAD_LIMIT: Duration = Duration::from_secs(120);
 
     /// How long Workshop's client keeps an idle connection for its next

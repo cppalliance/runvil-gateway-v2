@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use super::args::Args;
 
 /// A chat template that can think and use tools, as Qwen3's does: it names
-/// `enable_thinking` (S-6.21) and `tools` (S-5.12).
+/// `enable_thinking` and `tools`.
 pub const THINKING_TEMPLATE: &str = "{%- if enable_thinking is defined and enable_thinking is false %}{{- '<think>\\n\\n</think>\\n\\n' }}{%- endif %}{%- for message in messages %}{{- message.content }}{%- endfor %}{%- for tool in tools or [] %}{{- tool.function.name }}{%- endfor %}";
 
 /// A chat template that cannot think.
@@ -18,7 +18,7 @@ pub const PLAIN_TEMPLATE: &str =
     "{%- for message in messages %}{{- message.content }}{%- endfor %}";
 
 /// What `--list-devices` prints unless the control file says otherwise:
-/// one Vulkan card, in llama-server's layout (S-12.6).
+/// one Vulkan card, in llama-server's layout.
 pub const DEVICES: &str = "\
 ggml_vulkan: Found 1 Vulkan devices:
 ggml_vulkan: 0 = Fake Vulkan GPU (Fake Corporation) | uma: 0 | fp16: 1
@@ -86,14 +86,14 @@ pub struct Start {
     pub crash_at_start: Option<u8>,
     /// Print this line to standard error and exit with code 1 at once,
     /// before listening: a model server refusing an option, such as
-    /// `error: invalid argument: --frobnicate` (S-11.17).
+    /// `error: invalid argument: --frobnicate`.
     pub refuse_at_start: Option<String>,
     /// Exit at once with this full 32-bit code, before listening: on
     /// Windows a crash code such as `0xC0000005` (an access violation).
     pub crash_code: Option<u32>,
     /// Exit with `crash_code` (`0xC0000005` when unset) unless started with
     /// `--device none`: a graphics driver that crashes while the processor
-    /// works (S-13.37).
+    /// works.
     pub crash_unless_device_none: bool,
     /// Answer `/health` (and everything else) with 503 "Loading model" for
     /// this many milliseconds after starting.
@@ -195,7 +195,7 @@ pub struct Reply {
     pub end_without_done: bool,
     /// For a streamed reply: events sent before the first chunk, each as
     /// written (its lines without the blank line that ends it, such as
-    /// `: processing` or `data: {"prompt_progress": ...}`), each after a
+    /// `: processing` or `data: {"prompt_progress":...}`), each after a
     /// pause of `lead_in_delay_ms`, as is the first chunk after them. They
     /// count as events for "after n chunks". Plain replies ignore them.
     pub lead_in: Vec<String>,
@@ -293,7 +293,7 @@ pub struct RunRecord {
     pub api_key: Option<String>,
     /// Its command line, as read.
     pub args: Args,
-    /// The `CUDA_VISIBLE_DEVICES` it was given; absent when not set (S-11.6).
+    /// The `CUDA_VISIBLE_DEVICES` it was given; absent when not set.
     #[serde(default)]
     pub cuda_visible_devices: Option<String>,
     /// Of the variables [`Control::record_env`] names, those it was given,

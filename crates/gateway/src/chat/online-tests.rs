@@ -1,9 +1,9 @@
+use super::allowed;
+use super::outgoing_headers;
+use crate::settings::online::Endpoint;
+use crate::settings::online::Protocol;
+use gateway_platform::same_place;
 use reqwest::Url;
-
-use super::{allowed, outgoing_headers};
-use crate::download::hub::same_place;
-use crate::settings::online::{Endpoint, Protocol};
-
 fn endpoint(protocol: Protocol, headers: &[(&str, &str)]) -> Endpoint {
     Endpoint {
         id: "e".to_owned(),

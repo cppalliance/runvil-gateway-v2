@@ -1,5 +1,5 @@
 //! Reading a server-sent event stream such as `GET /admin/progress`
-//! (C-7.4) over a raw socket, block by block, as Workshop's decoder splits
+//! over a raw socket, block by block, as Workshop's decoder splits
 //! it: a block ends at a blank line, and lines end with `\n` or `\r\n`.
 
 use std::time::Duration;

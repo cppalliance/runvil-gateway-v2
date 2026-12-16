@@ -222,7 +222,7 @@ fn a_gateway_that_could_reach_a_github_off_this_computer_is_never_started() {
 
 /// A test Gateway never sends its requests to GitHub through a proxy, not
 /// even one the environment names: tests never use the computer's proxy
-/// settings (spec R-42; OVERNIGHT-DECISIONS.md 143). Here the proxy is a
+/// settings (spec R-42). Here the proxy is a
 /// listener on this computer that must see no connection.
 #[test]
 fn a_test_gateway_never_sends_github_requests_through_a_proxy() {

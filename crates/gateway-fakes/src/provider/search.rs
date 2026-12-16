@@ -1,11 +1,11 @@
-//! The fake provider's web search (feature 31): `GET <any>/web/search`, as
+//! The fake provider's web search: `GET <any>/web/search`, as
 //! the Gateway asks Brave Search (S-23.9 step 3).
 //!
 //! It answers `{"web": {"results": [...]}}` with the results the test
 //! chose ([`SearchConfig`]), each any JSON the test likes; [`brave_result`]
 //! builds one with the field names Brave documents. As Brave does, a
 //! result's `extra_snippets` is sent only when the search asks with
-//! `extra_snippets=true` (decision 531). A `count` above 20 is refused, as
+//! `extra_snippets=true`. A `count` above 20 is refused, as
 //! Brave refuses it, with 422; the refusal's body is the fake's own shape.
 
 use std::convert::Infallible;
@@ -36,10 +36,9 @@ pub struct SearchConfig {
 }
 
 /// One web result in Brave's shape, with the field names Brave's web search
-/// documentation page gives (the page S-23.9 links; milestone 16.38):
+/// documentation page gives (the page S-23.9 links):
 /// `title`, `url`, `description` and `extra_snippets`. A test adds
-/// Brave's `age` and `profile` (`{"name": ...}`) itself when it wants them
-/// (milestone 19.15).
+/// Brave's `age` and `profile` (`{"name":...}`) itself when it wants them.
 #[must_use]
 pub fn brave_result(url: &str, title: &str, description: &str, extra_snippets: &[&str]) -> Value {
     json!({

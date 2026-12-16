@@ -1,4 +1,4 @@
-//! The fake Hugging Face's search and model pages (S-17.13, S-17.14).
+//! The fake Hugging Face's search and model pages.
 
 use std::path::{Path, PathBuf};
 
@@ -184,7 +184,7 @@ pub(super) fn model_page(
     json_answer(200, &Value::Object(page))
 }
 
-/// `GET /api/whoami-v2`, the token check (S-17.9): 200 for a token in
+/// `GET /api/whoami-v2`, the token check: 200 for a token in
 /// [`HfConfig::tokens`], else 401 as Hugging Face answers a bad one.
 pub(super) fn whoami(config: &HfConfig, received: &Received) -> Response {
     let sent = received

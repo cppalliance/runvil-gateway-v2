@@ -20,6 +20,13 @@ pub(crate) fn outside_only(root: &Path) -> Vec<String> {
         .collect()
 }
 
+/// Checks whether `pkg` is an internal Gateway binary or library crate that
+/// black-box crates (`gateway-conformance` and `gateway-fakes`) must never
+/// depend on, directly or transitively.
+fn is_internal_gateway_crate(pkg: &str) -> bool {
+    pkg == GATEWAY || (pkg.starts_with("gateway-") && !OUTSIDE.contains(&pkg))
+}
+
 /// The problem with the crate `name`, if it depends on the Gateway or
 /// cannot be read.
 fn stays_outside(root: &Path, name: &str) -> Option<String> {
@@ -43,12 +50,13 @@ fn stays_outside(root: &Path, name: &str) -> Option<String> {
         ));
     }
     let tree = String::from_utf8_lossy(&output.stdout);
-    let depends = tree
-        .lines()
-        .any(|line| line.split_whitespace().next() == Some(GATEWAY));
-    depends.then(|| {
+    let forbidden = tree.lines().find_map(|line| {
+        let pkg = line.split_whitespace().next()?;
+        is_internal_gateway_crate(pkg).then_some(pkg)
+    });
+    forbidden.map(|pkg| {
         format!(
-            "{name} depends on the {GATEWAY} crate (directly or through another crate); it must stay outside the Gateway"
+            "{name} depends on the {pkg} crate (directly or through another crate); it must stay outside the Gateway"
         )
     })
 }
@@ -188,6 +196,25 @@ mod tests {
             "[dev-dependencies]\ngateway-fakes = { path = \"../gateway-fakes\" }\n",
         );
         assert!(outside_only(fixture.root()).is_empty());
+    }
+
+    #[test]
+    fn fails_on_transitive_dependency_to_extracted_gateway_library_crate() {
+        let fixture = Fixture::new("outside-transitive-lib");
+        fixture
+            .write("crates/gateway-hf/Cargo.toml", &manifest("gateway-hf", ""))
+            .write("crates/gateway-hf/src/lib.rs", "");
+        workspace(
+            &fixture,
+            "[dependencies]\ngateway-hf = { path = \"../gateway-hf\" }\n",
+            &format!("[dependencies]\n{ON_MIDDLE}"),
+        );
+        let problems = outside_only(fixture.root());
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(
+            problems[0].contains("gateway-conformance depends on the gateway-hf crate"),
+            "{problems:?}"
+        );
     }
 
     #[test]

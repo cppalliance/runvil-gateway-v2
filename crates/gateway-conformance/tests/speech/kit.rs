@@ -3,8 +3,8 @@
 //! runtime zip at its release path, the voice-activity model and the two
 //! models' scripts) and standing in for every link's host through the
 //! test-only `RUNVIL_GATEWAY_TEST_LINK_ORIGIN`, and the test-only stand-in
-//! speech runtime (`RUNVIL_GATEWAY_TEST_SPEECH_STAND_IN`, PLAN-32.md
-//! question 9), so nothing reaches the internet and no real runtime runs.
+//! speech runtime (`RUNVIL_GATEWAY_TEST_SPEECH_STAND_IN`), so nothing reaches
+//! the internet and no real runtime runs.
 
 use std::fs;
 use std::io::Write as _;
@@ -318,7 +318,7 @@ pub(super) fn runvil(home: &TestHome) -> PathBuf {
     home.home().join(".runvil")
 }
 
-/// Where a link's file goes under `base` (OVERNIGHT-DECISIONS.md 330).
+/// Where a link's file goes under `base`.
 pub(super) fn link_place(base: &std::path::Path, link: &str, file: &str) -> PathBuf {
     base.join(".runvil-links")
         .join(&sha256_hex(link.as_bytes())[..16])

@@ -1,4 +1,4 @@
-//! A temporary folder per test (R-40).
+//! A temporary folder per test.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -12,7 +12,7 @@ use crate::FakeError;
 const REMOVE_DEADLINE: Duration = Duration::from_secs(10);
 
 /// A test's own folder inside the computer's temporary folder, named from the
-/// test, the process id and a counter (R-40). Call [`TestDir::remove`] at the
+/// test, the process id and a counter. Call [`TestDir::remove`] at the
 /// end of the test; dropping it without that removes it too, but cannot fail
 /// the test.
 #[derive(Debug)]

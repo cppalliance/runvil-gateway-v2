@@ -1,5 +1,5 @@
 //! Starting a fake as a separate process and stopping only that process, by
-//! its handle (R-43).
+//! its handle.
 
 use std::io::{BufRead as _, BufReader, Read};
 use std::path::Path;

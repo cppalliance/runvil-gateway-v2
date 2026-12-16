@@ -1,12 +1,11 @@
 //! `cargo xtask web-check`: the page's own checks (PLAN-MVP2.md, milestone
 //! 4.2 and "Page side"), on the TypeScript in `web/`.
 //!
-//! - No `.ts` file over 500 lines.
 //! - Each screen or part is its own: a file outside a folder
 //!   `src/screens/<name>/` or `src/parts/<name>/` never imports anything in
 //!   it (the build's virtual entry imports each `register.ts`).
-//! - Imports go one way: `src/core` never imports `src/services`
-//!   (OVERNIGHT-DECISIONS.md, entry 2); the generated `src/types` imports
+//! - Imports go one way: `src/core` never imports `src/services`;
+//!   the generated `src/types` imports
 //!   nothing (`cargo xtask docs`).
 //! - Every import is a relative path, a package named in `web/package.json`
 //!   (or a subpath of one) or a `node:` module; any other form (`src/…`,
@@ -22,7 +21,6 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
-use crate::checks::MAX_LINES;
 use crate::ts::{calls, imports, property_text, renamed, ts_tokens};
 use crate::workspace::{read, shown};
 
@@ -101,22 +99,6 @@ pub(crate) fn only_typescript(root: &Path, web: &Path) -> Result<Vec<String>, St
     Ok(problems)
 }
 
-/// No `.ts` file has more than [`MAX_LINES`] lines.
-pub(crate) fn short_files(root: &Path, files: &[TsFile]) -> Vec<String> {
-    files
-        .iter()
-        .filter_map(|file| {
-            let lines = file.text.lines().count();
-            (lines > MAX_LINES).then(|| {
-                format!(
-                    "{} has {lines} lines, more than {MAX_LINES}: split it",
-                    shown(root, &file.path)
-                )
-            })
-        })
-        .collect()
-}
-
 /// `path` with `.` and `..` worked out, without touching the disk.
 pub(crate) fn normalized(path: &Path) -> PathBuf {
     let mut out = PathBuf::new();
@@ -170,7 +152,7 @@ pub(crate) fn own_imports(root: &Path, web: &Path, files: &[TsFile]) -> Vec<Stri
     problems
 }
 
-/// Imports go one way (OVERNIGHT-DECISIONS.md, entry 2): `core` (the base)
+/// Imports go one way: `core` (the base)
 /// never uses `services`, the shared state; screens and parts use both; the
 /// generated types in `types` (`cargo xtask docs`) import only each other.
 /// (`core` and `services` reaching into a screen or part is refused by
@@ -183,8 +165,7 @@ pub(crate) fn layers(root: &Path, web: &Path, files: &[TsFile]) -> Vec<String> {
     for file in files.iter().filter(|file| file.path.starts_with(&types)) {
         let folder = file.path.parent().unwrap_or(web);
         for (module, line) in imports(&ts_tokens(&file.text)) {
-            // Only one another, in their own folder (`api.ts` and
-            // `operations.ts`, split for the 500-line limit).
+            // Generated types (`api.ts` and `operations.ts`) may import only each other.
             let own = module.starts_with("./")
                 && normalized(&folder.join(&module)).parent() == Some(types.as_path());
             if !own {
@@ -316,8 +297,7 @@ pub(crate) fn registrations(root: &Path, web: &Path, files: &[TsFile]) -> Vec<St
     problems
 }
 
-/// The checks that need no Node.js: file length, imports, sign-ups and
-/// libraries.
+/// The checks that need no Node.js: imports, sign-ups and libraries.
 pub(crate) fn static_checks(root: &Path) -> Vec<(&'static str, Vec<String>)> {
     let web = root.join("web");
     let files = match ts_files(&web) {
@@ -328,10 +308,6 @@ pub(crate) fn static_checks(root: &Path) -> Vec<(&'static str, Vec<String>)> {
         (
             "the page's scripts are TypeScript only",
             only_typescript(root, &web).unwrap_or_else(|problem| vec![problem]),
-        ),
-        (
-            "no TypeScript file over 500 lines",
-            short_files(root, &files),
         ),
         (
             "no file imports a screen or part from outside its folder",

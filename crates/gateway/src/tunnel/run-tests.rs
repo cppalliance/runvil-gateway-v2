@@ -1,14 +1,17 @@
 //! `cloudflared` is stood in for by a batch file (no real tunnel ever runs
 //! in a test, REQUIREMENTS.md); Windows only, as the batch file is.
 
-use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
-
-use super::{args, start};
+use super::args;
+use super::start;
 use crate::llama::scratch::Scratch;
-
+#[cfg(windows)]
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+#[cfg(windows)]
+use std::time::Instant;
 /// A stand-in at `folder` that records its arguments in `args.txt`, then
 /// runs `body` (batch lines).
+#[cfg(windows)]
 fn stand_in(folder: &Path, body: &str) -> PathBuf {
     let program = folder.join("cloudflared.cmd");
     let record = folder.join("args.txt");
@@ -24,6 +27,7 @@ fn stand_in(folder: &Path, body: &str) -> PathBuf {
 }
 
 /// Waits up to 10 seconds for `process` to have ended.
+#[cfg(windows)]
 fn ends(process: &super::Process) -> bool {
     let deadline = Instant::now() + Duration::from_secs(10);
     while Instant::now() < deadline {
@@ -148,4 +152,35 @@ async fn s3_21_ending_it_while_it_starts_ends_the_wait_at_once() {
         began.elapsed()
     );
     assert!(ends(&process));
+}
+
+#[tokio::test]
+async fn bounded_line_queue_drops_overflow_and_still_captures_address() {
+    let (sink, mut lines) = super::Lines::channel(2);
+    let mut warned = false;
+    assert!(super::push_line(&sink, "one".to_owned(), &mut warned));
+    assert!(super::push_line(&sink, "two".to_owned(), &mut warned));
+    assert!(!warned);
+    assert!(super::push_line(
+        &sink,
+        "INF | https://burst-url.trycloudflare.com |".to_owned(),
+        &mut warned
+    ));
+    assert!(warned);
+    assert_eq!(lines.rx.try_recv().unwrap(), "one");
+    assert_eq!(lines.rx.try_recv().unwrap(), "two");
+    assert!(lines.rx.try_recv().is_err());
+
+    let extracted = super::address(lines, Duration::from_secs(1)).await.unwrap();
+    assert_eq!(extracted, "https://burst-url.trycloudflare.com");
+
+    // Once address() finishes and its drain task sees all senders dropped,
+    // verify closed-channel detection on a fresh channel.
+    let (sink2, lines2) = super::Lines::channel(1);
+    drop(lines2);
+    assert!(!super::push_line(
+        &sink2,
+        "after-close".to_owned(),
+        &mut warned
+    ));
 }

@@ -1,25 +1,27 @@
-//! The settings that place the program's folders (S-2.16, S-2.23), the
-//! Hugging Face cache (S-2.17, S-2.25) and the scan folders (S-19.15):
+//! The settings that place the program's folders, the
+//! Hugging Face cache and the scan folders:
 //! `[local] cache_dir`, `[local] model_storage_dir`, `[hf] cache_dir` and
 //! `[local] scan_dirs`.
 //!
 //! Each is read as written; blank counts as left out. A leading `~` is the
-//! home folder (S-2.17, S-2.18). A network or device path is refused from
-//! the text alone (S-2.18), and so is a path inside another app's private
-//! folder (S-2.19), judged after `.` and `..` are worked out. A relative
+//! home folder. A network or device path is refused from
+//! the text alone, and so is a path inside another app's private
+//! folder, judged after `.` and `..` are worked out. A relative
 //! `[local]` folder is read from the settings file's folder; a relative
-//! `[hf] cache_dir` is refused, as S-2.17 says (OVERNIGHT-DECISIONS.md 84).
-//! A scan folder is checked by [`super::scan_dirs`]; a relative one is
-//! read from the settings file's folder too (OVERNIGHT-DECISIONS.md 229).
+//! `[hf] cache_dir` is refused, as S-2.17 says.
+//! A scan folder is checked by [`PathPolicy::check_scan_dir_text`]; a relative
+//! one is read from the settings file's folder too.
 
+use crate::settings::problem::{Place, Problems};
+use crate::startup::places::Placed;
+use gateway_platform::PathPolicy;
 use std::path::{Path, PathBuf};
 
-use super::problem::{Place, Problems};
-use super::protected::{self, folded};
-use crate::startup::places::Placed;
-
-/// The one folder setting that must be an absolute path (S-2.17).
+/// The one folder setting that must be an absolute path.
 const HF_CACHE: &str = "hf.cache_dir";
+
+/// The setting's name in messages.
+const SETTING: &str = "local.scan_dirs";
 
 /// The three folder settings as written.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -49,11 +51,9 @@ impl Folders {
         let mut check = |setting: &str, value: Option<String>| {
             let value = value.filter(|text| !text.trim().is_empty())?;
             let mut add = |problem: String| problems.at(Place::setting(setting), problem);
-            if super::is_network_path(&value) {
-                add(super::network_path_problem(setting, Path::new(&value)));
-            } else if setting != HF_CACHE
-                && crate::library::browse::drives::without_device(Path::new(value.trim()))
-            {
+            if PathPolicy::is_network_path(&value) {
+                add(PathPolicy::network_path_problem(setting, Path::new(&value)));
+            } else if setting != HF_CACHE && PathPolicy::without_device(Path::new(value.trim())) {
                 // The Gateway writes into these folders: on a drive letter
                 // with no device now (a network drive not connected) it
                 // would have to touch it, so start-up stops (the cache is
@@ -61,17 +61,15 @@ impl Folders {
                 add(format!("{setting} ({value}): Path does not exist"));
             } else if setting == HF_CACHE && !is_absolute(&value) {
                 add(format!("{setting} ({value}) must be an absolute path"));
-            } else if protected::is_private(Path::new(value.trim())) {
-                add(protected::private_problem(setting, &value));
+            } else if PathPolicy::is_private(Path::new(value.trim())) {
+                add(PathPolicy::private_problem(setting, &value));
             }
             Some(value)
         };
         let cache_dir = check("local.cache_dir", cache_dir);
         let model_storage_dir = check("local.model_storage_dir", model_storage_dir);
         let hf_cache = check(HF_CACHE, hf_cache);
-        let (scan_dirs, scan_subfolders) = super::scan_dirs::with_subfolders(scan_dirs, problems)
-            .into_iter()
-            .unzip();
+        let (scan_dirs, scan_subfolders) = with_subfolders(scan_dirs, problems).into_iter().unzip();
         Self {
             cache_dir,
             model_storage_dir,
@@ -85,9 +83,14 @@ impl Folders {
     /// folder (a scan folder too) read from `settings_folder`, the settings
     /// file's folder.
     pub(crate) fn placed(&self, home: &Path, settings_folder: &Path) -> Placed {
-        let at = |value: &Option<String>| value.as_deref().map(|text| expand(text, home));
-        let local =
-            |value: &Option<String>| at(value).map(|path| folded(&settings_folder.join(path)));
+        let at = |value: &Option<String>| {
+            value
+                .as_deref()
+                .map(|text| PathPolicy::expand_tilde(text, home))
+        };
+        let local = |value: &Option<String>| {
+            at(value).map(|path| PathPolicy::folded(&settings_folder.join(path)))
+        };
         Placed {
             cache_dir: local(&self.cache_dir),
             model_storage_dir: local(&self.model_storage_dir),
@@ -95,32 +98,120 @@ impl Folders {
             scan_dirs: self
                 .scan_dirs
                 .iter()
-                .map(|text| folded(&settings_folder.join(expand(text, home))))
+                .map(|text| {
+                    PathPolicy::folded(&settings_folder.join(PathPolicy::expand_tilde(text, home)))
+                })
                 .collect(),
         }
     }
 }
 
-/// `text` without surrounding spaces, its leading `~` (alone, or before a
-/// `/` or `\`) read as `home`.
-pub(super) fn expand(text: &str, home: &Path) -> PathBuf {
-    let text = text.trim();
-    match text.strip_prefix('~') {
-        Some("") => home.to_path_buf(),
-        Some(rest) if rest.starts_with(['/', '\\']) => {
-            home.join(rest.trim_start_matches(['/', '\\']))
-        }
-        _ => PathBuf::from(text),
-    }
-}
-
-/// Whether `text` is an absolute path once a leading `~` is the home folder.
 fn is_absolute(text: &str) -> bool {
     let text = text.trim();
     text == "~"
         || text.starts_with("~/")
         || text.starts_with("~\\")
         || Path::new(text).is_absolute()
+}
+
+/// S-2.18 for the settings file `path`, judged before anything at it or
+/// beside it is touched: on another computer or a device the start stops
+/// with S-2.18's message, inside another app's private folder with
+/// S-2.19's (judged from the text); on a drive letter with no device now (a
+/// network drive not connected) there is no file there, and nothing is
+/// touched.
+pub(crate) fn settings_file_place(path: &Path) -> Result<(), crate::settings::SettingsError> {
+    if PathPolicy::is_network_path(&path.to_string_lossy()) {
+        return Err(crate::settings::SettingsError::Refused(
+            PathPolicy::network_path_problem("the settings file", path),
+        ));
+    }
+    if PathPolicy::is_private(path) {
+        return Err(crate::settings::SettingsError::Refused(
+            PathPolicy::private_problem("the settings file", &path.display().to_string()),
+        ));
+    }
+    if PathPolicy::without_device(path) {
+        return Err(crate::settings::SettingsError::Read {
+            path: path.to_path_buf(),
+            source: std::io::Error::new(std::io::ErrorKind::NotFound, "Path does not exist"),
+        });
+    }
+    Ok(())
+}
+
+/// [`with_subfolders`] without the switches, for the tests.
+#[cfg(test)]
+pub(super) fn checked(value: Option<&toml::Value>, problems: &mut Problems) -> Vec<String> {
+    with_subfolders(value, problems)
+        .into_iter()
+        .map(|(text, _)| text)
+        .collect()
+}
+
+/// The folders `[local] scan_dirs` lists (`value`, already checked for
+/// shape), without surrounding spaces, adding a problem for each one
+/// refused, which is left out; each with its `subfolders` switch (S-2.23; off
+/// unless a table says `subfolders = true`).
+pub(super) fn with_subfolders(
+    value: Option<&toml::Value>,
+    problems: &mut Problems,
+) -> Vec<(String, bool)> {
+    listed(value, &mut |index, text, message| {
+        problems.at(
+            Place::setting(SETTING).at(index),
+            format!("{SETTING} ({text}): {message}"),
+        );
+    })
+    .into_iter()
+    .map(|(_, text, subfolders)| (text, subfolders))
+    .collect()
+}
+
+/// The folders `[local] scan_dirs` lists (`value`) that S-19.16's text
+/// steps accept, without surrounding spaces, each with its place in the
+/// list and its `subfolders` switch (for the staged steps on disk).
+pub(super) fn accepted(value: Option<&toml::Value>) -> Vec<(usize, String, bool)> {
+    listed(value, &mut |_, _, _| {})
+}
+
+/// [`accepted`], giving each folder refused to `refused` with its place in
+/// the list, its text and the refusal's message.
+fn listed(
+    value: Option<&toml::Value>,
+    refused: &mut dyn FnMut(usize, &str, String),
+) -> Vec<(usize, String, bool)> {
+    let items = value
+        .and_then(toml::Value::as_array)
+        .map_or(&[][..], Vec::as_slice);
+    let mut folders = Vec::new();
+    for (index, item) in items.iter().enumerate() {
+        let (text, subfolders) = match item {
+            toml::Value::Table(table) => (
+                table.get("path").and_then(toml::Value::as_str),
+                table
+                    .get("subfolders")
+                    .and_then(toml::Value::as_bool)
+                    .unwrap_or(false),
+            ),
+            other => (other.as_str(), false),
+        };
+        let Some(text) = text.map(str::trim) else {
+            continue;
+        };
+        match PathPolicy::check_scan_dir_text(text) {
+            Err(error) => refused(index, text, error.to_string()),
+            Ok(()) => folders.push((index, text.to_owned(), subfolders)),
+        }
+    }
+    folders
+}
+
+/// Where the scan folder written `text` leads: a leading `~` read as `home`
+/// (S-19.16 step 4), a relative folder read from `base`, `.` and `..`
+/// worked out from the text.
+pub(super) fn placed(text: &str, home: &Path, base: &Path) -> PathBuf {
+    PathPolicy::folded(&base.join(PathPolicy::expand_tilde(text, home)))
 }
 
 #[cfg(test)]
@@ -259,3 +350,11 @@ mod tests {
         assert!(problems[1].starts_with("hf.cache_dir (//server/hub) is a network"));
     }
 }
+
+#[cfg(test)]
+#[path = "folders-network-tests.rs"]
+mod network_tests;
+
+#[cfg(test)]
+#[path = "folders-scan_dirs-tests.rs"]
+mod scan_dirs_tests;

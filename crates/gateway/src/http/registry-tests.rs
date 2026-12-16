@@ -1,15 +1,18 @@
-use std::sync::Arc;
-
+use super::Access;
+use super::Found;
+use super::Params;
+use super::Route;
+use super::Table;
+use super::TableError;
+use super::now;
+use crate::http::AppState;
+use crate::http::error::bare;
 use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::response::Response;
 use futures_util::future::BoxFuture;
-
-use super::{Access, Found, Params, Route, Table, TableError, now};
-use crate::http::Gate;
-use crate::http::error::bare;
-
-fn nothing(_: Arc<Gate>, _: Request) -> BoxFuture<'static, Response> {
+use std::sync::Arc;
+fn nothing(_: Arc<AppState>, _: Request) -> BoxFuture<'static, Response> {
     now(bare(StatusCode::NO_CONTENT))
 }
 
@@ -21,7 +24,7 @@ fn routes(list: &[(&'static str, &'static str)]) -> &'static [Route] {
             method,
             pattern,
             access: Access::KeyOrCookie,
-            scope: super::Scope::Read,
+            scope: gateway_secrets::Scope::Read,
             handler: nothing,
             lists_problems: false,
             doc: super::operation::FOR_TESTS,
@@ -244,9 +247,9 @@ const MODEL_REQUESTS: [&str; 9] = [
 ];
 
 /// The scope E-1.18's table gives a route.
-fn e1_18_scope(route: &Route) -> super::Scope {
-    use super::Scope;
+fn e1_18_scope(route: &Route) -> gateway_secrets::Scope {
     use super::operation::Applies;
+    use gateway_secrets::Scope;
     // The checks that change nothing (E-1.18's `read` row).
     const CHECKS: [&str; 5] = [
         "/admin/validate-model",
@@ -288,7 +291,8 @@ fn e1_18_scope(route: &Route) -> super::Scope {
 
 #[test]
 fn e1_18_e2_2_every_route_s_scope_is_the_one_e1_18_gives() {
-    use super::{ROUTES, Scope};
+    use super::ROUTES;
+    use gateway_secrets::Scope;
     let mut wrong = Vec::new();
     for route in ROUTES {
         if route.scope != e1_18_scope(route) {
@@ -326,7 +330,8 @@ fn e1_18_e2_2_every_route_s_scope_is_the_one_e1_18_gives() {
 
 #[test]
 fn e1_18_e1_4_every_staging_write_but_the_revert_takes_a_dry_run() {
-    use super::{ROUTES, Scope};
+    use super::ROUTES;
+    use gateway_secrets::Scope;
     for route in ROUTES {
         let revert = (route.method, route.pattern) == ("POST", "/admin/config-revert");
         if route.scope == Scope::Stage {
@@ -339,4 +344,25 @@ fn e1_18_e1_4_every_staging_write_but_the_revert_takes_a_dry_run() {
             );
         }
     }
+}
+
+#[test]
+fn params_decoded_preserves_plus_and_decodes_rfc3986_bytes() {
+    let table = table(&[("GET", "/items/{name}")]);
+    let Found::Route(_, params) = table.find("GET", "/items/qwen%2B3%2F4b") else {
+        panic!("expected route match");
+    };
+    assert_eq!(params.get("name"), Some("qwen%2B3%2F4b"));
+    assert_eq!(params.decoded("name").as_deref(), Some("qwen+3/4b"));
+
+    let Found::Route(_, literal_plus) = table.find("GET", "/items/c++20%20model") else {
+        panic!("expected route match");
+    };
+    assert_eq!(literal_plus.decoded("name").as_deref(), Some("c++20 model"));
+
+    let Found::Route(_, bad_utf8) = table.find("GET", "/items/%FF") else {
+        panic!("expected route match");
+    };
+    assert_eq!(bad_utf8.decoded("name"), None);
+    assert_eq!(bad_utf8.decoded("missing"), None);
 }

@@ -1,12 +1,14 @@
+use super::Counts;
+use super::Jobs;
+use super::KEPT_FINISHED;
+use super::Row;
+use super::Status;
+use crate::llama::scratch::Scratch;
+use gateway_hf::parse_source;
+use serde_json::Value;
+use serde_json::json;
 use std::fs;
 use std::time::Duration;
-
-use serde_json::{Value, json};
-
-use super::{Counts, Jobs, KEPT_FINISHED, Row, Status};
-use crate::download::pick::parse_source;
-use crate::llama::scratch::Scratch;
-
 fn row(done: u64, total: u64, running_for: Option<Duration>) -> Value {
     let row = Row::new(
         Some(1),
@@ -95,7 +97,7 @@ fn s18_16_s3_9_s3_10_a_row_as_a_key_holder_sees_it() {
     assert_eq!(value["error"], "hidden");
 }
 
-fn source(text: &str) -> crate::download::pick::HfSource {
+fn source(text: &str) -> gateway_hf::HfSource {
     parse_source(text).unwrap()
 }
 

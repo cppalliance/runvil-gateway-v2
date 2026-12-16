@@ -1,5 +1,4 @@
-//! Windows message boxes for the questions and the last message
-//! (OVERNIGHT-DECISIONS.md 512 item 5: message boxes, no console window).
+//! Windows message boxes for the questions and the last message.
 //!
 //! The boxes are shown only by release builds (`ask` and `tell`), so
 //! no test ever opens a window; test builds answer with a stand-in. Which

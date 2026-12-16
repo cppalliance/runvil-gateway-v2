@@ -1,9 +1,9 @@
 //! The folders and files a Gateway would use, worked out from the
 //! environment it is given, from the contract and the plan alone (never the
-//! Gateway's code): `<home>/.runvil/run` and `logs` (C-1.1, C-12.5), the
-//! default settings file, `llama.cpp` and `models` (C-12.1, C-12.4), the Hugging Face
-//! cache (S-2.17), other apps' folders (LM Studio, Ollama and Hermes,
-//! S-19.10, S-19.11, S-19.13), the folders cache variables name (S-19.33)
+//! Gateway's code): `<home>/.runvil/run` and `logs`, the
+//! default settings file, `llama.cpp` and `models`, the Hugging Face
+//! cache, other apps' folders (LM Studio, Ollama and Hermes,
+//! S-19.10, S-19.11, S-19.13), the folders cache variables name
 //! and the temporary folder.
 
 use std::ffi::{OsStr, OsString};
@@ -12,7 +12,7 @@ use std::path::{Component, Path, PathBuf};
 use crate::HarnessError;
 
 /// The variables naming the folders the cache sizes list measures, or the
-/// folders their usual places are made from (S-19.33).
+/// folders their usual places are made from.
 const CACHE_VARIABLES: &[&str] = &[
     "UV_CACHE_DIR",
     "PIP_CACHE_DIR",
@@ -109,7 +109,7 @@ pub fn gateway_places(env: &[(OsString, OsString)]) -> Vec<Place> {
         place("runtime folder", runvil.join("runtime")),
         place("Hugging Face cache", hf_cache),
     ]);
-    // Other apps' folders (S-19.10, S-19.11, S-19.13): a test only ever
+    // Other apps' folders: a test only ever
     // gives fake copies inside its own folder.
     let hermes_home = if cfg!(windows) {
         lookup(env, "LOCALAPPDATA")
@@ -127,7 +127,7 @@ pub fn gateway_places(env: &[(OsString, OsString)]) -> Vec<Place> {
         place("Ollama models folder", home.join(".ollama").join("models")),
         place("Hermes folder", hermes_home),
     ]);
-    // The folders the cache sizes list measures (S-19.33): each variable
+    // The folders the cache sizes list measures: each variable
     // naming one, or a folder the usual places are made from, when set.
     for name in CACHE_VARIABLES {
         if let Some(folder) = lookup(env, name) {

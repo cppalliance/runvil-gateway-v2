@@ -1,6 +1,6 @@
 //! Part 26c, at start-up: a model's `extra_args` written by hand in
 //! `gateway.toml` get only the check of file paths (S-11.16; S-11.15 step
-//! 6; OVERNIGHT-DECISIONS.md 359), and `chat_template`'s own checks
+//! 6), and `chat_template`'s own checks
 //! (S-11.18), while a hand-written template that cannot be used never
 //! stops start-up (S-11.21). Seen from outside: whether the Gateway starts,
 //! and its log. Every path named is only text: nothing is made there and no

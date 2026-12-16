@@ -1,4 +1,4 @@
-//! Builds the settings schema (E-2.3): `gateway.toml` described in JSON
+//! Builds the settings schema: `gateway.toml` described in JSON
 //! Schema 2020-12, in the JSON shape `GET /admin/config` shows as `config`
 //! and `PUT /admin/config` takes, made from the same key lists the
 //! Gateway checks the settings with ([`crate::settings::keys`]) and from
@@ -8,25 +8,31 @@
 //! an entry has its fixed default (a default the Gateway works out, or
 //! none, is said only in words: decision 514), `x-applies` (S-2.6's
 //! values), `x-changeable: false` when only a hand edit changes it
-//! (S-2.11) and `writeOnly: true` when it is a secret (S-2.12); a key kept
-//! with no effect has `x-no-effect: true` (S-2.5, S-2.32). Keys come in
+//! and `writeOnly: true` when it is a secret; a key kept
+//! with no effect has `x-no-effect: true`. Keys come in
 //! the spec's order and the schema names nothing of this computer, so it
 //! is the same everywhere and the committed copy `docs/config.schema.json`
-//! can be compared byte for byte (E-2.5).
+//! can be compared byte for byte.
 //!
 //! The entry lists (`[[local_model]]` and the rest) are arrays of objects
 //! with their keys and the keys each entry must have. An entry's key has
 //! its marks in the key list itself (its fixed default, secret, hand-edit
-//! only), and its `x-applies` from the rule the review's rows use
-//! (decision 517); a key of a table inside an entry takes its table's.
-
-use serde_json::{Map, Value, json};
-
-use crate::settings::keys::{NAMES, meaning, shape};
-use crate::settings::schema::{Key, Rule, Shape, VERSION};
-use crate::settings::stage::review::rows::entry_key_applies;
-use crate::settings::view::entries::{Builtin, SETTINGS, Setting};
-
+//! only), and its `x-applies` from the rule the review's rows use;
+//! a key of a table inside an entry takes its table's.
+use crate::settings::keys::NAMES;
+use crate::settings::keys::meaning;
+use crate::settings::keys::shape;
+use crate::settings::schema::Key;
+use crate::settings::schema::Rule;
+use crate::settings::schema::Shape;
+use crate::settings::schema::VERSION;
+use crate::settings::stage::review::entry_key_applies;
+use crate::settings::view::entries::Builtin;
+use crate::settings::view::entries::SETTINGS;
+use crate::settings::view::entries::Setting;
+use serde_json::Map;
+use serde_json::Value;
+use serde_json::json;
 /// The media type the schema is sent with.
 pub(crate) const MEDIA: &str = "application/schema+json";
 
@@ -38,7 +44,7 @@ const DIALECT: &str = "https://json-schema.org/draft/2020-12/schema";
 /// # Errors
 ///
 /// When a key has no words, a key's own check has a shape that is not
-/// JSON (decision 515), a default is not JSON, or a section's key carries
+/// JSON, a default is not JSON, or a section's key carries
 /// a mark its entry should give.
 pub(crate) fn value() -> Result<Value, String> {
     let mut properties = Map::new();
@@ -148,7 +154,7 @@ fn one(name: &str, key: &Key, within: Within<'_>) -> Result<Value, String> {
                 "{name}: a section's key takes its marks from its entry"
             ));
         }
-        // The agent tools' switch (E-3.1) has no entry yet: its default and
+        // The agent tools' switch has no entry yet: its default and
         // when it takes effect are in its words.
         Within::Section => {
             if let Some(setting) = SETTINGS.iter().find(|setting| setting.name == name) {

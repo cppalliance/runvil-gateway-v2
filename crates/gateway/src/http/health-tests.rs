@@ -2,19 +2,22 @@
 //! real route table: never refused for want of a key, `version` only for a
 //! caller let in, and never more than the discovery probe reads (C-2.2).
 
-use std::net::SocketAddr;
-use std::sync::Arc;
-
+use super::super::AppState;
+use super::super::Listener;
+use super::super::Served;
+use super::super::respond;
+use super::super::tests::call;
+use super::super::tests::gate;
+use crate::settings::LocalModel;
 use axum::body::Body;
-use axum::extract::{ConnectInfo, Request};
+use axum::extract::ConnectInfo;
+use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::response::Response;
-use serde_json::{Value, json};
-
-use super::super::tests::{call, gate};
-use super::super::{Gate, Listener, Served, respond};
-use crate::settings::LocalModel;
-
+use serde_json::Value;
+use serde_json::json;
+use std::net::SocketAddr;
+use std::sync::Arc;
 /// `GET /health` from `peer` with `headers`.
 fn health(peer: &str, headers: &[(&str, &str)]) -> Request {
     let mut builder = Request::get("/health").header("host", "127.0.0.1:8081");
@@ -44,7 +47,7 @@ async fn read(response: Response) -> (StatusCode, usize, Vec<u8>) {
 
 /// The JSON body of `/health` from `peer` with `headers` on `gate`,
 /// checked 200 with its `Content-Length`.
-async fn body(gate: &Arc<Gate>, peer: &str, headers: &[(&str, &str)]) -> Value {
+async fn body(gate: &Arc<AppState>, peer: &str, headers: &[(&str, &str)]) -> Value {
     let (status, length, body) = read(call(gate, health(peer, headers)).await).await;
     assert_eq!(status, StatusCode::OK, "{headers:?}");
     assert_eq!(length, body.len());
@@ -103,7 +106,7 @@ async fn s4_15_hf_relay_is_null_for_hugging_face_s_own_address() {
     gate.hf = Arc::new(
         crate::hf::Hf::new(
             "https://huggingface.co".to_owned(),
-            crate::hf::OwnToken::default(),
+            gateway_hf::OwnToken::default(),
             std::path::PathBuf::new(),
         )
         .unwrap(),
@@ -116,7 +119,8 @@ async fn s4_15_hf_relay_is_null_for_hugging_face_s_own_address() {
 async fn s4_14_s4_15_the_version_only_for_a_caller_let_in() {
     let gate = Arc::new(gate(false));
     let main = Served {
-        gate: Arc::clone(&gate),
+        policy: Arc::clone(&gate.policy),
+        state: Arc::clone(&gate),
         table: super::super::tests::real_table(),
         listener: Listener::Main,
     };
@@ -174,8 +178,12 @@ async fn s4_14_s4_15_the_version_only_for_a_caller_let_in() {
         }
     }
     // With loopback trust off, a keyless program here is not let in.
-    let mut off = super::super::tests::gate(false);
-    off.trust_loopback = false;
+    let off = super::super::tests::gate_with(
+        8081,
+        false,
+        false,
+        Arc::new(gateway_secrets::NamedKeys::for_tests()),
+    );
     let body = body(&Arc::new(off), HERE, &[]).await;
     assert!(body.get("version").is_none());
     // Another site's page is still refused (S-3.18).

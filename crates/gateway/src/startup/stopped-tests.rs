@@ -1,22 +1,38 @@
-use std::io;
-use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant, SystemTime};
+use super::Ended;
+use super::LLAMA_JOB_WAIT;
+use super::hold;
+use super::let_go;
+use super::llama_job_ended;
+use super::reason;
+use super::taken_elsewhere;
 
-use tokio::sync::Notify;
-
-use super::{Ended, LLAMA_JOB_WAIT, hold, let_go, llama_job_ended, reason, taken_elsewhere};
-use crate::discovery::{self, InstanceLock, Published};
-use crate::llama::manage::job::{Job, Operation, Start};
+use crate::llama::manage::Job;
+use crate::llama::manage::Operation;
+use crate::llama::manage::Start;
 use crate::llama::scratch::Scratch;
 use crate::progress::Progress;
 use crate::startup::StartError;
-use crate::startup::places::{HOME_VARIABLE, Places};
+use crate::startup::places::HOME_VARIABLE;
+use crate::startup::places::Places;
 use crate::startup::registry::StandIn;
 use crate::startup::stop::Stop;
-use crate::startup::tray::{Choice, Feed, Gateway, Tray, react};
-
+use crate::startup::tray::Choice;
+use crate::startup::tray::Feed;
+use crate::startup::tray::Gateway;
+use crate::startup::tray::Tray;
+use crate::startup::tray::react;
+use gateway_platform::InstanceLock;
+use gateway_platform::Published;
+use std::io;
+use std::net::SocketAddr;
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+use std::time::Instant;
+use std::time::SystemTime;
+use tokio::sync::Notify;
 fn bind_error(address: &str, kind: io::ErrorKind) -> StartError {
     StartError::Bind {
         address: address.parse::<SocketAddr>().unwrap(),
@@ -89,7 +105,7 @@ fn staying(feed: &Feed) -> Tray {
 
 #[tokio::test]
 async fn s1_28_c3_9_s1_24_after_serving_stops_the_stop_work_runs_and_the_error_stays_until_quit() {
-    // D-135, the owner's answer B (OVERNIGHT-DECISIONS.md 116).
+    // D-135, the owner's answer B.
     let folder = Scratch::new("s1_28_error_stays_until_quit");
     let stop = Stop::new();
     let feed = Feed::new(&Progress::new());
@@ -229,7 +245,7 @@ async fn s1_28_c3_3_the_lock_is_looked_at_without_keeping_it_and_another_holder_
     assert!(waited.is_err(), "it saw a holder where there is none");
     // It never keeps the lock: another Gateway can take it.
     let held = loop {
-        match discovery::take_instance_lock(&path).unwrap() {
+        match gateway_platform::take_instance_lock(&path).unwrap() {
             InstanceLock::Held(file) => break file,
             InstanceLock::HeldElsewhere => tokio::time::sleep(Duration::from_millis(5)).await,
         }
@@ -251,18 +267,26 @@ fn places_with_run_dir(folder: &Scratch) -> Places {
 async fn s1_28_c3_3_c1_2_letting_go_removes_its_gateway_json_and_releases_the_lock() {
     let folder = Scratch::new("s1_28_let_go");
     let places = places_with_run_dir(&folder);
-    let InstanceLock::Held(file) = discovery::take_instance_lock(&places.instance_lock).unwrap()
+    let InstanceLock::Held(file) =
+        gateway_platform::take_instance_lock(&places.instance_lock).unwrap()
     else {
         panic!("the lock is held");
     };
     let mut lock = Some(file);
-    let published = Published::new(4321, "k", std::process::id(), SystemTime::now()).unwrap();
-    discovery::publish(&places, &published).unwrap();
+    let published = Published::new(
+        4321,
+        "k",
+        std::process::id(),
+        SystemTime::now(),
+        env!("CARGO_PKG_VERSION"),
+    )
+    .unwrap();
+    gateway_platform::publish(&places.discovery_file, &published).unwrap();
     let_go(&places, &mut lock, None).await;
     assert!(lock.is_none());
     assert!(!places.discovery_file.exists());
     assert!(matches!(
-        discovery::take_instance_lock(&places.instance_lock).unwrap(),
+        gateway_platform::take_instance_lock(&places.instance_lock).unwrap(),
         InstanceLock::Held(_)
     ));
 }
@@ -272,8 +296,15 @@ async fn s1_28_c1_2_letting_go_leaves_another_gateways_gateway_json() {
     let folder = Scratch::new("s1_28_let_go_other_file");
     let places = places_with_run_dir(&folder);
     let other = std::process::id().wrapping_add(1);
-    let published = Published::new(4321, "k", other, SystemTime::now()).unwrap();
-    discovery::publish(&places, &published).unwrap();
+    let published = Published::new(
+        4321,
+        "k",
+        other,
+        SystemTime::now(),
+        env!("CARGO_PKG_VERSION"),
+    )
+    .unwrap();
+    gateway_platform::publish(&places.discovery_file, &published).unwrap();
     let mut lock = None;
     let_go(&places, &mut lock, None).await;
     assert!(places.discovery_file.exists());

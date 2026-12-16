@@ -244,7 +244,7 @@ impl Lookup {
         let repo_dir = shared.root.join(REPOS_DIR).join(org).join(repo);
         if !repo_dir.is_dir() {
             // Hugging Face answers a missing repo as it answers a private
-            // one: 401 (S-17.17).
+            // one: 401.
             let status = if config.missing_repo_404 { 404 } else { 401 };
             return Err(Box::new(hf_error(
                 status,

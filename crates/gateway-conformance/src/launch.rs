@@ -1,5 +1,5 @@
 //! Starting the built executable in a test home, and stopping only what was
-//! started, by its handle (R-43).
+//! started, by its handle.
 
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
@@ -110,7 +110,7 @@ impl<'home> GatewayCommand<'home> {
 
     /// Starts the Gateway even when a folder it would use is outside the test
     /// folder. Only the safeguard's own tests use this, to see the Gateway
-    /// refuse such folders itself (R-41.5).
+    /// refuse such folders itself.
     #[must_use]
     pub fn skip_place_check_for_safeguard_test(mut self) -> Self {
         self.home_folder = HomeFolder::Unchecked;
@@ -121,7 +121,7 @@ impl<'home> GatewayCommand<'home> {
     /// first-run file. Allowed only when it can find no model server program
     /// (no `RUNVIL_LLAMA_SERVER`, GitHub at [`crate::NO_GITHUB`]): the
     /// first-run profile's model is on the real Hugging Face, and without a
-    /// program every load fails before anything is downloaded (S-1.4).
+    /// program every load fails before anything is downloaded.
     #[must_use]
     pub fn first_run(mut self) -> Self {
         self.first_run = true;
@@ -129,7 +129,7 @@ impl<'home> GatewayCommand<'home> {
     }
 
     /// Lets the Gateway reach the real GitHub and Hugging Face, for the real
-    /// suite's network tests (R-47): it gets no `RUNVIL_GITHUB_API_URL`, and
+    /// suite's network tests: it gets no `RUNVIL_GITHUB_API_URL`, and
     /// its settings file may name any Hugging Face address or none. Every
     /// folder is still checked, and the test build's safeguard still runs.
     /// Nothing is started unless the test runner has
@@ -141,7 +141,7 @@ impl<'home> GatewayCommand<'home> {
         self
     }
 
-    /// Starts the Gateway as Workshop does (C-3.2): no output streams (its
+    /// Starts the Gateway as Workshop does: no output streams (its
     /// standard input, output and error sent to the null device) and, on
     /// Windows, detached in a new process group. Unlike Workshop it stays
     /// in the test runner's job object, so a test runner that kills a
@@ -167,7 +167,7 @@ impl<'home> GatewayCommand<'home> {
     /// test's `env!("CARGO_BIN_EXE_ctrl-c")`), with its output collected
     /// and, on Windows, a console of its own with no window and a new
     /// process group led by the helper, so [`RunningGateway::ctrl_c`] can
-    /// send Ctrl+C to this Gateway alone (S-1.24, C-3.6). The process the
+    /// send Ctrl+C to this Gateway alone. The process the
     /// harness holds is then the helper: it ends with the Gateway's exit
     /// status, and stops the Gateway by its handle when the harness stops
     /// it.
@@ -295,8 +295,7 @@ impl<'home> GatewayCommand<'home> {
 }
 
 /// Refuses an environment whose `RUNVIL_GITHUB_API_URL` is missing, empty
-/// or off this computer, so a test Gateway can never reach the real GitHub
-/// (S-13.8, S-13.41).
+/// or off this computer, so a test Gateway can never reach the real GitHub.
 fn check_github(vars: &[(OsString, OsString)]) -> Result<(), HarnessError> {
     let api = vars
         .iter()
@@ -312,7 +311,7 @@ fn check_github(vars: &[(OsString, OsString)]) -> Result<(), HarnessError> {
 
 /// Refuses an environment whose `RUNVIL_MODELS_SHEET_URL` is missing, empty
 /// or off this computer, so a test Gateway never downloads the real cloud
-/// model sheet (decision 440), even with the real network allowed.
+/// model sheet, even with the real network allowed.
 fn check_sheet(vars: &[(OsString, OsString)]) -> Result<(), HarnessError> {
     let url = vars
         .iter()

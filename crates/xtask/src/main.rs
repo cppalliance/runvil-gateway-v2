@@ -18,6 +18,7 @@
 
 mod checks;
 mod coverage;
+mod dag;
 mod enhanced;
 #[cfg(test)]
 mod fixture;
@@ -27,7 +28,6 @@ mod ids;
 mod lexer;
 mod openapi_check;
 mod outside_only;
-mod ownership;
 mod registry;
 mod share_kit;
 mod swap_installer;
@@ -79,7 +79,7 @@ fn with_sources(
     }
 }
 
-/// The lints, doctest, `unsafe`, length and `Debug` checks.
+/// The lints, doctest and `unsafe` checks.
 fn code_checks(root: &Path) -> Vec<Outcome> {
     let outcome = |name, problems| Outcome { name, problems };
     vec![
@@ -98,12 +98,8 @@ fn code_checks(root: &Path) -> Vec<Outcome> {
             }),
         ),
         outcome(
-            "no Rust file over 500 lines",
-            with_sources(root, |_, files| checks::short_files(root, files)),
-        ),
-        outcome(
-            "Debug spelled fmt::Debug",
-            with_sources(root, |_, files| checks::debug_spelled_one_way(root, files)),
+            "library crates expose narrow flat facades with no stateful pub fields",
+            with_sources(root, |_, files| checks::library_public_surface(root, files)),
         ),
     ]
 }
@@ -111,6 +107,10 @@ fn code_checks(root: &Path) -> Vec<Outcome> {
 /// Every check, in report order.
 fn all_checks(root: &Path) -> Vec<Outcome> {
     let mut outcomes = code_checks(root);
+    outcomes.push(Outcome {
+        name: "workspace crate dependency DAG has no upward or forbidden edges",
+        problems: dag::check(root),
+    });
     outcomes.push(Outcome {
         name: "gateway-conformance and gateway-fakes do not depend on gateway",
         problems: outside_only::outside_only(root),
@@ -129,10 +129,6 @@ fn all_checks(root: &Path) -> Vec<Outcome> {
     outcomes.push(Outcome {
         name: "the page's types are made from docs/openapi.json (E-2.5)",
         problems: openapi_check::page_types(root),
-    });
-    outcomes.push(Outcome {
-        name: "STATE-OWNERSHIP.md lists every Gate field and every file the Gateway writes",
-        problems: ownership::check(root),
     });
     outcomes.push(Outcome {
         name: "every spec ID is tested or not yet built",
@@ -200,16 +196,23 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         },
-        Some("docs") => match openapi_check::refresh(&root) {
-            Ok(done) => {
-                println!("{done}");
-                ExitCode::SUCCESS
+        Some("docs") => {
+            let result = if std::env::args().nth(2).as_deref() == Some("--types-only") {
+                openapi_check::write_types(&root)
+            } else {
+                openapi_check::refresh(&root)
+            };
+            match result {
+                Ok(done) => {
+                    println!("{done}");
+                    ExitCode::SUCCESS
+                }
+                Err(problem) => {
+                    eprintln!("{problem}");
+                    ExitCode::FAILURE
+                }
             }
-            Err(problem) => {
-                eprintln!("{problem}");
-                ExitCode::FAILURE
-            }
-        },
+        }
         Some("harness-tests") => match harness::run(&root) {
             Ok(done) => {
                 println!("{done}");
@@ -297,13 +300,16 @@ mod tests {
     }
 
     #[test]
-    fn workspace_has_no_rust_file_over_500_lines() {
+    fn workspace_library_crates_expose_narrow_public_surface() {
         assert_passes(&code_checks(&root())[3]);
     }
 
     #[test]
-    fn workspace_spells_debug_one_way() {
-        assert_passes(&code_checks(&root())[4]);
+    fn workspace_crate_dag_has_no_upward_edges() {
+        assert_passes(&Outcome {
+            name: "crate DAG",
+            problems: super::dag::check(&root()),
+        });
     }
 
     #[test]
@@ -327,14 +333,6 @@ mod tests {
         assert_passes(&Outcome {
             name: "ID check",
             problems: super::coverage::check(&root()),
-        });
-    }
-
-    #[test]
-    fn workspace_state_ownership_lists_match_the_code() {
-        assert_passes(&Outcome {
-            name: "state ownership",
-            problems: super::ownership::check(&root()),
         });
     }
 

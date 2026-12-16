@@ -20,9 +20,9 @@
 //! - A Node test (`*.test.ts`) never reaches the browser fixtures, directly
 //!   or through another file.
 //! - A Node test may also sit beside the page's file it tests
-//!   (`web/src/**/<name>.test.ts` beside `<name>.ts`, OVERNIGHT-DECISIONS.md
-//!   entry 5); it imports only `node:` modules and that file. Node tests
-//!   may also import the test-only document `jsdom` (entry 66), which no
+//!   (`web/src/**/<name>.test.ts` beside `<name>.ts`); it imports only `node:`
+//!   modules and that file. Node tests
+//!   may also import the test-only document `jsdom`, which no
 //!   other file may import. No file
 //!   imports a test file, so no test goes into the page.
 //! - Every test file is one a runner runs: `web/tests/**/*.spec.ts`

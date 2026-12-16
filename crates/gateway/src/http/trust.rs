@@ -1,8 +1,8 @@
-//! Loopback trust (C-10.2, S-3.2): when a program on this computer may come
+//! Loopback trust: when a program on this computer may come
 //! without a key, and what `Sec-Fetch-Site` says about a request (which the
 //! sign-in cookie needs too, S-3.3); and the cross-site check every request
-//! passes, whatever it carries (S-3.18), which also lets through the
-//! websites the owner allows (S-3.19).
+//! passes, whatever it carries, which also lets through the
+//! websites the owner allows.
 //!
 //! Whether trust is on (`[server] trust_loopback`), whether the request
 //! came from this computer and whether its `Host` names this computer
@@ -11,6 +11,7 @@
 
 use axum::http::header::ORIGIN;
 use axum::http::{HeaderMap, HeaderValue};
+use gateway_secrets::{FetchSite, classify_fetch_site};
 
 use super::error::ApiError;
 use super::sites::AllowList;
@@ -18,36 +19,18 @@ use super::sites::AllowList;
 /// The browser's fetch metadata header.
 const SEC_FETCH_SITE: &str = "sec-fetch-site";
 
-/// What a request's `Sec-Fetch-Site` header says.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum FetchSite {
-    /// There is none: not a browser, or an old one.
-    Absent,
-    /// Every one is `same-origin` or `none` (letter case ignored).
-    SameOriginOrNone,
-    /// Another value, such as `same-site` or `cross-site`.
-    Other,
-}
-
 /// What `headers` say in `Sec-Fetch-Site`.
 pub(crate) fn fetch_site(headers: &HeaderMap) -> FetchSite {
-    let mut values = headers.get_all(SEC_FETCH_SITE).iter().peekable();
-    if values.peek().is_none() {
-        return FetchSite::Absent;
-    }
-    let acceptable = values.all(|value| {
-        let value = value.as_bytes().trim_ascii();
-        value.eq_ignore_ascii_case(b"same-origin") || value.eq_ignore_ascii_case(b"none")
-    });
-    if acceptable {
-        FetchSite::SameOriginOrNone
-    } else {
-        FetchSite::Other
-    }
+    classify_fetch_site(
+        headers
+            .get_all(SEC_FETCH_SITE)
+            .iter()
+            .map(HeaderValue::as_bytes),
+    )
 }
 
 /// Whether a request from this computer that presents no key and no
-/// sign-in cookie is let in without one (C-10.2, S-3.2): its
+/// sign-in cookie is let in without one: its
 /// `Sec-Fetch-Site` is absent, `same-origin` or `none`, its `Host` names
 /// this computer (`host`, `None` when it does not, D-137), and its
 /// `Origin`, when present, is `http://` or `https://` followed by exactly
@@ -76,22 +59,22 @@ pub(crate) fn keyless(headers: &HeaderMap, host: Option<&[u8]>) -> Result<(), Ap
 pub(crate) enum Site {
     /// No website: no `Origin` header, or only the Gateway's own address.
     Own,
-    /// A website on the allow-list (S-3.19): the first such origin, as
+    /// A website on the allow-list: the first such origin, as
     /// sent (without surrounding spaces). Keyless trust and the sign-in
     /// cookie never apply to it.
     Listed(HeaderValue),
-    /// The public address while it runs (S-3.21): it passes, with no
+    /// The public address while it runs: it passes, with no
     /// cross-site permission; keyless trust and the sign-in cookie never
     /// apply to it.
     Public,
 }
 
 /// The cross-site check every request passes, whatever key or cookie it
-/// carries (S-3.18): every `Origin` header must be the Gateway's own
+/// carries: every `Origin` header must be the Gateway's own
 /// address, `http://` or `https://` followed by exactly the request's
 /// `Host`, when that `Host` names this computer (`host`, `None` when it
 /// does not: then no origin is the Gateway's own, D-137), or a website on
-/// `listed` (S-3.19); a request without one passes. The Gateway's own
+/// `listed`; a request without one passes. The Gateway's own
 /// address stays its own even when listed. Else 403 `origin_not_allowed`
 /// naming the first origin that is none of these (an empty one as `""`).
 /// The public address passes while it runs (`public`, S-3.21).
@@ -114,7 +97,7 @@ pub(crate) fn origin(
             continue;
         }
         if !listed.admits(value) {
-            // An empty origin is named `""` (S-3.18, D-136).
+            // An empty origin is named `""`.
             let named = if value.is_empty() {
                 "\"\"".into()
             } else {

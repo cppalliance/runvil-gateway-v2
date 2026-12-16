@@ -1,5 +1,5 @@
 //! The fake llama-server's command line: the options of the real program
-//! that the Gateway passes (S-1.7, S-11) are read; any other option is
+//! that the Gateway passes are read; any other option is
 //! accepted and recorded.
 
 use serde::{Deserialize, Serialize};
@@ -43,7 +43,7 @@ const WITH_VALUE: &[&str] = &[
 ];
 
 /// Options whose value may be left out, as in older builds whose help shows
-/// a bare `--flash-attn` (S-11.8): the next word is their value only when it
+/// a bare `--flash-attn`: the next word is their value only when it
 /// is one of [`OPTIONAL_VALUES`].
 const OPTIONAL_VALUE: &[&str] = &["-fa", "--flash-attn"];
 

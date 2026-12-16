@@ -1,125 +1,111 @@
-//! llama.cpp: finding the model server program, installing the program's
-//! own copy (S-13), and running model servers (S-1.7 to S-1.22).
-//!
-//! At start-up, after the Gateway is already answering, a background thread
-//! repairs an interrupted install (S-13.15), looks for the program
-//! (S-13.1) and, when nothing at all is found and the program's own
-//! llama.cpp folder is missing or empty, installs llama.cpp by itself
-//! (S-1.4, S-13.41).
-//!
-//! Once a start-up model's file is on the computer, its model server is
-//! started and watched ([`load`], [`server`]): on a free loopback port
-//! ([`port`]), with its output in its own log ([`output`]), tied to the
-//! Gateway's lifetime ([`job`]). The models' states and the model list are
-//! [`models`].
-//!
-//! The automatic install ([`automatic`]) takes the latest official
-//! release (S-13.4) and the build for this computer's graphics hardware
-//! (S-13.5 to S-13.7, S-13.17), checked against GitHub's published digest.
-//! The install lives in the program's own llama.cpp folder (S-13.2), with
-//! its working folders beside it. The install command (`--install-llama-cpp`,
-//! [`command`]) runs the same install with the backend asked for or the
-//! remembered choice ([`remember`]) and the large-download rule ([`size`]).
-//! When the Gateway's own automatic Vulkan build crashes hard while a model
-//! server starts, the start is replayed on the processor ([`fallback`]).
-//!
-//! The checks of a model's extra options ([`extra_args`], S-11.15) and of a
-//! chat template given as text ([`template_check`], S-11.20) are plain
-//! functions; [`crate::settings`] says when each applies.
+//! `llama.cpp` startup coordination, CLI install subcommand, multi-model state
+//! table (`models`), idle eviction / slot saves (`loads`), release management
+//! (`manage`), and OpenAPI routes (`routes`), backed by [`gateway_llama`].
 
-mod automatic;
-pub(crate) mod children;
-pub(crate) mod choose;
-pub(crate) mod command;
-pub(crate) mod extra_args;
-pub(crate) mod fallback;
-pub(crate) mod fetch;
-pub(crate) mod find;
-pub(crate) mod github;
-pub(crate) mod help;
-pub(crate) mod helper;
-pub(crate) mod identity;
-pub(crate) mod install;
-pub(crate) mod job;
-pub(crate) mod links;
 pub(crate) mod load;
 pub(crate) mod loads;
 pub(crate) mod manage;
-pub(crate) mod memory;
 pub(crate) mod models;
-pub(crate) mod options;
-pub(crate) mod output;
-pub(crate) mod pick;
-pub(crate) mod place;
-pub(crate) mod port;
-pub(crate) mod record;
-pub(crate) mod remember;
 mod routes;
 #[cfg(test)]
 pub(crate) mod scratch;
-pub(crate) mod server;
-pub(crate) mod size;
-pub(crate) mod speed;
-pub(crate) mod template;
-pub(crate) mod template_check;
-pub(crate) mod unpack;
 pub(crate) mod words;
 
-use std::ffi::OsString;
+pub(crate) mod links {
+    pub(crate) use gateway_library::{
+        ollama_links_folder as folder, prepare_ollama_links as prepare,
+    };
+}
+
+pub(crate) use gateway_llama::InstallEnv as Environment;
+
+pub(crate) mod children {
+    pub(crate) use gateway_llama::ChildrenRecord as Record;
+}
+
+pub(crate) mod extra_args {
+    pub(crate) use gateway_llama::{
+        MANAGED_FLAGS as MANAGED, WINDOWS_COMMAND_BUDGET, max_extra_args_bytes as max_bytes,
+    };
+}
+
+pub(crate) mod fallback {
+    pub(crate) use gateway_llama::{
+        Fallback, FallbackReason as Reason, SharedSource, remove_leftover_copies as remove,
+    };
+}
+
+pub(crate) mod find {
+    pub(crate) use gateway_llama::{
+        AUTO_BACKEND as AUTO, BACKENDS, Platform, ProgramSource as Source, Record,
+        automatic_backend, automatic_release_backend, find_binary as find,
+        read_install_record as read, utc_seconds, write_install_record as write,
+    };
+
+    pub(crate) fn check_name(value: &str) -> Result<String, String> {
+        gateway_llama::check_backend_name(value).map_err(|error| error.to_string())
+    }
+}
+
+pub(crate) mod github {
+    pub(crate) use gateway_llama::{
+        GitHub, LLAMA_GITHUB_REPO as REPO, Release, is_build_tag, tag_allowed,
+    };
+}
+
+pub(crate) mod help {
+    pub(crate) use gateway_llama::{
+        HELP_LIMIT, Help, HelpCache as Cache, default_parallel_slots, probe_help as read,
+        slots_folder,
+    };
+}
+
+pub(crate) mod install {
+    pub(crate) use gateway_llama::{
+        InstallRequest as Request, check_switch_release_build, github_for,
+        install_release_blocking as blocking, percent, release_backend_build, release_backend_size,
+    };
+}
+
+pub(crate) mod options {
+    pub(crate) use gateway_llama::{LoadOptions, OptionInputs as Inputs};
+}
+
+pub(crate) mod place {
+    pub(crate) use gateway_llama::{Folders, repair_install as repair};
+}
+
+pub(crate) mod server {
+    pub(crate) use gateway_llama::{
+        CANCELLED, LaunchSpec as Launch, LoadLimits as Limits, Ports, Server, server_name,
+    };
+}
+
+pub(crate) mod speed {
+    pub(crate) use gateway_llama::Speed;
+}
+
+pub(crate) mod template_check {
+    pub(crate) use gateway_llama::{
+        THINKING_LEVELS as LEVELS, Template, TemplateKind as Kind, Thinking, takes_tools,
+    };
+}
+
+use crate::progress::Progress;
+use crate::startup::cli::Install;
+use crate::startup::config_file;
+use crate::startup::places::Places;
+use gateway_llama::{
+    AUTO_BACKEND as AUTO, CONFIRM_LARGE_FLAG, Folders, Found, InstallRequest as Request, Lookup,
+    NOTHING_FOUND, ProgramSource as Source,
+};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::ExitCode;
 use std::sync::Arc;
 use std::thread;
 
-use crate::progress::Progress;
-use crate::startup::places::Places;
-use crate::system::hardware;
-use find::{Found, Lookup, Source};
-use place::{Folders, Repair};
-
-/// The environment the llama.cpp side reads.
-#[derive(Debug, Clone, Default)]
-pub(crate) struct Environment {
-    /// `RUNVIL_LLAMA_SERVER`.
-    pub(crate) llama_server: Option<OsString>,
-    /// `PATH`.
-    pub(crate) path: Option<OsString>,
-    /// `RUNVIL_GITHUB_API_URL`.
-    pub(crate) github_api: Option<String>,
-    /// `GH_TOKEN`, else `GITHUB_TOKEN` (S-13.8).
-    pub(crate) token: Option<String>,
-    /// Where the graphics tools are (S-13.5).
-    pub(crate) tools: hardware::Tools,
-}
-
-impl Environment {
-    /// Reads the environment through `var`; empty counts as not set.
-    pub(crate) fn from_env(var: impl Fn(&str) -> Option<OsString>) -> Self {
-        let set = |name: &str| var(name).filter(|value| !value.is_empty());
-        let text = |name: &str| set(name).and_then(|value| value.into_string().ok());
-        Self {
-            llama_server: set("RUNVIL_LLAMA_SERVER"),
-            path: set("PATH"),
-            github_api: text("RUNVIL_GITHUB_API_URL"),
-            token: text("GH_TOKEN").or_else(|| text("GITHUB_TOKEN")),
-            tools: hardware::Tools::from_env(&var),
-        }
-    }
-}
-
-impl Source {
-    /// The source's name (S-13.22).
-    pub(crate) fn name(self) -> &'static str {
-        match self {
-            Self::ConfigFile => "config_file",
-            Self::Env => "env",
-            Self::Own => "own",
-            Self::Path => "path",
-        }
-    }
-}
-
-/// The install folder and its working folders, from `places`.
+/// Install folder and working folders from `places`.
 pub(crate) fn folders(places: &Places) -> Folders {
     Folders {
         install: places.llama_dir.clone(),
@@ -129,24 +115,18 @@ pub(crate) fn folders(places: &Places) -> Folders {
     }
 }
 
-/// What start-up step 8 (S-1.1) is handed once steps 6 and 7 have ended:
-/// the model server program, or why there is none (S-1.4).
+/// Callback invoked once startup steps 6 and 7 finish resolving `llama-server`.
 pub(crate) type Then = Box<dyn FnOnce(Result<PathBuf, String>) + Send>;
 
-/// Starts the background work of start-up steps 6 and 7 (S-1.1): the
-/// repair, the stop of leftover model servers (S-1.15), the removal of
-/// leftover processor-only copies (S-1.16), the look for the
-/// program and, when called for, the automatic install; then, on the same
-/// thread, `then` (step 8). `setting` is `[local] llama_server_path`;
-/// `record` is the record of running model servers (S-1.14); `manage`
-/// learns where the program came from (S-13.22) and shows the automatic
-/// install as the llama.cpp job (S-13.26).
+/// Spawns background startup steps 6 and 7: rollback repair, stopping
+/// leftover model servers, removing leftover CPU copies,
+/// locating `llama-server`, and running the automatic install when needed.
 pub(crate) fn start_up(
     places: &Places,
     setting: Option<PathBuf>,
     environment: Environment,
-    (progress, record): (Progress, children::Record),
-    manage: Arc<manage::Manage>,
+    (progress, record): (Progress, self::children::Record),
+    manage: Arc<self::manage::Manage>,
     then: Then,
 ) {
     let folders = folders(places);
@@ -166,38 +146,44 @@ pub(crate) fn start_up(
     }
 }
 
-/// The work [`start_up`] starts: the program in use, or why there is none.
 fn in_background(
-    (folders, record, manage, runtime): (&Folders, &children::Record, &manage::Manage, &Path),
+    (folders, record, manage, runtime): (
+        &Folders,
+        &self::children::Record,
+        &self::manage::Manage,
+        &Path,
+    ),
     setting: Option<&Path>,
     environment: &Environment,
     progress: &Progress,
 ) -> Result<PathBuf, String> {
-    let repair = place::repair(folders);
-    match &repair {
-        Repair::Nothing => {}
-        Repair::Restored => restored(folders),
-        Repair::Failed(reason) => not_restored(folders, reason),
-    }
-    // Then step 6's stop of the model servers an earlier Gateway left
-    // (S-1.15), and the removal of its processor-only copies (S-1.16).
+    let repair_failed = match self::place::repair(folders) {
+        Ok(false) => false,
+        Ok(true) => {
+            restored(folders);
+            false
+        }
+        Err(error) => {
+            not_restored(folders, &error.to_string());
+            true
+        }
+    };
     let stopped = record.stop_leftovers();
-    fallback::leftovers::remove(runtime, stopped > 0);
-    // And the saved conversations an earlier Gateway left (S-10.18).
-    loads::saves::remove_leftovers(&runtime.join("llama-slots"));
+    self::fallback::remove(runtime, stopped > 0);
+    self::loads::saves::remove_leftovers(&runtime.join("llama-slots"));
     let found = look(folders, setting, environment);
     manage.found(source_of(&found, setting));
     if found != Found::Nothing {
         manage.look_ended();
         return program(found);
     }
-    if let Some(refusal) = automatic_install_refusal(folders, &repair) {
+    if let Some(refusal) = automatic_install_refusal(folders, repair_failed) {
         tracing::warn!("{refusal}; not installing llama.cpp automatically");
         manage.look_ended();
         return program(found);
     }
     tracing::info!("installing llama.cpp automatically: no llama-server found");
-    let installed = automatic::automatic_install(folders, environment, progress, manage);
+    let installed = automatic_install(folders, environment, progress, manage);
     match installed {
         Ok(_) => {
             let found = look(folders, setting, environment);
@@ -213,9 +199,6 @@ fn in_background(
     }
 }
 
-/// Where the program `found` came from (S-13.22): a setting or variable
-/// that names nothing still decides, so it counts as that source; `None`
-/// when nothing at all was found.
 fn source_of(found: &Found, setting: Option<&Path>) -> Option<Source> {
     match found {
         Found::Program(_, source) => Some(*source),
@@ -225,20 +208,15 @@ fn source_of(found: &Found, setting: Option<&Path>) -> Option<Source> {
     }
 }
 
-/// The program `found`, or why there is none (S-1.4).
 fn program(found: Found) -> Result<PathBuf, String> {
     match found {
         Found::Program(program, _) => Ok(program),
-        other => Err(other.reason().unwrap_or(find::NOTHING_FOUND).to_owned()),
+        other => Err(other.reason().unwrap_or(NOTHING_FOUND).to_owned()),
     }
 }
 
-/// Why the automatic install must not run, if it must not: it never
-/// replaces or deletes a build (S-13.20), so it runs only into a missing or
-/// empty install folder, and not while an earlier build waits in the
-/// rollback folder because putting it back failed (S-13.15).
-fn automatic_install_refusal(folders: &Folders, repair: &Repair) -> Option<String> {
-    if matches!(repair, Repair::Failed(_)) || record::read(&folders.rollback).is_some() {
+fn automatic_install_refusal(folders: &Folders, repair_failed: bool) -> Option<String> {
+    if repair_failed || self::find::read(&folders.rollback).is_some() {
         return Some(format!(
             "an earlier llama.cpp install in {} could not be put back",
             folders.rollback.display()
@@ -247,7 +225,7 @@ fn automatic_install_refusal(folders: &Folders, repair: &Repair) -> Option<Strin
     if is_empty(&folders.install) {
         return None;
     }
-    Some(if record::read(&folders.install).is_some() {
+    Some(if self::find::read(&folders.install).is_some() {
         format!(
             "the llama.cpp install in {} is incomplete: its record names a program that is not there",
             folders.install.display()
@@ -260,9 +238,8 @@ fn automatic_install_refusal(folders: &Folders, repair: &Repair) -> Option<Strin
     })
 }
 
-/// Looks for the program (S-13.1) and logs what was found (S-1.4).
 fn look(folders: &Folders, setting: Option<&Path>, environment: &Environment) -> Found {
-    let found = find::find(&Lookup {
+    let found = self::find::find(&Lookup {
         setting,
         variable: environment.llama_server.as_deref(),
         own_dir: &folders.install,
@@ -281,15 +258,13 @@ fn look(folders: &Folders, setting: Option<&Path>, environment: &Environment) ->
     found
 }
 
-/// Whether `folder` is missing or empty.
-fn is_empty(folder: &Path) -> bool {
+pub(crate) fn is_empty(folder: &Path) -> bool {
     match fs::read_dir(folder) {
         Ok(mut entries) => entries.next().is_none(),
         Err(error) => error.kind() == std::io::ErrorKind::NotFound,
     }
 }
 
-/// Logs that an interrupted install was put back (S-13.15).
 fn restored(folders: &Folders) {
     tracing::warn!(
         "put the llama.cpp install back from {} after an interrupted install",
@@ -297,12 +272,78 @@ fn restored(folders: &Folders) {
     );
 }
 
-/// Logs that putting an interrupted install back failed (S-13.15).
 fn not_restored(folders: &Folders, reason: &str) {
     tracing::error!(
         "cannot put the llama.cpp install back from {} after an interrupted install ({reason})",
         folders.rollback.display()
     );
+}
+
+pub(crate) const FAILED: &str = "The automatic llama.cpp install failed.";
+
+pub(crate) fn automatic_install(
+    folders: &Folders,
+    environment: &Environment,
+    progress: &Progress,
+    manage: &self::manage::Manage,
+) -> Result<PathBuf, String> {
+    let start = self::manage::Start {
+        operation: self::manage::Operation::Install,
+        requested_backend: Some(AUTO),
+        from_tag: None,
+        automatic: true,
+    };
+    let job = &manage.job;
+    let began = job.begin(start);
+    manage.look_ended();
+    if !began {
+        return Err("llama.cpp is already being installed or updated".to_owned());
+    }
+    let sink = |phase: &str, message: String, fraction: f64| {
+        job.step(phase, message, fraction);
+    };
+    let request = Request::new("")
+        .with_backend(Some(AUTO))
+        .with_large_allowed(true)
+        .with_hold(&manage.hold)
+        .with_step_sink(&sink);
+    let installed = self::install::blocking(folders, environment, progress.inner(), request)
+        .map_err(|error| error.to_string());
+    match (&installed, self::find::read(&folders.install)) {
+        (Ok(_), Some(record)) => job.succeed(
+            &record.tag,
+            false,
+            format!("Installed llama.cpp {} ({}).", record.tag, record.backend),
+        ),
+        (Ok(_), None) => job.fail(FAILED, "the new install has no record"),
+        (Err(reason), _) => job.fail(FAILED, reason),
+    }
+    installed
+}
+
+/// Runs `runvil-gateway --install-llama-cpp`.
+pub(crate) fn run(places: &Places, options: &Install) -> ExitCode {
+    let installed = config_file::places_without_serving(places).and_then(|places| {
+        let environment = Environment::from_env(|name| std::env::var_os(name));
+        let request = Request::new(CONFIRM_LARGE_FLAG)
+            .with_tag(options.tag.as_deref())
+            .with_backend(options.backend.as_deref())
+            .with_large_allowed(options.confirm_large);
+        self::install::blocking(
+            &self::folders(&places),
+            &environment,
+            &gateway_platform::Progress::new(),
+            request,
+        )
+        .map_err(|error| error.to_string())
+    });
+    match installed {
+        Ok(_) => ExitCode::SUCCESS,
+        Err(reason) => {
+            tracing::error!("{reason}");
+            ExitCode::FAILURE
+        }
+    }
 }
 
 #[cfg(test)]

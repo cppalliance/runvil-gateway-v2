@@ -2,23 +2,29 @@
 //! during it (S-13.27), a failed update, and a request that goes away
 //! while models are unloaded (S-13.34).
 
-use std::path::PathBuf;
-use std::sync::Arc;
-use std::time::Duration;
-
-use axum::http::StatusCode;
-
-use super::{Asked, FAILED, RUNNING, UpdateRequest, parse};
+use super::Asked;
+use super::FAILED;
+use super::RUNNING;
+use super::UpdateRequest;
+use super::parse;
+use crate::llama::find as record;
+use crate::llama::find::Record;
 use crate::llama::find::Source;
 use crate::llama::github::Release;
 use crate::llama::loads::Loads;
+use crate::llama::manage::DROPPED;
+use crate::llama::manage::JobState;
 use crate::llama::manage::Manage;
-use crate::llama::manage::job::{DROPPED, JobState, Operation, Start};
-use crate::llama::models::{Models, State};
-use crate::llama::record::{self, Record};
+use crate::llama::manage::Operation;
+use crate::llama::manage::Start;
+use crate::llama::models::Models;
+use crate::llama::models::State;
 use crate::llama::scratch::Scratch;
 use crate::progress::Progress;
-
+use axum::http::StatusCode;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
 fn asked(force: bool) -> Asked {
     Asked {
         backend: None,
@@ -29,9 +35,9 @@ fn asked(force: bool) -> Asked {
 
 /// The record of an installed processor build `b6`.
 fn record() -> Record {
-    Record {
+    Record::new(gateway_llama::test_support::RecordFields {
         tag: "b6".to_owned(),
-        backend: "cpu".to_owned(),
+        backend: gateway_llama::Backend::Cpu,
         asset: "llama-b6-bin-win-cpu-x64.zip".to_owned(),
         sha256: "00".to_owned(),
         size_bytes: 1,
@@ -41,7 +47,8 @@ fn record() -> Record {
         backend_choice_unavailable: false,
         runtime_asset: None,
         runtime_sha256: None,
-    }
+    })
+    .unwrap()
 }
 
 /// A Gateway with its own install in `scratch`, GitHub out of reach.

@@ -4,19 +4,19 @@
 //! S-16.24 that look inside one entry.
 //!
 //! A hand-written `[[model]]` with no `thinking` is listed as `never`, and
-//! one with no `context` is listed without it (decision 437, provisional).
+//! one with no `context` is listed without it.
 
+use crate::settings::problem::Kept;
+use crate::settings::problem::Problems;
+use gateway_secrets::Saved;
+use reqwest::Url;
+use serde_json::Map;
+use serde_json::Value as Json;
 use std::fmt;
 use std::net::IpAddr;
-
-use reqwest::Url;
-use serde_json::{Map, Value as Json};
-use toml::{Table, Value};
-
-use super::problem::{Kept, Problems};
-use super::store::Saved;
-
-/// The capability fields of an online model, in the list's order (S-9.3).
+use toml::Table;
+use toml::Value;
+/// The capability fields of an online model, in the list's order.
 pub(crate) const CAPABILITIES: [&str; 9] = [
     "max_output",
     "default_temperature",
@@ -29,7 +29,7 @@ pub(crate) const CAPABILITIES: [&str; 9] = [
     "provider",
 ];
 
-/// An endpoint's `protocol` (S-16.1).
+/// An endpoint's `protocol`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Protocol {
     /// OpenAI's chat completions shape, and every server that copies it.
@@ -49,8 +49,8 @@ pub(crate) struct Endpoint {
     pub(crate) protocol: Protocol,
     /// `base_url` without a trailing `/`.
     pub(crate) base_url: String,
-    /// The key in effect (S-2.2): the file's, else the saved one; `None`
-    /// when there is none or the saved one must be entered again (S-16.13).
+    /// The key in effect: the file's, else the saved one; `None`
+    /// when there is none or the saved one must be entered again.
     pub(crate) api_key: Option<String>,
     /// `headers`, in the file's order.
     pub(crate) headers: Vec<(String, String)>,
@@ -83,7 +83,7 @@ pub(crate) struct OnlineModel {
     pub(crate) thinking: String,
     /// `upstream`; `name` when left out.
     pub(crate) upstream: String,
-    /// The first of `endpoints`, which serves every request (S-16.2).
+    /// The first of `endpoints`, which serves every request.
     pub(crate) endpoint: String,
     /// The capability fields set, in [`CAPABILITIES`]' order, from the entry
     /// or its `[model.capabilities]` table.
@@ -95,7 +95,7 @@ pub(crate) struct OnlineModel {
 pub(crate) struct Online {
     /// The `[[endpoint]]` entries, in the file's order.
     pub(crate) endpoints: Vec<Endpoint>,
-    /// The `[[model]]` entries that can answer now (S-16.3), in order:
+    /// The `[[model]]` entries that can answer now, in order:
     /// `speech` models are kept in the file but neither listed nor served.
     pub(crate) models: Vec<OnlineModel>,
 }
@@ -144,7 +144,7 @@ impl Online {
     }
 
     /// Gives each endpoint with no key in the file its key saved from the
-    /// Settings page, when it can be read (S-2.2, S-2.14).
+    /// Settings page, when it can be read.
     pub(crate) fn fill_saved(&mut self, saved: &Saved) {
         for endpoint in &mut self.endpoints {
             if endpoint.api_key.is_none() {
@@ -200,7 +200,7 @@ fn model(entry: &Table) -> OnlineModel {
 /// S-16.24's address check of each `[[endpoint]]`. In a staged edit
 /// (`on_disk`, the file on disk now), an address on this computer or the
 /// home network is refused too, unless it is that connection's address
-/// already in the file (decision 439).
+/// already in the file.
 pub(super) fn check(
     document: &Table,
     on_disk: Option<&Table>,
@@ -212,8 +212,8 @@ pub(super) fn check(
         let Some(value) = text(endpoint, "base_url").map(str::trim) else {
             continue;
         };
-        // A trailing `/` is the same address (S-16.1), as the routes
-        // compare them (S-16.27).
+        // A trailing `/` is the same address, as the routes
+        // compare them.
         let bare = |address: &str| address.trim().trim_end_matches('/').to_owned();
         let in_file = on_disk.is_none_or(|disk| {
             entries(disk, "endpoint").any(|(_, entry)| {
@@ -294,7 +294,7 @@ pub(super) fn check(
                 format!("model \"{name}\".max_output: not above context"),
             );
         }
-        // An empty list names no voices (decision 438).
+        // An empty list names no voices.
         let voices = field("voices")
             .and_then(Value::as_array)
             .is_some_and(|voices| !voices.is_empty());
@@ -341,7 +341,7 @@ pub(crate) fn address(value: &str) -> Result<(), &'static str> {
 }
 
 /// Whether the address `value` (already a URL) names this computer or the
-/// home network (S-16.24): `localhost`, a `.localhost` or `.local` name,
+/// home network: `localhost`, a `.localhost` or `.local` name,
 /// or a loopback, private, shared, unspecified, link-local, site-local or
 /// unique-local address, an IPv4 one written as IPv6 included. Names that
 /// only look up to such addresses pass until S-16.42 (KNOWN-PROBLEMS.md).
@@ -391,7 +391,7 @@ pub(crate) fn is_nearby(value: &str) -> bool {
     }
 }
 
-/// Whether `ip` is a cloud metadata address (S-16.24).
+/// Whether `ip` is a cloud metadata address.
 fn is_metadata(ip: IpAddr) -> bool {
     match ip.to_canonical() {
         IpAddr::V4(ip) => ip.is_link_local() || ip.octets() == [100, 100, 100, 200],

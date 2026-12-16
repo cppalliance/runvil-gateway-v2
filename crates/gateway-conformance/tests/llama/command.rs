@@ -2,8 +2,8 @@
 //! S-13.16), checked from outside: the built Gateway run to its end in a
 //! test home, the fake GitHub serving the fake llama-server as Vulkan and
 //! processor builds, and what it prints, installs and records. It prints
-//! on standard output only and never serves or writes `gateway.log`
-//! (OVERNIGHT-DECISIONS.md 169, 181). The remembered choice is S-13.19
+//! on standard output only and never serves or writes `gateway.log`.
+//! The remembered choice is S-13.19
 //! and S-13.20; the large-download confirmation S-13.10.
 
 use std::fs;
@@ -270,7 +270,6 @@ fn s13_10_large_build_refused_without_confirm_and_nothing_downloaded() {
         asset.size = Some(1_000_000_001);
     });
     // Another install's working folders are left alone by a refusal
-    // (OVERNIGHT-DECISIONS.md 182).
     let working = ["download", "staging"].map(|work| own(&home).join(format!("llama.cpp.{work}")));
     for folder in &working {
         fs::create_dir_all(folder).unwrap();

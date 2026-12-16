@@ -1,5 +1,5 @@
 //! Stand-in folders of other apps, made inside a test's own temporary
-//! folder, never the real ones (PLAN-22.md, section 6): the Hugging Face
+//! folder, never the real ones: the Hugging Face
 //! hub cache ([`HfCache`]) and an Ollama models folder ([`Ollama`]; LM
 //! Studio's and Hermes' folders hold plain files). [`Untouched`] records everything
 //! about such a folder, so a test can prove the Gateway left it exactly as

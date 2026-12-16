@@ -2,19 +2,28 @@
 //! is a stand-in that counts a text's tokens as its characters plus two
 //! (a start token 1000 and an end token 1001) and a list's as its length.
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
-
-use serde_json::{Value, json};
-
-use crate::chat::fake_server::{
-    Answer, Log, SERVER_KEY, Seen, asked, gate_with, json_reply, model_server, text,
-};
-use crate::http::Gate;
+use crate::chat::fake_server::Answer;
+use crate::chat::fake_server::Log;
+use crate::chat::fake_server::SERVER_KEY;
+use crate::chat::fake_server::Seen;
+use crate::chat::fake_server::asked;
+use crate::chat::fake_server::gate_with;
+use crate::chat::fake_server::json_reply;
+use crate::chat::fake_server::model_server;
+use crate::chat::fake_server::text;
+use crate::http::AppState;
 use crate::http::tests::call;
-use crate::llama::models::{Fields, FileFacts, Listing, ModelKind, Upstream};
-use crate::llama::template::Thinking;
-
+use crate::llama::models::Fields;
+use crate::llama::models::FileFacts;
+use crate::llama::models::Listing;
+use crate::llama::models::ModelKind;
+use crate::llama::models::Upstream;
+use crate::llama::template_check::Thinking;
+use serde_json::Value;
+use serde_json::json;
+use std::sync::Arc;
+use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::Ordering;
 const START: u64 = 1000;
 const END: u64 = 1001;
 
@@ -102,7 +111,7 @@ fn available(n: usize, limit: usize) -> String {
     format!("request ({n} tokens) exceeds the available context size ({limit} tokens)")
 }
 
-fn gate_on(port: u16) -> Arc<Gate> {
+fn gate_on(port: u16) -> Arc<AppState> {
     let gate = gate_with(&[("emb", Some(port))], &[], &[]);
     let listing = Listing {
         context: Some(512),
@@ -124,7 +133,7 @@ fn gate_on(port: u16) -> Arc<Gate> {
     gate
 }
 
-async fn ask(gate: &Arc<Gate>, body: &Value) -> (u16, Value) {
+async fn ask(gate: &Arc<AppState>, body: &Value) -> (u16, Value) {
     let mut body = body.clone();
     body["model"] = json!("emb");
     let request = asked("POST", "/v1/embeddings", Some(&body.to_string()), true);

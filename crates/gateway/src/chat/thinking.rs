@@ -1,24 +1,22 @@
-//! Switching thinking on a local chat: what the request asks (S-6.13) and
-//! what the model server gets in `chat_template_kwargs` for its chat
-//! template (S-6.15, read as S-6.14 says).
-//!
-//! The checks that refuse a bad `reasoning_effort` or `thinking` (S-6.12)
-//! are not built yet: a value they would refuse is ignored here.
+//! Translates `reasoning_effort` and `thinking` request fields into
+//! `chat_template_kwargs` (`enable_thinking`, `reasoning_effort`,
+//! `preserve_thinking`) according to the loaded model's chat template.
 
-use std::sync::{Mutex, PoisonError};
-
-use serde_json::{Map, Value};
-
-use crate::llama::template::{Kind, LEVELS, Template};
-
-/// The efforts a request may ask for (S-6.12).
+use crate::llama::template_check::Kind;
+use crate::llama::template_check::LEVELS;
+use crate::llama::template_check::Template;
+use serde_json::Map;
+use serde_json::Value;
+use std::sync::Mutex;
+use std::sync::PoisonError;
+/// The efforts a request may ask for.
 const EFFORTS: [&str; 7] = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
 
 /// The request's own thinking keys, taken out of `chat_template_kwargs`
-/// before the template's are added (S-6.15).
+/// before the template's are added.
 const OWN_KEYS: [&str; 3] = ["enable_thinking", "reasoning_effort", "preserve_thinking"];
 
-/// What a chat asks about thinking (S-6.13).
+/// What a chat asks about thinking.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Asked {
     /// On or off, as said by `chat_template_kwargs.enable_thinking` or
@@ -82,7 +80,7 @@ impl Asked {
 
 /// The `chat_template_kwargs` the model server gets for `request`, given
 /// its model's `template` (`None` when the model server reported none), or
-/// `None` when it gets none (S-5.13, S-6.15).
+/// `None` when it gets none.
 pub(crate) fn kwargs(request: &Map<String, Value>, template: Option<&Template>) -> Option<Value> {
     let sent = request
         .get("chat_template_kwargs")
@@ -150,7 +148,7 @@ fn rank(level: &str) -> Option<usize> {
     LEVELS.iter().position(|known| *known == level)
 }
 
-/// `effort` fitted to the template's `levels` (S-6.15): kept if offered;
+/// `effort` fitted to the template's `levels`: kept if offered;
 /// `xhigh` becomes `max` when `max` is offered; else the strongest offered
 /// level below it; else the weakest offered level, written to the log once.
 pub(crate) fn fit(effort: &str, levels: &[String]) -> String {

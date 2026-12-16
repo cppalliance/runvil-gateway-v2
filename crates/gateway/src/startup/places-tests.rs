@@ -1,9 +1,11 @@
+use super::HOME_VARIABLE;
+use super::NoHome;
+use super::Placed;
+use super::Places;
 use std::collections::HashMap;
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
-
-use super::{HOME_VARIABLE, NoHome, Placed, Places};
-
+use std::path::Path;
+use std::path::PathBuf;
 fn places(vars: &[(&str, &str)]) -> Result<Places, NoHome> {
     let map: HashMap<String, OsString> = vars
         .iter()
@@ -247,9 +249,19 @@ fn r41_3_s1_5_scan_dir_folders_are_places_unless_refused_by_their_text() {
         .filter(|place| place.name == "scan folder named with --scan-dir")
         .map(|place| place.path)
         .collect();
-    assert_eq!(named, [base.join("rel"), home.join("m")]);
+    let mut expected = vec![base.join("rel"), home.join("m")];
+    if !cfg!(windows) {
+        #[expect(
+            clippy::join_absolute_paths,
+            reason = "backslashes are literal filename characters on Unix"
+        )]
+        let literal = base.join(r"\\server\share");
+        expected.push(literal);
+    }
+    assert_eq!(named, expected);
     let all = found.command_line_scan_dirs();
     assert_eq!(all[0].0, "rel");
+    #[cfg(windows)]
     assert!(
         all[2]
             .1

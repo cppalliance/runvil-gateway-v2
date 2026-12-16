@@ -92,6 +92,32 @@ mod tests {
     }
 
     #[test]
+    fn r41_5_redirected_homes_keep_the_real_account_home_guarded() {
+        let home =
+            TestHome::new("r41_5_redirected_homes_keep_the_real_account_home_guarded").unwrap();
+        for name in ["first-home", "second-home"] {
+            let redirected = home.home().join(name);
+            let stderr = expect_refusal(
+                &home,
+                GatewayCommand::new(&home)
+                    .env("HOME", &redirected)
+                    .env("USERPROFILE", &redirected)
+                    .env("HF_HOME", real_home().join(".cache").join("huggingface")),
+            );
+            assert!(stderr.contains("the real Hugging Face cache"), "{stderr}");
+            assert!(!redirected.join(".runvil").exists());
+            let finished = GatewayCommand::new(&home)
+                .env("HOME", &redirected)
+                .env("USERPROFILE", &redirected)
+                .arg("--version")
+                .run(TIMEOUT)
+                .unwrap();
+            assert!(finished.status.success(), "{}", finished.stderr);
+        }
+        home.remove().unwrap();
+    }
+
+    #[test]
     fn safeguard_refuses_the_default_folders() {
         let home = TestHome::new("safeguard_refuses_the_default_folders").unwrap();
         let mut command = GatewayCommand::new(&home);
@@ -196,7 +222,7 @@ mod tests {
         )
         .unwrap();
         // A relative `[local] model_storage_dir` is read from the settings
-        // file's folder (OVERNIGHT-DECISIONS.md 84); enough `..` lead to the
+        // file's folder; enough `..` lead to the
         // drive's root, outside the temporary folder: refused from the text.
         let settings = settings_path(&home);
         fs::create_dir_all(settings.parent().unwrap()).unwrap();
@@ -315,13 +341,15 @@ mod tests {
     #[test]
     fn harness_refuses_to_start_a_gateway_with_a_real_folder() {
         let home = TestHome::new("harness_refuses_to_start_a_gateway_with_a_real_folder").unwrap();
+        let home_variable = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+        let temp_variable = if cfg!(windows) { "TMP" } else { "TMPDIR" };
         for (name, value) in [
-            ("USERPROFILE", real_home()),
+            (home_variable, real_home()),
             ("HF_HUB_CACHE", real_hf_hub()),
             ("HF_HOME", real_hf_home()),
-            ("TMP", std::env::temp_dir()),
+            (temp_variable, std::env::temp_dir()),
             (
-                "USERPROFILE",
+                home_variable,
                 home.root().join("home").join("..").join("..").join("x"),
             ),
         ] {

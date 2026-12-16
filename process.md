@@ -4,8 +4,8 @@ These rules apply only to gateway-v2. Code-shape and engineering rules are in
 [AGENTS.md](AGENTS.md); clean-room and source-access rules are in
 [clean-room.md](clean-room.md).
 
-The owner is not a developer: report briefly and in plain language. The
-current plan is [PLAN.md](PLAN.md).
+The owner is not a developer: report briefly and in plain language. Historical
+sprint plans live in [archive/](archive/).
 
 ## Checks before a change is done
 
@@ -21,7 +21,7 @@ cargo deny check
 cargo test -p xtask
 ```
 
-Then the page's checks (`web/`, PLAN-MVP2.md milestone 4.2), also one at a
+Then the page's checks (`web/`), also one at a
 time, from the repository root:
 
 ```sh
@@ -66,8 +66,7 @@ file without the owner's OK.
   `web/src/**/<name>.test.ts` beside the page's `<name>.ts`) with Node's
   own test runner, without Chrome: the prepared profile and its alarm, the
   harness's small checks, the page registries, and the page's own logic
-  (stores, timers, filters, the fit badge, progress; OVERNIGHT-DECISIONS.md
-  entry 5). The pre-push hook runs it. A `.test.ts` file never imports the
+  (stores, timers, filters, the fit badge, progress). The pre-push hook runs it. A `.test.ts` file never imports the
   browser fixtures; one in `web/src` imports only `node:` modules and the
   file beside it, and no file imports a test.
 
@@ -94,8 +93,7 @@ file without the owner's OK.
   overrides the fixtures (`.extend`, `.use`) or calls `.pause`; test files
   import only `node:` modules, Playwright's types and files under
   `web/tests` or `web/src` (Node tests may also import `jsdom`, a
-  test-only document for checking the cleaning of model cards;
-  OVERNIGHT-DECISIONS.md entry 66); no Node test reaches the fixtures; every test file is a `web/tests/**/*.spec.ts`,
+  test-only document for checking the cleaning of model cards); no Node test reaches the fixtures; every test file is a `web/tests/**/*.spec.ts`,
   a `web/tests/**/*.test.ts` or a `web/src/**/<name>.test.ts` beside its
   `<name>.ts`, which a runner runs; and a fresh build
   (`node build.ts`, into a temporary folder) equals the committed
@@ -120,8 +118,10 @@ own, never beside another suite.
 
 ## Spec IDs and `not-yet-built.txt`
 
-- The ID check reads the spec from `../gateway-spec` (a checkout beside this
-  repository) and fails if it is missing.
+- When `../gateway-spec` is checked out beside this repository, the ID check
+  reads `SPEC.md` there and verifies its clean git commit against
+  `not-yet-built.txt`; when `../gateway-spec` is absent, the check validates
+  test ID names and `not-yet-built.txt` standalone.
 - A test covering a spec ID starts its name with the ID in lower case, `-`
   and `.` written `_` (`c3_4_launch_with_workshop_lock_held`); one test may
   name several (`c3_3_c3_5_...`).
@@ -208,8 +208,8 @@ above, then the page's checks.
   otherwise the owner stops the Gateway from the tray. The
   Gateway can also run headless (no tray), and Workshop could use a
   different Gateway.
-- The order of work is ROADMAP-ORDER.md (the owner's, 2026-11-21), until
-  the spec side settles R-92 (SPEC-QUESTIONS.md).
+- Historical roadmap order and notes live in `archive/ROADMAP-ORDER.md`,
+  `archive/ROADMAP-MENU.md`, `archive/HANDOFF.md`, and `archive/LATER.md`.
 - The code organization is the owner's to approve; changes to it go to the
   owner before any code. Exception (the owner, 2026-11-21): splitting files
   inside an existing area needs no approval; just mention it in the summary.
@@ -231,7 +231,7 @@ above, then the page's checks.
 
 ## Working routine
 
-- Words (the owner's, 2026-11-21): a roadmap item (ROADMAP-MENU.md) is a
+- Words (the owner's, 2026-11-21): a roadmap item (`archive/ROADMAP-MENU.md`) is a
   "feature" (feature 4, feature 6), never a "chunk"; each day or night run
   is a "sprint", numbered from sprint 8 (the day run of 2026-11-21; that
   night's run is sprint 9).
@@ -245,8 +245,7 @@ above, then the page's checks.
 - End with one plain-language summary for the owner.
 - Milestones are numbered per sprint (the owner, 2026-11-22): sprint 12's
   are 12.1, 12.2, …; sprint 13's are 13.1, 13.2, …. Each says which feature
-  it belongs to. Use the numbers in every update, in HANDOFF.md and in
-  ROADMAP-ORDER.md. Never call a group of features a "batch": use the
+  it belongs to. Never call a group of features a "batch": use the
   group's plain name.
 - Every status report and summary ends with a short "Waiting for you"
   list (the owner, 2026-11-22): every question waiting on the owner, each
@@ -322,7 +321,6 @@ above, then the page's checks.
   folders.
 - Never stop a process you did not start; stop processes by handle or pid,
   never by name. Ask the owner before restarting anything the owner is
-  running. Ask the owner before restarting anything the owner is
   running.
 - Never search the whole computer or the whole home folder.
 

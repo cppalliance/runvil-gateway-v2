@@ -1,6 +1,6 @@
 //! A Gateway started through the `ctrl-c` helper
 //! ([`GatewayCommand::in_own_console`](super::GatewayCommand::in_own_console)),
-//! so a test can send it Ctrl+C alone (S-1.24, C-3.6).
+//! so a test can send it Ctrl+C alone.
 
 use std::io::Write as _;
 use std::process::Child;

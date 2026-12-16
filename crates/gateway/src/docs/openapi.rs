@@ -1,17 +1,20 @@
-//! Builds the OpenAPI 3.1 document (E-2.1) from the routes' descriptions
-//! (E-2.2). The document names no address or port, so it is the same on
+//! Builds the OpenAPI 3.1 document from the routes' descriptions.
+//! The document names no address or port, so it is the same on
 //! every computer; its keys come in a fixed order and it is written with
 //! two-space indents, so the committed copy can be compared byte for byte.
 
+use crate::http::error::envelope_schema;
+use crate::http::registry::Access;
+use crate::http::registry::Route;
+use crate::http::registry::operation::Content;
+use crate::http::registry::operation::Operation;
+use crate::http::registry::operation::Parameter;
+use gateway_secrets::COOKIE_NAME;
 use schemars::SchemaGenerator;
 use schemars::generate::SchemaSettings;
-use serde_json::{Map, Value, json};
-
-use crate::auth::COOKIE_NAME;
-use crate::http::error::envelope_schema;
-use crate::http::registry::operation::{Content, Operation, Parameter};
-use crate::http::registry::{Access, Route};
-
+use serde_json::Map;
+use serde_json::Value;
+use serde_json::json;
 /// The document's own shape, for its description: any JSON object.
 pub(crate) type Document = Map<String, Value>;
 
@@ -25,7 +28,7 @@ const METHOD_ORDER: [&str; 5] = ["GET", "POST", "PUT", "PATCH", "DELETE"];
 struct Generators {
     sent: SchemaGenerator,
     read: SchemaGenerator,
-    /// The error envelope's shape (C-11.1).
+    /// The error envelope's shape.
     error: Value,
 }
 
@@ -200,7 +203,7 @@ fn parameters(route: &Route, generators: &mut Generators) -> Vec<Value> {
             if rest {
                 parameter["description"] = json!("The rest of the path; it may hold `/`.");
             }
-            // The route's own words for it (E-2.2).
+            // The route's own words for it.
             if let Some(words) = doc.path.iter().find(|words| words.name == name) {
                 parameter["description"] = json!(words.description);
                 parameter["example"] = json!(words.example);

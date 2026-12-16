@@ -244,8 +244,8 @@ fn s13_5_a_failing_nvidia_smi_or_exit_code_6_means_no_nvidia_card() {
 
 #[test]
 fn s13_5_an_nvidia_smi_that_runs_past_10_s_is_stopped() {
-    // The cards' answer would come after 12 s: past S-12.2's 10 s
-    // (OVERNIGHT-DECISIONS.md 177), so no NVIDIA card is seen and no CUDA
+    // The cards' answer would come after 12 s: past S-12.2's 10 s,
+    // so no NVIDIA card is seen and no CUDA
     // build is installed.
     let (home, server, _) = with_github("s13_5_nvidia_smi_slow", |_, _| {});
     cuda_release(&home, "build.zip");
@@ -282,7 +282,7 @@ fn s13_17_cuda_libraries_come_before_unpacking_and_sit_beside_a_packed_program()
     let log = wait_for_log(&home, "using llama-server at");
     assert!(log.contains("installed llama.cpp b12600 (cuda)"), "{log}");
     // S-13.16's order: both files downloaded and checked, then unpacking,
-    // then trying (OVERNIGHT-DECISIONS.md 178).
+    // then trying.
     let build = at(&log, &format!("downloading {CUDA_BUILD} ("));
     let runtime = at(&log, &format!("downloading {CUDA_RUNTIME} ("));
     let unpacking = at(&log, "unpacking");

@@ -1,4 +1,4 @@
-//! `dist/` is fresh (`web-check`; PLAN-MVP2.md, "Why the built page is
+//! `dist/` is fresh (`web-check`
 //! committed"): the build (`node build.ts`) is run into a new temporary
 //! folder, which is compared file by file with `web/dist`, then removed and
 //! checked to be gone. `web/dist` itself is never written.

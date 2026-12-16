@@ -1,8 +1,6 @@
+use super::*;
 use axum::body::to_bytes;
 use serde::Serializer;
-
-use super::*;
-
 /// A value that cannot be written as JSON.
 struct Unwritable;
 

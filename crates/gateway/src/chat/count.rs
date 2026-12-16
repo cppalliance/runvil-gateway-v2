@@ -1,9 +1,9 @@
-//! Counting a chat's tokens: `POST /v1/chat/completions/count_tokens`
-//! (S-4.5), on a loaded local model, without loading, switching or
+//! Counting a chat's tokens: `POST /v1/chat/completions/count_tokens`,
+//! on a loaded local model, without loading, switching or
 //! queueing anything.
 //!
 //! The checks come first, in order, and nothing is asked before they
-//! pass: content parts the Gateway does not know (S-5.8, first of all),
+//! pass: content parts the Gateway does not know,
 //! the fields' kinds, pictures, sound and video, and an empty prompt. The
 //! model is then the loaded one `model` names (exact name, alias or public
 //! name, S-9.11), else the only one loaded. Its model server is asked
@@ -13,34 +13,39 @@
 //! each within 30 seconds. A template that answers 500 for no messages or
 //! a lone `assistant` turn is tried once more with an empty user turn in
 //! front. The count takes no request slot; the model counts as having a
-//! request in progress until the answer (S-10.10). Counts are not recorded
-//! in the request monitor (S-21.14).
+//! request in progress until the answer. Counts are not recorded
+//! in the request monitor.
 
-use std::time::Duration;
-
+use crate::chat as choose;
+use crate::chat::ChatServices;
+use crate::chat::Chosen;
+use crate::chat::Relay;
+use crate::chat::online;
+use crate::chat::read_object;
+use crate::chat::upstream::read_bounded;
+use crate::chat::with_known;
+use crate::http::error::ApiError;
+use crate::http::error::ErrorType;
+use crate::http::error::json as json_response;
+use crate::library::hide::public_name;
+use crate::library::names::Forms;
+use crate::llama::models::Upstream;
 use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::http::header::CONTENT_TYPE;
 use axum::response::Response;
-use serde_json::{Map, Value, json};
-
-use super::choose::{self, Chosen};
-use super::upstream::read_bounded;
-use super::{Relay, online, read_object, with_known};
-use crate::http::Gate;
-use crate::http::error::{ApiError, ErrorType, json as json_response};
-use crate::library::hide::public_name;
-use crate::library::names::Forms;
-use crate::llama::models::Upstream;
-
-/// How long each of the two steps may take (S-4.5).
+use serde_json::Map;
+use serde_json::Value;
+use serde_json::json;
+use std::time::Duration;
+/// How long each of the two steps may take.
 pub(super) const STEP_LIMIT: Duration = Duration::from_secs(30);
 
 /// The most of a step's answer that is read, in bytes.
 const STEP_BODY_LIMIT: usize = 16 * 1024 * 1024;
 
 /// The fields passed to `/apply-template` when sent, beside `messages` and
-/// `tools` (S-4.5).
+/// `tools`.
 const TEMPLATE_FIELDS: [&str; 4] = [
     "tool_choice",
     "parallel_tool_calls",
@@ -49,28 +54,28 @@ const TEMPLATE_FIELDS: [&str; 4] = [
 ];
 
 /// Answers `POST /v1/chat/completions/count_tokens`.
-pub(super) async fn count_tokens(gate: &Gate, request: Request) -> Response {
+pub(super) async fn count_tokens(gate: &impl ChatServices, request: Request) -> Response {
     answer(gate, request)
         .await
         .unwrap_or_else(ApiError::into_response)
 }
 
 /// The count for `request`, or its refusal.
-async fn answer(gate: &Gate, request: Request) -> Result<Response, ApiError> {
+async fn answer(gate: &impl ChatServices, request: Request) -> Result<Response, ApiError> {
     let request = read_object(request).await?;
     online::unknown_parts(&request)?;
     checked(&request)?;
     let name = counting_model(gate, request.get("model"))?;
-    // In progress until the answer (S-4.5, S-10.10).
-    let _in_progress = gate.models.request(&name);
-    let Some(upstream) = gate.models.find(&name).and_then(|found| found.upstream) else {
+    // In progress until the answer.
+    let _in_progress = gate.models().request(&name);
+    let Some(upstream) = gate.models().find(&name).and_then(|found| found.upstream) else {
         return Err(none_loaded());
     };
-    let Some(tokens) = counted(&gate.chat, &upstream, template_body(&request)).await else {
+    let Some(tokens) = counted(gate.relay(), &upstream, template_body(&request)).await else {
         return Err(ApiError::new(
             StatusCode::BAD_GATEWAY,
             ErrorType::Server,
-            "token_count_failed",
+            crate::http::error::ErrorCode::TokenCountFailed,
             "Unable to count tokens with the loaded model tokenizer.",
         ));
     };
@@ -78,7 +83,7 @@ async fn answer(gate: &Gate, request: Request) -> Result<Response, ApiError> {
     Ok(json_response(StatusCode::OK, body.to_string().into_bytes()))
 }
 
-/// The refusal of the first problem in `request`'s fields (S-4.5).
+/// The refusal of the first problem in `request`'s fields.
 fn checked(request: &Map<String, Value>) -> Result<(), ApiError> {
     if !matches!(
         request.get("model"),
@@ -101,13 +106,13 @@ fn checked(request: &Map<String, Value>) -> Result<(), ApiError> {
     };
     if let Some(what) = media(messages) {
         return Err(refused(
-            "unsupported_content",
+            crate::http::error::ErrorCode::UnsupportedContent,
             format!("Cannot count tokens for messages containing {what}."),
         ));
     }
     if messages.is_empty() && tools.is_empty() {
         return Err(refused(
-            "empty_prompt",
+            crate::http::error::ErrorCode::EmptyPrompt,
             "Cannot count tokens for an empty prompt.".to_owned(),
         ));
     }
@@ -115,7 +120,7 @@ fn checked(request: &Map<String, Value>) -> Result<(), ApiError> {
 }
 
 /// A 400 with `code` and `message`.
-fn refused(code: &'static str, message: String) -> ApiError {
+fn refused(code: crate::http::error::ErrorCode, message: String) -> ApiError {
     ApiError::new(
         StatusCode::BAD_REQUEST,
         ErrorType::InvalidRequest,
@@ -140,16 +145,16 @@ fn media(messages: &[Value]) -> Option<&'static str> {
         })
 }
 
-/// The loaded local model that counts (S-4.5): the one `model` names by
+/// The loaded local model that counts: the one `model` names by
 /// exact name, alias or public name, else the only one loaded.
-fn counting_model(gate: &Gate, model: Option<&Value>) -> Result<String, ApiError> {
-    for name in gate.models.running() {
-        crate::llama::load::notice_if_exited(&gate.models, &name);
+fn counting_model(gate: &impl ChatServices, model: Option<&Value>) -> Result<String, ApiError> {
+    for name in gate.models().running() {
+        crate::llama::load::notice_if_exited(gate.models(), &name);
     }
-    let running = gate.models.running();
+    let running = gate.models().running();
     if let Some(Value::String(given)) = model {
         let chosen = with_known(gate, false, |known| {
-            choose::reached(&gate.models, known, given, Forms::Aliases)
+            choose::reached(gate.models(), known, given, Forms::Aliases)
         });
         if let Ok(Chosen::Local(name)) = chosen
             && running.contains(&name)
@@ -166,12 +171,12 @@ fn counting_model(gate: &Gate, model: Option<&Value>) -> Result<String, ApiError
     }
 }
 
-/// The 503 when no local model is loaded (S-4.5).
+/// The 503 when no local model is loaded.
 fn none_loaded() -> ApiError {
     ApiError::new(
         StatusCode::SERVICE_UNAVAILABLE,
         ErrorType::Server,
-        "model_not_loaded",
+        crate::http::error::ErrorCode::ModelNotLoaded,
         "No GGUF model loaded. Load a GGUF model first.",
     )
     .retry_after()
@@ -262,7 +267,7 @@ async fn counted(relay: &Relay, upstream: &Upstream, body: Map<String, Value>) -
     match step(
         relay,
         upstream,
-        super::llama_routes::TOKENIZE,
+        crate::chat::llama_routes::TOKENIZE,
         &asked,
         STEP_LIMIT,
     )
@@ -274,7 +279,7 @@ async fn counted(relay: &Relay, upstream: &Upstream, body: Map<String, Value>) -
 }
 
 /// `body` posted to `path` on the model server at `upstream` with its key,
-/// sent once more when it certainly never left (S-1.13): the answer's
+/// sent once more when it certainly never left: the answer's
 /// status and JSON (`null` when it is not JSON), or `None` when no whole
 /// answer came within `limit`.
 pub(super) async fn step(

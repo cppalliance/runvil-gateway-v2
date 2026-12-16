@@ -1,4 +1,4 @@
-//! Handing the owner the Settings page (C-3.5, C-3.6, C-8.3): printing the
+//! Handing the owner the Settings page: printing the
 //! Settings URL (`--print-url`) and opening it in the default browser
 //! (`--browser`, and a second launch), once a Gateway serves.
 //!
@@ -8,19 +8,18 @@
 //! `test-opened-commands.txt` there; the safeguard has checked that folder
 //! is inside the test's temporary folder, and the tests read them there.
 
-use std::io::{self, Write as _};
-
-use super::cli::Launch;
-use super::places::Places;
-use crate::auth::settings_url;
-
+use crate::startup::cli::Launch;
+use crate::startup::places::Places;
+use gateway_secrets::settings_url;
+use std::io;
+use std::io::Write as _;
 /// What a launch does with the Settings URL.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Steps {
+pub(in crate::startup) struct Steps {
     /// Print it on standard output.
-    pub(crate) print: bool,
+    pub(in crate::startup) print: bool,
     /// Open it in the default browser.
-    pub(crate) open: bool,
+    pub(in crate::startup) open: bool,
 }
 
 /// When a launch hands over the Settings page.
@@ -28,7 +27,7 @@ pub(crate) struct Steps {
 pub(crate) enum When {
     /// It serves itself, and has just published `gateway.json`.
     Serving,
-    /// It found another Gateway live at its first look (C-3.5).
+    /// It found another Gateway live at its first look.
     AlreadyLive,
     /// It waited for another Gateway that was still starting: it raced
     /// that start (as Workshop's launches may) rather than being a second
@@ -37,11 +36,11 @@ pub(crate) enum When {
 }
 
 /// What `launch` does with the Settings URL at `when`: serving, what
-/// `--print-url` and `--browser` ask (C-3.6); beside a Gateway already
-/// live, it opens the page unless it was asked to print the URL instead
-/// (C-3.5); after waiting for one that was starting, it opens nothing; and
+/// `--print-url` and `--browser` ask; beside a Gateway already
+/// live, it opens the page unless it was asked to print the URL instead;
+/// after waiting for one that was starting, it opens nothing; and
 /// it never opens a browser under `--login`.
-pub(crate) fn steps(launch: Launch, when: When) -> Steps {
+pub(in crate::startup) fn steps(launch: Launch, when: When) -> Steps {
     let open = match when {
         When::Serving => launch.browser,
         When::AlreadyLive => launch.browser || !launch.print_url,
@@ -96,12 +95,13 @@ fn print_line(line: &str) -> io::Result<()> {
 }
 
 /// Opens `url` in the default browser, detached from the Gateway so the
-/// browser stays open after it ([`super::detached`]). Test builds add it
+/// browser stays open after it (`gateway_platform::process`). Test builds add it
 /// to the record the tests read instead (see the module), and the program
 /// and arguments a release build would start for it to a second record.
 #[cfg(debug_assertions)]
-pub(crate) fn open(url: &str, places: &Places) -> Result<(), String> {
-    let (program, args) = super::detached::browser(url)?;
+pub(in crate::startup) fn open(url: &str, places: &Places) -> Result<(), String> {
+    let (program, args) =
+        gateway_platform::browser_command(url).map_err(|error| error.to_string())?;
     let command = std::iter::once(program.into_os_string())
         .chain(args)
         .map(|part| part.to_string_lossy().into_owned())
@@ -125,10 +125,10 @@ fn record(path: &std::path::Path, line: &str, places: &Places) -> Result<(), Str
 }
 
 /// Opens `url` in the default browser, detached from the Gateway so the
-/// browser stays open after it ([`super::detached`]).
+/// browser stays open after it (`gateway_platform::process`).
 #[cfg(not(debug_assertions))]
-pub(crate) fn open(url: &str, _: &Places) -> Result<(), String> {
-    super::detached::open_url(url)
+pub(in crate::startup) fn open(url: &str, _: &Places) -> Result<(), String> {
+    gateway_platform::open_url_detached(url).map_err(|error| error.to_string())
 }
 
 #[cfg(test)]

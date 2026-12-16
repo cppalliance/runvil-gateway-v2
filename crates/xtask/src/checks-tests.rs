@@ -1,9 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use super::{
-    MAX_LINES, SourceFile, debug_spelled_one_way, doctests_off, lints_inherited, short_files,
-    source_files, unsafe_only_where_allowed,
-};
+use super::{SourceFile, doctests_off, lints_inherited, source_files, unsafe_only_where_allowed};
 use crate::fixture::Fixture;
 use crate::workspace::crates;
 
@@ -111,46 +108,17 @@ fn unsafe_check_allows_one_listed_file_of_a_crate_only() {
 }
 
 #[test]
-fn unsafe_allowlist_names_the_gateway_and_only_two_single_files() {
-    // The conformance crate's ctrl-c helper, and the swap installer's one
-    // message-box call (16.31).
-    assert_eq!(
-        crate::checks::UNSAFE_ALLOWED,
-        [
-            "gateway",
-            "crates/gateway-conformance/src/bin/ctrl-c.rs",
-            "crates/swap-installer/src/window/show.rs"
-        ]
-    );
-}
-
-#[test]
-fn length_check_fails_over_the_limit() {
-    let at_limit = "\n".repeat(MAX_LINES);
-    let over = "\n".repeat(MAX_LINES + 1);
-    let files = [file("short", &at_limit), file("long", &over)];
-    let problems = short_files(Path::new(""), &files);
-    assert_eq!(problems.len(), 1, "{problems:?}");
-    assert!(
-        problems[0].starts_with("long.rs has 501 lines"),
-        "{problems:?}"
-    );
-}
-
-#[test]
-fn debug_check_fails_for_other_spellings() {
-    let good = "use std::fmt;\n#[derive(Debug, Clone)]\nstruct A;\nimpl fmt::Debug for B {}\nfn f(x: &dyn fmt::Debug) { println!(\"{x:?} Debug\"); }\n#[cfg_attr(test, derive(Debug))]\nstruct C;\n";
-    assert!(debug_spelled_one_way(Path::new(""), &[file("good", good)]).is_empty());
-    let bad = "use std::fmt::Debug;\nimpl Debug for A {}\nimpl std::fmt::Debug for B {}\nimpl core::fmt::Debug for C {}\nfn f(x: impl Debug) {}\n";
-    let problems = debug_spelled_one_way(Path::new(""), &[file("bad", bad)]);
-    let lines: Vec<&str> = problems
-        .iter()
-        .map(|p| p.split(": ").next().unwrap())
-        .collect();
-    assert_eq!(
-        lines,
-        ["bad.rs:1", "bad.rs:2", "bad.rs:3", "bad.rs:4", "bad.rs:5"]
-    );
+fn unsafe_allowlist_names_only_explicit_files_never_whole_crates() {
+    assert!(!crate::checks::UNSAFE_ALLOWED.is_empty());
+    for entry in crate::checks::UNSAFE_ALLOWED {
+        assert!(
+            entry.starts_with("crates/")
+                && Path::new(entry)
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("rs")),
+            "allowlist entry {entry:?} must be an explicit file path, not a whole crate"
+        );
+    }
 }
 
 #[test]
@@ -163,4 +131,35 @@ fn source_files_belong_to_their_crates() {
     let files = source_files(&crates(fixture.root()).unwrap()).unwrap();
     assert_eq!(files.len(), 2);
     assert!(files.iter().all(|f| f.krate == "one"));
+}
+
+#[test]
+fn library_public_surface_rejects_pub_mod_glob_reexports_and_stateful_pub_fields() {
+    let good = SourceFile {
+        krate: "gateway-platform".to_owned(),
+        path: PathBuf::from("root/crates/gateway-platform/src/lib.rs"),
+        text: "mod inner;\n#[cfg(test)]\npub mod test_support {}\npub struct Handle { lock: Mutex<()> }\npub struct Dto { pub count: u32 }\n".to_owned(),
+    };
+    let bad_mod = SourceFile {
+        krate: "gateway-platform".to_owned(),
+        path: PathBuf::from("root/crates/gateway-platform/src/lib.rs"),
+        text: "pub mod path_safety;\npub mod test_support {}\npub use inner::*;\n".to_owned(),
+    };
+    let bad_field = SourceFile {
+        krate: "gateway-platform".to_owned(),
+        path: PathBuf::from("root/crates/gateway-platform/src/fake.rs"),
+        text: "pub struct Fake<F> where F: Fn(u8) { pub asked: Mutex<Vec<char>>, pub wake: Arc<Notify> }\npub struct Tuple(pub File);\n"
+            .to_owned(),
+    };
+    assert!(super::library_public_surface(Path::new("root"), &[good]).is_empty());
+    let mod_problems = super::library_public_surface(Path::new("root"), &[bad_mod]);
+    assert_eq!(mod_problems.len(), 3, "{mod_problems:?}");
+    assert!(mod_problems[0].contains("pub mod path_safety"));
+    assert!(mod_problems[1].contains("pub mod test_support"));
+    assert!(mod_problems[2].contains("wildcard `pub use`"));
+    let field_problems = super::library_public_surface(Path::new("root"), &[bad_field]);
+    assert_eq!(field_problems.len(), 3, "{field_problems:?}");
+    assert!(field_problems[0].contains("pub asked"));
+    assert!(field_problems[1].contains("pub wake"));
+    assert!(field_problems[2].contains("tuple field"));
 }

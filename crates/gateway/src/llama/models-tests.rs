@@ -1,15 +1,20 @@
-use serde_json::{Value, json};
-
-use super::{DIED, Fields, Found, Listing, Models, State, Upstream};
-use crate::llama::template::Thinking;
-
+use super::DIED;
+use super::Fields;
+use super::Found;
+use super::Listing;
+use super::Models;
+use super::State;
+use super::Upstream;
+use crate::llama::template_check::Thinking;
+use serde_json::Value;
+use serde_json::json;
 fn listing(context: Option<u32>) -> Listing {
     Listing {
         context,
         thinking: Thinking::Switchable,
         own_limit: None,
         fields: Fields::default(),
-        file: crate::llama::models::FileFacts::default(),
+        file: super::FileFacts::default(),
     }
 }
 

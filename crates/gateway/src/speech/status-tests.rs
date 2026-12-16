@@ -1,16 +1,16 @@
+use super::Speech;
+use crate::http::AppState;
+use crate::http::tests::call;
+use crate::http::tests::gate;
+use axum::body::Body;
+use axum::extract::ConnectInfo;
+use axum::extract::Request;
+use serde_json::Value;
+use serde_json::json;
 use std::net::SocketAddr;
 use std::sync::Arc;
-
-use axum::body::Body;
-use axum::extract::{ConnectInfo, Request};
-use serde_json::{Value, json};
-
-use super::Speech;
-use crate::http::Gate;
-use crate::http::tests::{call, gate};
-
 /// `GET path`'s JSON from a program on this computer, with the key.
-async fn get(gate: &Arc<Gate>, path: &str) -> Value {
+async fn get(gate: &Arc<AppState>, path: &str) -> Value {
     let mut request = Request::get(path)
         .header("host", "127.0.0.1:8081")
         .header("authorization", "Bearer the-key")
@@ -27,9 +27,9 @@ async fn get(gate: &Arc<Gate>, path: &str) -> Value {
 }
 
 /// A Gateway whose profile chosen at start names the speech models `names`.
-fn with_speech(names: &[&str]) -> Arc<Gate> {
+fn with_speech(names: &[&str]) -> Arc<AppState> {
     let names = names.iter().map(|name| (*name).to_owned()).collect();
-    Arc::new(Gate {
+    Arc::new(AppState {
         speech: Arc::new(Speech::new(names)),
         ..gate(true)
     })
@@ -119,7 +119,7 @@ async fn s9_3_c5_1_a_ready_speech_model_s_entry_has_exactly_three_fields() {
 async fn s10_24_a_row_is_ready_for_a_listed_kind_and_provisioning_for_a_loading_one() {
     use crate::library::Library;
     use crate::llama::models::{Fields, FileFacts, Listing, ModelKind, Models, Upstream};
-    use crate::llama::template::Thinking;
+    use crate::llama::template_check::Thinking;
     use crate::settings::LocalModel;
     use crate::settings::online::{Online, OnlineModel};
 
@@ -150,7 +150,7 @@ async fn s10_24_a_row_is_ready_for_a_listed_kind_and_provisioning_for_a_loading_
     };
     assert!(models.ready("vectors", listing, upstream));
     models.loading("ranker");
-    let gate = Arc::new(Gate {
+    let gate = Arc::new(AppState {
         models,
         library,
         ..gate(true)
@@ -189,7 +189,7 @@ async fn s9_6_s9_3_a_ready_speech_model_is_found_by_the_single_model_route() {
 async fn s9_4_s10_24_status_models_leave_out_a_speech_id_a_local_model_has() {
     use crate::library::Library;
     use crate::llama::models::{Fields, FileFacts, Listing, Models, Upstream};
-    use crate::llama::template::Thinking;
+    use crate::llama::template_check::Thinking;
 
     let models = Models::new(["ears".to_owned()], 0);
     let library =
@@ -208,7 +208,7 @@ async fn s9_4_s10_24_status_models_leave_out_a_speech_id_a_local_model_has() {
         words: crate::llama::words::Cell::default(),
     };
     assert!(models.ready("ears", listing, upstream));
-    let gate = Arc::new(Gate {
+    let gate = Arc::new(AppState {
         models,
         library,
         speech: Arc::new(Speech::new(vec!["ears".to_owned(), "fast".to_owned()])),

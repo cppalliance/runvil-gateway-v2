@@ -4,14 +4,13 @@
 //! publishes in `<home>/.runvil/run/gateway.json`. The start-up order is in
 //! [`startup`].
 //!
-//! The test safeguard (R-41) is compiled in exactly when debug assertions are
+//! The test safeguard is compiled in exactly when debug assertions are
 //! on: every `cargo build`, `cargo test` and `cargo nextest run` build, so no
 //! test has to ask for it, and never `cargo build --release`, so users never
 //! get it. It runs before anything else.
 
 mod auth;
 mod chat;
-mod discovery;
 mod docs;
 mod download;
 mod downloads;
@@ -28,27 +27,21 @@ mod system;
 mod tunnel;
 mod web;
 
-// Cargo builds this executable alongside fuzz tests; link the coverage
-// runtime for that instrumented build as well as for the test target.
-#[cfg(fuzzing)]
-use bolero as _;
-
-use std::io::Write as _;
-use std::process::ExitCode;
-
-use discovery::InstanceLock;
-use startup::cli::{self, Asked, Launch};
+use gateway_platform::InstanceLock;
+use startup::cli;
+use startup::cli::Asked;
+use startup::cli::Launch;
 use startup::hand_off::When;
 use startup::places::Places;
 #[cfg(debug_assertions)]
 use startup::safeguard;
 use startup::second::Waited;
-
+use std::io::Write as _;
+use std::process::ExitCode;
 // `dirs` serves only the safeguard; naming it here keeps Cargo from calling
 // it unused in release builds.
 #[cfg(not(debug_assertions))]
 use dirs as _;
-
 #[cfg(all(test, not(debug_assertions)))]
 compile_error!("test builds need debug assertions on, so the test safeguard (R-41) is compiled in");
 
@@ -62,15 +55,16 @@ static SWAP_MARK: [u8; 64] = *b"runvil-gateway-v2 swap mark 5f0c9e2a-8b14-4d6e-a
 /// Program entry point.
 fn main() -> ExitCode {
     std::hint::black_box(&SWAP_MARK);
+    gateway_platform::Drives::enable_process_drives();
     let var = |name: &str| std::env::var_os(name);
     let command_line = cli::parse(std::env::args_os());
-    // `--scan-dir` folders are places too (S-1.5, R-41.3); a relative one is
+    // `--scan-dir` folders are places too; a relative one is
     // read from the working folder.
     let working_dir = std::env::current_dir().unwrap_or_default();
     let places = Places::from_env(var)
         .map(|places| places.with_scan_dir_args(command_line.scan_dirs(), working_dir));
     // The settings files the command line and the environment name are
-    // judged from their text before any file is looked at (R-41).
+    // judged from their text before any file is looked at.
     #[cfg(debug_assertions)]
     if let Err(refusal) = guard(&places, named_settings_files(&command_line)) {
         say(&refusal);
@@ -95,7 +89,7 @@ fn main() -> ExitCode {
         Asked::Serve(launch) => (launch, None),
         Asked::InstallLlama(options) => (Launch::default(), Some(options)),
         Asked::Diagnostics => {
-            // Needs no home folder (S-1.27; runvil-gateway#2).
+            // Needs no home folder.
             let without_home = places
                 .is_err()
                 .then(|| startup::diagnostics::config_without_home(config, var))
@@ -113,7 +107,7 @@ fn main() -> ExitCode {
         }
     };
     // The `.env` file may move the places (`HF_HOME`, say), so test builds
-    // check them again (R-41).
+    // check them again.
     #[cfg(debug_assertions)]
     if let Err(refusal) = guard(&Ok(places.clone()), Vec::new()) {
         say(&refusal);
@@ -125,7 +119,7 @@ fn main() -> ExitCode {
     // The lock comes before the log is touched (S-1.1 step 2, D-105): until
     // this launch holds it, lines go to standard error only.
     let lock = startup::claim(&places);
-    let sink = log::Sink::before_logging();
+    let sink = gateway_platform::Sink::before_logging();
     let (subscriber, warning) = sink.subscriber(std::env::var_os("RUST_LOG").as_deref());
     #[expect(
         clippy::disallowed_methods,
@@ -152,15 +146,18 @@ fn main() -> ExitCode {
             second_launch(&places, &sink, &notes, (launch, profile))
         }
         Err(error) => {
-            tracing::error!("runvil-gateway failed: {}", startup::causes(&error));
+            tracing::error!(
+                "runvil-gateway failed: {}",
+                gateway_platform::causes(&error)
+            );
             ExitCode::FAILURE
         }
     }
 }
 
-/// Loads the `.env` file beside the settings file into the environment
-/// (S-2.3): a variable already set wins. Its unreadable lines are reported
-/// when the settings are read ([`startup::config_file::read_settings`]).
+/// Loads the `.env` file beside the settings file into the environment:
+/// a variable already set wins. Its unreadable lines are reported when the
+/// settings are read (`startup::config_file`).
 /// Gives the places worked out again from the environment, the settings
 /// file (and the places passed over choosing it) and the `--scan-dir`
 /// folders kept.
@@ -193,7 +190,7 @@ fn set_variable(name: &str, value: &str) {
     unsafe { std::env::set_var(name, value) };
 }
 
-/// The test safeguard (R-41) over every place in `places` and `extra`: the
+/// The test safeguard over every place in `places` and `extra`: the
 /// refusal's text when one is not inside the temporary folder.
 ///
 /// With no home folder no place under it can be worked out, so only `extra`
@@ -215,7 +212,7 @@ fn guard(
         .map_err(|refusal| refusal.to_string())
 }
 
-/// The settings files `--config` and `RUNVIL_GATEWAY_CONFIG` name (C-12.1).
+/// The settings files `--config` and `RUNVIL_GATEWAY_CONFIG` name.
 #[cfg(debug_assertions)]
 fn named_settings_files(command_line: &cli::CommandLine) -> Vec<startup::places::Place> {
     let variable = std::env::var_os(startup::config_file::VARIABLE)
@@ -231,17 +228,17 @@ fn named_settings_files(command_line: &cli::CommandLine) -> Vec<startup::places:
     flag.into_iter().chain(variable).collect()
 }
 
-/// The install command (S-1.6): its lines on standard output only, never
-/// in the log, and no instance lock (OVERNIGHT-DECISIONS.md 169, 172).
+/// The install command: its lines on standard output only, never
+/// in the log, and no instance lock.
 fn install_llama(places: &Places, options: &cli::Install) -> ExitCode {
     #[expect(
         clippy::disallowed_methods,
         reason = "the program's entry point installs the one log subscriber"
     )]
-    if tracing::subscriber::set_global_default(log::plain_lines()).is_err() {
+    if tracing::subscriber::set_global_default(gateway_platform::plain_lines()).is_err() {
         say(&format!("{}: logging could not be started", cli::PROGRAM));
     }
-    llama::command::run(places, options)
+    llama::run(places, options)
 }
 
 /// Writes `line` to standard error. A failure is ignored: standard error
@@ -256,10 +253,10 @@ fn say(line: &str) {
 /// `gateway.json`, hands over its Settings page and exits 0, or serves if
 /// the lock comes free first, starting its log then (with `notes`)
 /// (C-3.5, [`startup::second`]). Until then its lines go to standard error
-/// only, never into the holder's log (S-1.1, D-105).
+/// only, never into the holder's log.
 fn second_launch(
     places: &Places,
-    sink: &log::Sink,
+    sink: &gateway_platform::Sink,
     notes: &[String],
     (launch, profile): (Launch, Option<String>),
 ) -> ExitCode {
@@ -294,14 +291,14 @@ fn second_launch(
         Ok(Waited::Live { live, at_once }) => {
             tracing::info!(
                 "the Gateway on port {} is live; this launch does not serve",
-                live.port
+                live.port()
             );
             let when = if at_once {
                 When::AlreadyLive
             } else {
                 When::CameLive
             };
-            startup::hand_off::hand_off(launch, when, live.port, &live.api_key, places);
+            startup::hand_off::hand_off(launch, when, live.port(), live.api_key(), places);
             ExitCode::SUCCESS
         }
         Ok(Waited::TimedOut) => {

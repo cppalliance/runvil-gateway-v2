@@ -1,4 +1,4 @@
-//! The route registry's rules (R-25; PLAN-MVP2.md, milestone 4.1), in the
+//! The route registry's rules (R-25.1), in the
 //! `gateway` crate's `src` folder. The areas are the modules `main.rs`
 //! declares; `http` is one of them for its own route (`/health`).
 //!
@@ -8,7 +8,7 @@
 //!   `<area>::`, in a `{…}` group, and it neither glob-imports the crate
 //!   root nor gives it another name (`crate as`, `super as`,
 //!   `extern crate`).
-//! - Its one exception is `http/gate.rs`, the shared state that holds each
+//! - Its one exception is `http/state.rs`, the shared state that holds each
 //!   area's service: it may name areas, but re-exports nothing
 //!   (`pub use`) and has no route path.
 //! - A route or refused path is signed up (`distributed_slice(ROUTES)`,
@@ -33,7 +33,7 @@ use crate::workspace::{read, rust_files, shown};
 pub(crate) const SLICES: &[&str] = &["ROUTES", "REFUSED_PATHS"];
 
 /// The one file of `http` that may name areas, relative to `src`.
-pub(crate) const SHARED_STATE: &str = "http/gate.rs";
+pub(crate) const SHARED_STATE: &str = "http/state.rs";
 
 /// The file a route is signed up in.
 pub(crate) const ROUTES_FILE: &str = "routes.rs";
@@ -392,10 +392,10 @@ fn own_handlers(name: &str, found: &[Token], depth: usize, area: &str, problems:
     }
 }
 
-/// `http/gate.rs` doing more than holding the areas' services.
+/// `http/state.rs` doing more than holding the areas' services.
 fn only_holds_services(name: &str, code: &Code, problems: &mut Vec<String>) {
     let found = &code.tokens;
-    let rule = "it may name areas only to hold their services in `Gate`";
+    let rule = "it may name areas only to hold their services in `AppState`";
     for (at, token) in found.iter().enumerate() {
         let Token::Ident(word, line) = token else {
             continue;

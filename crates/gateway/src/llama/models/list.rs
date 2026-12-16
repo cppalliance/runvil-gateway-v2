@@ -1,45 +1,48 @@
-//! What `GET /v1/models` lists (S-9.1, S-9.2, S-9.4, S-9.5, C-5.1, C-5.2):
-//! the ready models with a known context, each under its public name
-//! (S-9.9), in the library's order (the `[[local_model]]` entries in the
+//! What `GET /v1/models` lists:
+//! the ready models with a known context, each under its public name,
+//! in the library's order (the `[[local_model]]` entries in the
 //! file's order, then the other local models, S-9.7), with its entry's own
-//! fields and what its file said ([`super::fields`]); then the online
-//! models in `[[model]]` order (S-9.3, S-16.3); then the ready speech
-//! models (S-9.3); then one entry per alias whose model is listed, a copy
-//! of its model's with `alias_for` (S-9.4).
-//! A Hugging Face repo's preferred quant (S-9.14) is also listed under the
-//! repo's plain name `org/repo`, right after its own entry (S-9.22).
+//! fields and what its file said (`super::fields`); then the online
+//! models in `[[model]]` order; then the ready speech
+//! models; then one entry per alias whose model is listed, a copy
+//! of its model's with `alias_for`.
+//! A Hugging Face repo's preferred quant is also listed under the
+//! repo's plain name `org/repo`, right after its own entry.
 //! No two entries share an `id`: only the model a request naming it
 //! reaches keeps it ([`crate::library::names::Matcher`]), and an alias
 //! wins over a file's public name. Nothing is read from disk.
 
-use std::sync::PoisonError;
-use std::sync::atomic::Ordering;
-
+use crate::library::hide::public_name;
+use crate::library::names::Forms;
+use crate::library::names::Matcher;
+use crate::library::names::Reached;
+use crate::library::names::repo_of;
+use crate::llama::models::Listing;
+use crate::llama::models::Models;
+use crate::llama::models::State;
+use crate::llama::template_check::Thinking;
+use crate::settings::Alias;
+use crate::settings::online::OnlineModel;
 use schemars::JsonSchema;
 use serde::Serialize;
-use serde_json::{Map, Value};
-
-use super::{Listing, Models, State};
-use crate::library::hide::public_name;
-use crate::library::names::{Forms, Matcher, Reached, repo_of};
-use crate::llama::template::Thinking;
-use crate::settings::alias::Alias;
-use crate::settings::online::OnlineModel;
-
+use serde_json::Map;
+use serde_json::Value;
+use std::sync::PoisonError;
+use std::sync::atomic::Ordering;
 /// Above this many bytes the list leaves out the fields beyond the
-/// contract's (S-9.5).
+/// contract's.
 const EXTRAS_LIMIT: usize = 48 * 1024;
 
-/// The most Workshop's discovery proof reads of the list (C-2.2, S-9.5).
+/// The most Workshop's discovery proof reads of the list.
 const DISCOVERY_LIMIT: usize = 65_536;
 
 /// One entry of the list, in S-9.2's order.
 #[derive(JsonSchema)]
 #[schemars(rename = "ModelListEntry")]
 #[derive(Serialize)]
-pub(crate) struct ListEntry<'a> {
+pub(in crate::llama) struct ListEntry<'a> {
     /// The model's name, or the public name of a model named by its
-    /// file's location (S-9.9).
+    /// file's location.
     id: &'a str,
     object: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -62,26 +65,26 @@ pub(crate) struct ListEntry<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(with = "f64")]
     default_temperature: Option<f64>,
-    /// Its quant (S-9.16); left out when not known, or in a list over
-    /// 48 KiB (S-9.5).
+    /// Its quant; left out when not known, or in a list over
+    /// 48 KiB.
     #[serde(skip_serializing_if = "Option::is_none")]
     quant: Option<&'a str>,
     /// The context length in its file's header; left out when not known,
-    /// or in a list over 48 KiB (S-9.5).
+    /// or in a list over 48 KiB.
     #[serde(skip_serializing_if = "Option::is_none")]
     native_context: Option<u64>,
-    /// For an alias's entry (S-9.4): the `id` of the model it names, as
-    /// listed; left out of other entries, and in a list over 48 KiB (S-9.5).
+    /// For an alias's entry: the `id` of the model it names, as
+    /// listed; left out of other entries, and in a list over 48 KiB.
     #[serde(skip_serializing_if = "Option::is_none")]
     alias_for: Option<&'a str>,
 }
 
-/// An online model's entry (S-9.3): its `[[model]]` entry's fields, with
+/// An online model's entry: its `[[model]]` entry's fields, with
 /// the capability fields it sets.
 #[derive(JsonSchema)]
 #[schemars(rename = "OnlineModelListEntry")]
 #[derive(Serialize)]
-pub(crate) struct OnlineEntry<'a> {
+pub(in crate::llama) struct OnlineEntry<'a> {
     id: &'a str,
     object: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -100,18 +103,18 @@ pub(crate) struct OnlineEntry<'a> {
     /// `adaptive_thinking`, `voices` and `provider`, those set.
     #[serde(flatten)]
     capabilities: &'a Map<String, Value>,
-    /// For an alias's entry (S-9.4): the online model it names; left out
-    /// of other entries, and in a list over 48 KiB (S-9.5).
+    /// For an alias's entry: the online model it names; left out
+    /// of other entries, and in a list over 48 KiB.
     #[serde(skip_serializing_if = "Option::is_none")]
     alias_for: Option<&'a str>,
 }
 
-/// A live-transcription model's entry (S-9.3, C-5.1): exactly these three
-/// fields, with no `context`, so the Harness client skips it (C-5.2).
+/// A live-transcription model's entry: exactly these three
+/// fields, with no `context`, so the Harness client skips it.
 #[derive(JsonSchema)]
 #[schemars(rename = "SpeechModelListEntry")]
 #[derive(Serialize)]
-pub(crate) struct SpeechEntry<'a> {
+pub(in crate::llama) struct SpeechEntry<'a> {
     id: &'a str,
     object: &'static str,
     /// Always `transcription`.
@@ -124,7 +127,7 @@ pub(crate) struct SpeechEntry<'a> {
 #[schemars(rename = "AnyModelListEntry")]
 #[derive(Serialize)]
 #[serde(untagged)]
-pub(crate) enum Entry<'a> {
+pub(in crate::llama) enum AnyListEntry<'a> {
     /// A local model.
     Local(ListEntry<'a>),
     /// An online model.
@@ -133,24 +136,24 @@ pub(crate) enum Entry<'a> {
     Speech(SpeechEntry<'a>),
 }
 
-/// The model list (C-5.1).
+/// The model list.
 #[derive(JsonSchema)]
 #[schemars(rename = "ModelList")]
 #[derive(Serialize)]
 pub(crate) struct List<'a> {
     object: &'static str,
-    data: Vec<Entry<'a>>,
+    data: Vec<AnyListEntry<'a>>,
 }
 
 /// A listed local model: its `id`, its context and its listing.
 pub(super) type Shown = (String, u32, Listing);
 
 /// A listed local entry: the model's own name and what is shown. Its `id`
-/// is the model's public name, or, for a repo's plain-name entry (S-9.22),
+/// is the model's public name, or, for a repo's plain-name entry,
 /// `org/repo`.
-pub(super) type Row = (String, Shown);
+pub(super) type ListedRow = (String, Shown);
 
-/// The model entry an alias's entry copies (S-9.4).
+/// The model entry an alias's entry copies.
 enum Of {
     /// A local model's, under its own name, with its context and listing.
     Local(Shown),
@@ -158,7 +161,7 @@ enum Of {
     Online(usize),
 }
 
-/// An alias's entry (S-9.4): the alias's name, the listed `id` of its
+/// An alias's entry: the alias's name, the listed `id` of its
 /// model, and the entry it copies.
 pub(super) struct Aliased {
     pub(super) name: String,
@@ -189,7 +192,7 @@ impl Models {
         ready
     }
 
-    /// What the list holds (S-9.1, S-9.4): each ready model under its
+    /// What the list holds: each ready model under its
     /// public name, in order, one entry per `id`: only the model a request
     /// naming that `id` reaches, not by an alias, keeps it ([`Matcher`],
     /// S-9.10), so a file's public name another model has as its own name,
@@ -201,20 +204,14 @@ impl Models {
         order: &[String],
         online: &[OnlineModel],
         aliases: &[Alias],
-    ) -> (Vec<Row>, Vec<Aliased>) {
+    ) -> (Vec<ListedRow>, Vec<Aliased>) {
         let ready = self.ready_in(order);
         let (local, online_names) = self.names_in(order, online, &ready);
         let loaded = |name: &str| self.is_ready(name);
-        let matcher = Matcher {
-            local: &local,
-            online: &online_names,
-            aliases,
-            loaded: &loaded,
-            code: &|_| None,
-            forgiving: None,
-        };
-        let mut shown: Vec<Row> = Vec::new();
-        let reaches = |id: &str, name: &str, shown: &[Row]| {
+        let no_code = |_: &str| None;
+        let matcher = Matcher::new(&local, &online_names, aliases, &loaded, &no_code);
+        let mut shown: Vec<ListedRow> = Vec::new();
+        let reaches = |id: &str, name: &str, shown: &[ListedRow]| {
             matcher.alias(id).is_none()
                 && matcher.reach(id, Forms::Aliases) == Reached::Local(name.to_owned())
                 && !shown.iter().any(|(_, (other, _, _))| other == id)
@@ -280,8 +277,8 @@ impl Models {
         (local, online_names)
     }
 
-    /// What `GET /v1/models` lists now, as `/admin/status` needs it
-    /// (S-10.24), with the library's order `order`, the online models
+    /// What `GET /v1/models` lists now, as `/admin/status` needs it,
+    /// with the library's order `order`, the online models
     /// `online`, the aliases `aliases` and the ready speech models
     /// `speech`: the `id`s of the local models' own entries (not a repo's
     /// plain-name entry, S-9.22, nor an alias's) and of the speech models,
@@ -309,7 +306,7 @@ impl Models {
         (ids, kinds)
     }
 
-    /// Every local model a request could name (S-4.1, S-9.10): the
+    /// Every local model a request could name: the
     /// library's order `order`, then the other models the states know.
     pub(crate) fn known_in(&self, order: &[String]) -> Vec<String> {
         let mut known = order.to_vec();
@@ -335,12 +332,12 @@ impl Models {
             .unwrap_or_default()
     }
 
-    /// The body of `GET /v1/models` (C-5.1, S-9.1 to S-9.4): the local
+    /// The body of `GET /v1/models`: the local
     /// models in the library's order `order`, then the online models
     /// `online`, then the ready speech models `speech` whose `id` no other
-    /// entry has (S-9.3, S-9.4); the extra fields left out when it would be
+    /// entry has; the extra fields left out when it would be
     /// over 48 KiB, and a warning, once per start, when it is still over
-    /// 64 KiB (S-9.5); or why it could not be built.
+    /// 64 KiB; or why it could not be built.
     pub(crate) fn list_with(
         &self,
         online: &[OnlineModel],
@@ -369,7 +366,7 @@ impl Models {
                 })
             });
             let speech = speech.iter().map(|id| {
-                Entry::Speech(SpeechEntry {
+                AnyListEntry::Speech(SpeechEntry {
                     id: id.as_str(),
                     object: "model",
                     kind: "transcription",
@@ -397,8 +394,8 @@ impl Models {
         Ok(small)
     }
 
-    /// A local model's entry under `id` (S-9.2), with its context and
-    /// listing; `extras` keeps the fields beyond the contract's (S-9.5),
+    /// A local model's entry under `id`, with its context and
+    /// listing; `extras` keeps the fields beyond the contract's,
     /// `alias_for` among them.
     fn local_entry<'a>(
         &self,
@@ -406,9 +403,9 @@ impl Models {
         (context, listing): (u32, &'a Listing),
         extras: bool,
         alias_for: Option<&'a str>,
-    ) -> Entry<'a> {
+    ) -> AnyListEntry<'a> {
         let fields = &listing.fields;
-        Entry::Local(ListEntry {
+        AnyListEntry::Local(ListEntry {
             id,
             object: "model",
             created: extras.then_some(self.0.created),
@@ -417,7 +414,6 @@ impl Models {
             description: &fields.description,
             context,
             thinking: listing.thinking,
-            // Pictures are not built yet (feature 19).
             images: false,
             parallel_tool_calls: fields.parallel_tool_calls(),
             max_output: fields.max_output,
@@ -428,15 +424,15 @@ impl Models {
         })
     }
 
-    /// An online model's entry under `id` (S-9.3), as [`Self::local_entry`].
+    /// An online model's entry under `id`, as [`Self::local_entry`].
     fn online_entry<'a>(
         &self,
         id: &'a str,
         model: &'a OnlineModel,
         extras: bool,
         alias_for: Option<&'a str>,
-    ) -> Entry<'a> {
-        Entry::Online(OnlineEntry {
+    ) -> AnyListEntry<'a> {
+        AnyListEntry::Online(OnlineEntry {
             id,
             object: "model",
             created: extras.then_some(self.0.created),
@@ -451,7 +447,7 @@ impl Models {
     }
 
     /// Warns that the list is `size` bytes, over what the discovery proof
-    /// reads, unless that was already done since start (S-9.5); whether it
+    /// reads, unless that was already done since start; whether it
     /// warned now.
     pub(crate) fn warn_once(&self, size: usize) -> bool {
         if self.0.warned.swap(true, Ordering::Relaxed) {
@@ -464,12 +460,12 @@ impl Models {
     }
 }
 
-/// The ready speech models of `speech` the list shows (S-9.3): each once,
+/// The ready speech models of `speech` the list shows: each once,
 /// and none whose `id` a local, online or alias entry already has (S-9.4,
 /// C-5.2).
 fn speech_shown<'s>(
     speech: &'s [String],
-    rows: &[Row],
+    rows: &[ListedRow],
     online: &[OnlineModel],
     copies: &[Aliased],
 ) -> Vec<&'s String> {
@@ -495,6 +491,328 @@ fn place(order: &[String], name: &str) -> usize {
         .unwrap_or(usize::MAX)
 }
 
+use crate::settings::LocalModel;
+/// What a local model is for: the entry's `kind`, else `chat`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum ModelKind {
+    /// A chat model.
+    #[default]
+    Chat,
+    /// An embedding model.
+    Embedding,
+    /// A classifier (section 15).
+    Classifier,
+}
+
+impl ModelKind {
+    /// The kind `written` names (already checked, S-9.2); `chat` when left
+    /// out.
+    pub(crate) fn of(written: Option<&str>) -> Self {
+        match written {
+            Some("embedding") => Self::Embedding,
+            Some("classifier") => Self::Classifier,
+            _ => Self::Chat,
+        }
+    }
+
+    /// Its name in the list.
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Chat => "chat",
+            Self::Embedding => "embedding",
+            Self::Classifier => "classifier",
+        }
+    }
+
+    /// Whether models of this kind never think (S-6.21: embedding and
+    /// rerank models).
+    pub(crate) fn never_thinks(self) -> bool {
+        matches!(self, Self::Embedding | Self::Classifier)
+    }
+}
+
+pub(crate) use gateway_library::FileFacts;
+
+/// A local model's list fields from its entry.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct Fields {
+    /// `kind`.
+    pub(crate) kind: ModelKind,
+    /// `description`; `""` when the entry sets none.
+    pub(crate) description: String,
+    /// The entry's own `parallel_tool_calls`; `None` when it sets none.
+    /// Listed as [`Fields::parallel_tool_calls`] says; a chat with tools
+    /// sends it when the caller does not say.
+    pub(crate) parallel_tool_calls: Option<bool>,
+    /// `max_output`, listed only when set.
+    pub(crate) max_output: Option<u64>,
+    /// `default_temperature`, listed only when set.
+    pub(crate) default_temperature: Option<f64>,
+}
+
+impl Fields {
+    /// The list fields `model`'s entry gives; without a `kind` key, an
+    /// `embedding` model by its file is listed as one.
+    pub(crate) fn of(model: &LocalModel, embedding: bool) -> Self {
+        let kind = match model.kind.as_deref() {
+            None if embedding => ModelKind::Embedding,
+            written => ModelKind::of(written),
+        };
+        Self {
+            kind,
+            description: model.description.clone().unwrap_or_default(),
+            parallel_tool_calls: model.parallel_tool_calls,
+            max_output: model.max_output,
+            default_temperature: model.default_temperature,
+        }
+    }
+
+    /// `parallel_tool_calls` in the list: the entry's key;
+    /// when not set, `true` for a `chat` model and `false` for an
+    /// `embedding` or `classifier` model, which makes no tool calls.
+    pub(crate) fn parallel_tool_calls(&self) -> bool {
+        self.parallel_tool_calls
+            .unwrap_or(self.kind == ModelKind::Chat)
+    }
+}
+
+/// `GET /models`'s answer.
+#[derive(Debug, Serialize, JsonSchema)]
+#[schemars(rename = "RouterModelList")]
+pub(crate) struct RouterList {
+    /// Always `list`.
+    object: &'static str,
+    /// Every local model the Gateway knows, loaded or not.
+    data: Vec<RouterModel>,
+}
+
+/// One local model of `GET /models`.
+#[derive(Debug, Serialize, JsonSchema)]
+#[schemars(rename = "RouterModel")]
+pub(in crate::llama) struct RouterModel {
+    /// The model's public name.
+    id: String,
+    /// Always `model`.
+    object: &'static str,
+    /// Its state.
+    status: RouterStatus,
+}
+
+/// A model's state as llama-server's router gives it.
+#[derive(Debug, Serialize, JsonSchema)]
+#[schemars(rename = "RouterModelStatus")]
+pub(in crate::llama) struct RouterStatus {
+    /// `loaded` (ready), `loading` (loading or downloading), `failed` or
+    /// `unloaded`.
+    value: &'static str,
+}
+
+/// The router's word for `state`; a model with no state yet is
+/// `unloaded`.
+fn router_value(state: Option<State>) -> &'static str {
+    match state {
+        Some(State::Ready) => "loaded",
+        Some(State::Loading | State::Downloading) => "loading",
+        Some(State::Failed) => "failed",
+        Some(State::Unloaded) | None => "unloaded",
+    }
+}
+
+impl Models {
+    /// `GET /models`'s answer: every local model a request could
+    /// name, in the library's order `order` then the others the states
+    /// know, each by its public name with its state. Each name is listed
+    /// once, for the model it reaches, as `GET /v1/models` lists them:
+    /// an exact name first, then
+    /// of several files with one public name the loaded one, else the
+    /// first.
+    pub(in crate::llama) fn router_list(&self, order: &[String]) -> RouterList {
+        let local = self.known_in(order);
+        let loaded = |name: &str| self.is_ready(name);
+        let no_code = |_: &str| None;
+        let matcher = Matcher::new(&local, &[], &[], &loaded, &no_code);
+        let mut data: Vec<RouterModel> = Vec::new();
+        for name in &local {
+            let id = public_name(name);
+            let reached = matcher.reach(&id, Forms::Plain) == Reached::Local(name.clone());
+            if !reached || data.iter().any(|row| row.id == id) {
+                continue;
+            }
+            data.push(RouterModel {
+                id,
+                object: "model",
+                status: RouterStatus {
+                    value: router_value(self.state(name).map(|(state, _)| state)),
+                },
+            });
+        }
+        RouterList {
+            object: "list",
+            data,
+        }
+    }
+
+    /// `/health`'s `models`, each its public name and its state:
+    /// the `[[local_model]]` entries `entries`, in the file's order, then
+    /// every other local model whose state is not `unloaded`.
+    pub(crate) fn health_models(&self, entries: &[String]) -> Vec<(String, &'static str)> {
+        let state = |name: &str| self.state(name).map_or(State::Unloaded, |(state, _)| state);
+        let configured = entries.iter().map(|name| (name.clone(), state(name)));
+        let others = self
+            .names()
+            .into_iter()
+            .filter(|name| !entries.contains(name))
+            .map(|name| {
+                let state = state(&name);
+                (name, state)
+            })
+            .filter(|(_, state)| *state != State::Unloaded);
+        configured
+            .chain(others)
+            .map(|(name, state)| (public_name(&name), state.name()))
+            .collect()
+    }
+}
+
+use crate::llama::models::Entry;
+/// One model's entry as the Gateway holds it, before names and paths are
+/// hidden from the caller.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Row {
+    /// Its state.
+    pub(crate) state: State,
+    /// Its last failure.
+    pub(crate) error: Option<String>,
+    /// Its model server runs and it is `ready`.
+    pub(crate) loaded: bool,
+    /// Its model server's process id, once started.
+    pub(crate) pid: Option<u32>,
+    /// Requests in progress on it.
+    pub(crate) in_progress: usize,
+    /// Whole seconds since it was last used.
+    pub(crate) idle_seconds: u64,
+    /// How many times its model server was started again after dying.
+    pub(crate) restarts: u32,
+    /// `bytes_loaded`.
+    pub(crate) bytes_loaded: u64,
+    /// `bytes_total`.
+    pub(crate) bytes_total: u64,
+    /// Its request slots: its `parallel` when it was loaded with one, else
+    /// 1; `None` until its first load.
+    pub(crate) slots: Option<u32>,
+    /// The slots in use: the requests in progress, at most the slots,
+    /// until the waiting lines exist.
+    pub(crate) running: Option<usize>,
+    /// The requests waiting in its line: none until the lines exist.
+    pub(crate) waiting: Option<usize>,
+    /// The context its model server runs with, while ready.
+    pub(crate) context: Option<u32>,
+    /// The load report's warning.
+    pub(crate) memory_warning: Option<String>,
+    /// Why it runs on the processor.
+    pub(crate) cpu_fallback: Option<&'static str>,
+}
+
+/// `entry`'s row; its `context`, `memory_warning` and `cpu_fallback` are
+/// filled in by [`Models::status_row`].
+fn row_of(entry: &Entry) -> Row {
+    let (bytes_loaded, bytes_total) = match entry.state {
+        State::Downloading => entry.download.unwrap_or((0, 0)),
+        _ => entry.bytes,
+    };
+    let slots = entry
+        .launched
+        .as_ref()
+        .map(crate::llama::models::Launched::slots);
+    Row {
+        state: entry.state,
+        error: entry.error.clone(),
+        loaded: entry.state == State::Ready && entry.upstream.is_some(),
+        pid: entry.server.as_ref().map(|server| server.pid()),
+        in_progress: entry.in_progress,
+        idle_seconds: entry.last_used.elapsed().as_secs(),
+        restarts: entry.restarts,
+        bytes_loaded,
+        bytes_total,
+        slots,
+        running: slots.map(|slots| {
+            entry
+                .in_progress
+                .min(usize::try_from(slots).unwrap_or(usize::MAX))
+        }),
+        waiting: slots.map(|_| 0),
+        context: None,
+        memory_warning: None,
+        cpu_fallback: None,
+    }
+}
+
+impl Models {
+    /// `name`'s row; a name the states do not know reads as a model never
+    /// loaded.
+    pub(crate) fn status_row(&self, name: &str) -> Row {
+        let row = self.read(|entries| {
+            let entry = entries.iter().find(|entry| entry.name == name)?;
+            Some(row_of(entry))
+        });
+        let mut row = row.unwrap_or_else(|| row_of(&Entry::new(name.to_owned())));
+        row.context = self.context(name);
+        row.memory_warning = self.memory_warning(name);
+        row.cpu_fallback = self
+            .cpu_fallback(name)
+            .map(crate::llama::fallback::Reason::name);
+        row
+    }
+
+    /// The known models not `unloaded` and not among `entries`, in the
+    /// states' order: the models `local_models` lists after the
+    /// `[[local_model]]` entries.
+    pub(crate) fn not_unloaded_beside(&self, entries: &[String]) -> Vec<String> {
+        self.read(|all| {
+            all.iter()
+                .filter(|entry| {
+                    !entry.removed
+                        && entry.state != State::Unloaded
+                        && !entries.contains(&entry.name)
+                })
+                .map(|entry| entry.name.clone())
+                .collect()
+        })
+    }
+
+    /// How many model servers are running now (`local_children`,
+    /// S-10.24): started and not exited.
+    pub(crate) fn live_servers(&self) -> usize {
+        let entries = self
+            .0
+            .entries
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        entries
+            .iter()
+            .filter_map(|entry| entry.server.as_ref())
+            .filter(|server| server.exited().is_none())
+            .count()
+    }
+
+    /// The Gateway's start time in Unix seconds.
+    pub(crate) fn started_at(&self) -> u64 {
+        self.0.created
+    }
+}
+
 #[cfg(test)]
 #[path = "list-tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "list-fields-tests.rs"]
+mod fields_tests;
+
+#[cfg(test)]
+#[path = "list-router-tests.rs"]
+mod router_tests;
+
+#[cfg(test)]
+#[path = "list-status-tests.rs"]
+mod status_tests;

@@ -6,7 +6,7 @@
 //! working. Off loopback, where only these names and the address a request
 //! arrived at earn anything, is tested inside only
 //! (`http-own-names-tests.rs`): an outside test would listen where other
-//! computers can reach it (OVERNIGHT-DECISIONS.md 146).
+//! computers can reach it.
 
 use gateway_conformance::http::exchange;
 

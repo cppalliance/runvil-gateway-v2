@@ -7,29 +7,31 @@
 //! `tunnel::tries`): the tests that send many refused requests give each a
 //! caller of its own (`CF-Connecting-IP`).
 
+use super::Listener;
+use super::Served;
+use super::respond;
+use super::tests::gate;
+use super::tests::real_table;
+use axum::body::Body;
+use axum::extract::ConnectInfo;
+use axum::extract::Request;
+use axum::http::StatusCode;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
-
-use axum::body::Body;
-use axum::extract::{ConnectInfo, Request};
-use axum::http::StatusCode;
-
-use super::tests::{gate, real_table};
-use super::{Listener, Served, respond};
-
 const ADDRESS: &str = "https://calm-river.trycloudflare.com";
 const NAME: &str = "calm-river.trycloudflare.com";
 
 /// The main listener and the public one, sharing one Gateway whose tunnel
 /// runs at [`ADDRESS`] when `running`.
 fn listeners(running: bool) -> (Served, Served) {
-    let gate = Arc::new(gate(true));
+    let state = Arc::new(gate(true));
     if running {
-        gate.tunnel.running_for_tests(ADDRESS);
+        state.tunnel.running_for_tests(ADDRESS);
     }
     let served = |listener| Served {
-        gate: Arc::clone(&gate),
+        policy: Arc::clone(&state.policy),
+        state: Arc::clone(&state),
         table: real_table(),
         listener,
     };
@@ -214,7 +216,7 @@ async fn s3_18_the_public_address_passes_the_cross_site_check_while_it_runs() {
 async fn s3_22_without_the_key_every_path_and_method_is_refused_first() {
     let (_, public) = listeners(true);
     let listed = "http://app.example:3000";
-    public.gate.allowed_sites.set(&[listed.to_owned()]);
+    public.policy.allowed_sites.set(&[listed.to_owned()]);
     let preflight = [
         ("origin", listed),
         ("access-control-request-method", "POST"),
@@ -331,17 +333,16 @@ async fn d620_five_wrong_keys_lock_the_address_before_its_key_is_looked_at() {
 
 #[tokio::test]
 async fn d620_a_valid_key_resets_the_count_and_a_scope_refusal_is_not_a_failure() {
-    use crate::auth::named_keys::{KeyScope, NamedKeys};
+    use gateway_secrets::{KeyScope, NamedKeys};
     let scratch = crate::llama::scratch::Scratch::new("d620_scope_refusal_not_a_failure");
     let keys = NamedKeys::load(scratch.join("api-keys.toml"));
     let reader = keys.create("reader", KeyScope::Read, None).unwrap();
     let reader = format!("Bearer {}", reader.key.as_str());
-    let mut gate = super::tests::gate(true);
-    gate.named_keys = Arc::new(keys);
-    let gate = Arc::new(gate);
-    gate.tunnel.running_for_tests(ADDRESS);
+    let state = Arc::new(super::tests::gate_with(8081, true, true, Arc::new(keys)));
+    state.tunnel.running_for_tests(ADDRESS);
     let public = Served {
-        gate: Arc::clone(&gate),
+        policy: Arc::clone(&state.policy),
+        state: Arc::clone(&state),
         table: real_table(),
         listener: Listener::Public,
     };
@@ -374,7 +375,7 @@ async fn d620_a_valid_key_resets_the_count_and_a_scope_refusal_is_not_a_failure(
     assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
     // The reader's last use is saved in the background: wait for it before
     // the folder goes.
-    assert!(gate.named_keys.wait_for_saves(Duration::from_secs(10)));
+    assert!(state.named_keys().wait_for_saves(Duration::from_secs(10)));
 }
 
 #[tokio::test]
@@ -405,8 +406,8 @@ async fn d620_stopping_the_public_address_forgets_every_lock() {
     }
     let response = models_from(&public, "203.0.113.7", "the-key").await;
     assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
-    public.gate.tunnel.stop();
-    public.gate.tunnel.running_for_tests(ADDRESS);
+    public.state.tunnel.stop();
+    public.state.tunnel.running_for_tests(ADDRESS);
     let response = models_from(&public, "203.0.113.7", "the-key").await;
     assert_eq!(response.status(), StatusCode::OK);
 }

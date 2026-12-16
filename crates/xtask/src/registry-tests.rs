@@ -9,22 +9,22 @@ const GOOD: &[(&str, &str)] = &[
     ("main.rs", MAIN),
     (
         "http.rs",
-        "mod gate;\npub(crate) mod registry;\nmod routes;\nuse registry::{ROUTES, Table};\nuse crate::http::gate::Gate;\n\
+        "mod state;\npub(crate) mod registry;\nmod routes;\nuse registry::{ROUTES, Table};\nuse crate::http::state::AppState;\n\
          use self::registry::Route;\nuse self::registry::{self as reg};\nuse super::http::error;\n\
          #[cfg(test)]\nmod tests {\n    use crate::chat::Relay;\n    const A: &str = \"/a\";\n    const B: &str = \"/b\";\n}\n",
     ),
     (
-        "http/gate.rs",
-        "use crate::chat::Relay;\npub(crate) struct Gate { chat: Relay, models: crate::llama::Models }\n",
+        "http/state.rs",
+        "use crate::chat::Relay;\npub(crate) struct AppState { chat: Relay, models: crate::llama::Models }\n",
     ),
     (
         "http/registry.rs",
-        "use super::*;\nuse super::Gate;\nmod pattern;\n#[distributed_slice]\npub(crate) static ROUTES: [Route];\n#[distributed_slice]\npub(crate) static REFUSED_PATHS: [&[&str]];\n\
-         fn f(gate: Gate) { gate.chat.send(); }\n",
+        "use super::*;\nuse super::AppState;\nmod pattern;\n#[distributed_slice]\npub(crate) static ROUTES: [Route];\n#[distributed_slice]\npub(crate) static REFUSED_PATHS: [&[&str]];\n\
+         fn f(state: AppState) { state.chat.send(); }\n",
     ),
     (
         "http/registry/pattern.rs",
-        "use super::super::Gate;\nuse super::Route;\n",
+        "use super::super::AppState;\nuse super::Route;\n",
     ),
     (
         "http/routes.rs",
@@ -278,13 +278,13 @@ fn fails_when_the_shared_state_does_more_than_hold_services() {
     assert_problems(
         "registry-gate",
         &[(
-            "http/gate.rs",
+            "http/state.rs",
             "pub(crate) use crate::chat::Relay;\npub use crate::llama;\nuse crate::progress::Progress;\nconst P: &str = \"/v1/models\";\n",
         )],
         &[
-            ("http/gate.rs:1", "re-exports with `pub use`"),
-            ("http/gate.rs:2", "re-exports with `pub use`"),
-            ("http/gate.rs:4", "has the route path `/v1/models`"),
+            ("http/state.rs:1", "re-exports with `pub use`"),
+            ("http/state.rs:2", "re-exports with `pub use`"),
+            ("http/state.rs:4", "has the route path `/v1/models`"),
         ],
     );
 }

@@ -1,5 +1,5 @@
 //! Milestone 14.1 (feature 26): the values of `[[endpoint]] headers` and of
-//! a model's `env` are keys (OVERNIGHT-DECISIONS.md 397). `GET
+//! a model's `env` are keys. `GET
 //! /admin/config` shows them as `"***"` (S-2.6), and so does every other
 //! answer showing the settings: the review, a dry run and a refusal.
 //! `"***"` sent back keeps the value for the same connection at the same

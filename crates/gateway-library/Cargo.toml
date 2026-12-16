@@ -1,0 +1,38 @@
+[package]
+name = "gateway-library"
+description = "Layer 2 local model library, defensive GGUF header parser, per-boot HMAC path redactor, 6-app model scanner, forgiving model resolver, safe disk remover, cache manager, and guarded folder browser for Runvil Gateway."
+publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+doctest = false
+
+[features]
+default = []
+test-support = []
+
+[dependencies]
+futures-util.workspace = true
+gateway-hf = { path = "../gateway-hf" }
+gateway-platform = { path = "../gateway-platform" }
+hmac.workspace = true
+rand.workspace = true
+schemars.workspace = true
+serde.workspace = true
+serde_json = { workspace = true, features = ["preserve_order", "float_roundtrip"] }
+sha2.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+toml.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+gateway-hf = { path = "../gateway-hf", features = ["test-support"] }
+gateway-platform = { path = "../gateway-platform", features = ["test-support"] }
+
+[lints]
+workspace = true

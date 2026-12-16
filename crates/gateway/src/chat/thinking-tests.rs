@@ -1,8 +1,11 @@
-use serde_json::{Map, Value, json};
-
-use super::{Asked, fit, kwargs};
-use crate::llama::template::{Kind, Template};
-
+use super::Asked;
+use super::fit;
+use super::kwargs;
+use crate::llama::template_check::Kind;
+use crate::llama::template_check::Template;
+use serde_json::Map;
+use serde_json::Value;
+use serde_json::json;
 fn object(value: Value) -> Map<String, Value> {
     match value {
         Value::Object(map) => map,

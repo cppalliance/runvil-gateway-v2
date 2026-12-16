@@ -1,6 +1,6 @@
 use super::needs_load;
-use crate::llama::models::{Found, State};
-
+use crate::llama::models::Found;
+use crate::llama::models::State;
 fn found(state: State, started_up: bool, waiting: bool) -> Found {
     Found {
         state,

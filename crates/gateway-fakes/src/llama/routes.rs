@@ -1,10 +1,10 @@
 //! The fake llama-server's tokenizer routes, as the Gateway's token count
-//! and its pass-on routes use them (S-4.5, S-4.10).
+//! and its pass-on routes use them.
 //!
 //! - `POST /apply-template` writes each message as `<role>:<text>;` (the
 //!   text of a list of parts is its `text` parts joined), then
 //!   `tools:<the tools as JSON>;` when tools are sent, and answers
-//!   `{"prompt": ...}`. Like many real chat templates, it fails with 500
+//!   `{"prompt":...}`. Like many real chat templates, it fails with 500
 //!   when no message is a user's. [`super::Start::count_error`] makes it
 //!   answer with that error instead.
 //! - `POST /tokenize` gives one token per character of `content` (the

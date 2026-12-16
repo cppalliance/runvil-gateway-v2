@@ -1,6 +1,6 @@
 //! More of the processor fallback from outside (S-13.37, S-13.39): the
 //! time limits' message, a cancelled start on the card and a failed load.
-//! Split from `fallback.rs` to keep each file under 500 lines.
+//! Split from `fallback.rs`.
 #![cfg(windows)]
 
 use std::fs;

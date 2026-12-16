@@ -1,0 +1,36 @@
+[package]
+name = "gateway-llama"
+description = "Layer 1 llama.cpp process supervision, Vulkan-to-CPU fallback, CLI/help flag builder, Jinja chat-template validator, and digest-verified release installer for Runvil Gateway."
+publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+doctest = false
+
+[features]
+default = []
+test-support = []
+
+[dependencies]
+gateway-platform = { path = "../gateway-platform" }
+minijinja.workspace = true
+reqwest = { workspace = true, features = ["rustls", "system-proxy"] }
+schemars.workspace = true
+serde.workspace = true
+serde_json = { workspace = true, features = ["preserve_order", "float_roundtrip"] }
+thiserror.workspace = true
+time.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+gateway-platform = { path = "../gateway-platform", features = ["test-support"] }
+toml.workspace = true
+tracing-subscriber.workspace = true
+
+[lints]
+workspace = true

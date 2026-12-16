@@ -346,3 +346,67 @@ fn browser_test_titles_count_as_tests() {
         ]
     );
 }
+
+#[test]
+fn check_runs_standalone_without_sibling_spec_and_requires_commit_header() {
+    let fixture = Fixture::new("standalone-coverage");
+    let repo = fixture.root().join("gateway-v2");
+    fixture
+        .write(
+            "gateway-v2/crates/a/src/lib.rs",
+            "#[test]\nfn s1_1_ok() {}\n",
+        )
+        .write(
+            "gateway-v2/not-yet-built.txt",
+            &format!("# spec commit: {COMMIT}\nS-1.2\n"),
+        );
+    let ok = super::check(&repo);
+    assert!(ok.is_empty(), "{ok:?}");
+
+    fixture.write("gateway-v2/not-yet-built.txt", "S-1.2\n");
+    let missing_commit = super::check(&repo);
+    assert_eq!(
+        missing_commit,
+        ["not-yet-built.txt does not record a spec commit"]
+    );
+}
+
+#[test]
+fn check_enforces_spec_commit_and_clean_tree_when_sibling_spec_is_present() {
+    let fixture = Fixture::new("sibling-spec-drift");
+    let spec = fixture.root().join("gateway-spec");
+    let repo = fixture.root().join("gateway-v2");
+    std::fs::create_dir_all(&spec).unwrap();
+    git(&spec, &["init", "--quiet"]);
+    git(&spec, &["config", "user.email", "test@example.com"]);
+    git(&spec, &["config", "user.name", "Test"]);
+    fixture
+        .write("gateway-spec/SPEC.md", "### S-1.1 First\n### S-1.2 Added\n")
+        .write("gateway-spec/COMPATIBILITY.md", "")
+        .write("gateway-spec/ENHANCEMENTS.md", "")
+        .write(
+            "gateway-v2/crates/a/src/lib.rs",
+            "#[test]\nfn s1_1_ok() {}\n",
+        )
+        .write(
+            "gateway-v2/not-yet-built.txt",
+            &format!("# spec commit: {COMMIT}\n"),
+        );
+    git(
+        &spec,
+        &["add", "SPEC.md", "COMPATIBILITY.md", "ENHANCEMENTS.md"],
+    );
+    git(&spec, &["commit", "--quiet", "-m", "init"]);
+
+    let drift = super::check(&repo);
+    assert!(
+        drift
+            .iter()
+            .any(|p| p.contains("the spec checkout is at commit")),
+        "{drift:?}"
+    );
+    assert!(
+        drift.iter().any(|p| p.starts_with("S-1.2 has no test")),
+        "{drift:?}"
+    );
+}

@@ -2,7 +2,7 @@
 
 - Never depend on the `gateway` crate, not even as a dev or build dependency.
 - A fake does only what the spec says the Gateway asks of the real service
-  in the stage being built; anything more goes on `LATER.md`.
+  in the stage being built; anything more goes on `archive/LATER.md`.
 - The Gateway must reach a fake only through settings a user could set
   (`[local] llama_server_path`, `RUNVIL_LLAMA_SERVER`, `[hf] base_url`,
   `RUNVIL_GITHUB_API_URL`); a fake never needs the Gateway to know it is a

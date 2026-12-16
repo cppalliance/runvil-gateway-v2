@@ -1,10 +1,13 @@
 //! S-16.27, E-3.5: a key that may not send keys connects a provider with
 //! its key `missing`, and is refused when it sends one.
 
-use serde_json::{Map, Value, json};
-
-use super::{Given, KeyNow, connect, connect_body};
-
+use super::Given;
+use super::KeyNow;
+use super::connect;
+use super::connect_body;
+use serde_json::Map;
+use serde_json::Value;
+use serde_json::json;
 fn object(value: Value) -> Map<String, Value> {
     match value {
         Value::Object(object) => object,

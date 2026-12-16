@@ -1,16 +1,18 @@
-use std::io::{Read as _, Write as _};
-use std::net::{Ipv4Addr, TcpStream};
-use std::time::Duration;
-
+use super::serve;
 use axum::Router;
 use axum::body::Body;
-use axum::http::{Request, Response, StatusCode};
+use axum::http::Request;
+use axum::http::Response;
+use axum::http::StatusCode;
 use axum::routing::get;
+use std::io::Read as _;
+use std::io::Write as _;
+use std::net::Ipv4Addr;
+use std::net::TcpStream;
+use std::time::Duration;
 use tokio::net::TcpListener;
-use tokio::sync::{mpsc, oneshot};
-
-use super::serve;
-
+use tokio::sync::mpsc;
+use tokio::sync::oneshot;
 /// A route that switches protocols gets the connection: the upgrade
 /// Workshop's live transcription WebSocket (C-9.1) will need.
 #[tokio::test]

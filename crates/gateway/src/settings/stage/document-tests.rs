@@ -1,8 +1,7 @@
-use serde_json::{Value, json};
-
 use super::merged;
-use crate::settings::view::config;
-
+use crate::settings::view as config;
+use serde_json::Value;
+use serde_json::json;
 /// The owner's file, with comments, a hand layout and spellings `GET
 /// /admin/config` cannot show.
 const FILE: &str = "\

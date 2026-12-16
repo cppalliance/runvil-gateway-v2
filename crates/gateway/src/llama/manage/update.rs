@@ -1,47 +1,50 @@
-//! Updating while running (S-13.25): `POST /admin/llama/update`.
+//! Updating while running: `POST /admin/llama/update`.
 //!
 //! The body is checked first (other keys, values of the wrong kind, an
-//! unknown backend: 400). Once start-up has looked for the program
-//! (OVERNIGHT-DECISIONS.md 191's wait), in order: not the Gateway's own
+//! unknown backend: 400). Once start-up has looked for the program,
+//! in order: not the Gateway's own
 //! install (409 `llama_update_unsupported`, S-13.22's reason), a llama.cpp
 //! job running (409 `llama_update_running`), requests in progress on a
 //! local model without `force` (409 `model_busy`). Then the job is taken
-//! (operation `update`), new loads are refused (S-13.27) and every local
+//! (operation `update`), new loads are refused and every local
 //! model is unloaded, with `force` cutting off replies; a request that goes
-//! away meanwhile ends the job (S-13.34). The route answers once the models
+//! away meanwhile ends the job. The route answers once the models
 //! are unloaded; in the background the latest release is installed (S-13.4
 //! to S-13.15) with `backend` (left out: the remembered choice, S-13.19) and
-//! `confirm_large` (S-13.10), its lookups starting the rate-limit hold
-//! (S-13.9). On success the program is looked for again (S-13.1). Either
-//! way loads are allowed again and the kept latest release is dropped
-//! (S-13.23).
+//! `confirm_large`, its lookups starting the rate-limit hold.
+//! On success the program is looked for again. Either
+//! way loads are allowed again and the kept latest release is dropped.
 
-use std::path::PathBuf;
-
-use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
-
-use super::install_route::{CONFIRM_LARGE, STILL_LOOKING};
-use super::job::{JobState, Operation, Start, View};
-use super::{Manage, body, conflict, unsupported_reason};
 use crate::http::error::ApiError;
-use crate::llama::install::{self, Request};
+use crate::llama::find as record;
+use crate::llama::install;
+use crate::llama::install::Request;
 use crate::llama::loads::Loads;
-use crate::llama::record;
+use crate::llama::manage as body;
+use crate::llama::manage::JobState;
+use crate::llama::manage::Manage;
+use crate::llama::manage::Operation;
+use crate::llama::manage::Start;
+use crate::llama::manage::View;
+use crate::llama::manage::conflict;
+use crate::llama::manage::install_route::CONFIRM_LARGE;
+use crate::llama::manage::install_route::STILL_LOOKING;
+use crate::llama::manage::unsupported_reason;
 use crate::progress::Progress;
+use schemars::JsonSchema;
+use serde::Deserialize;
+use serde::Serialize;
+use std::path::PathBuf;
+/// The refusal while a llama.cpp job runs.
+pub(in crate::llama) const RUNNING: &str = "llama.cpp is already being updated";
 
-/// The refusal while a llama.cpp job runs (S-13.25).
-pub(crate) const RUNNING: &str = "llama.cpp is already being updated";
-
-/// The job's message when the update fails (S-13.25).
-pub(crate) const FAILED: &str = "The update failed; the installed build was kept.";
+/// The job's message when the update fails.
+pub(in crate::llama) const FAILED: &str = "The update failed; the installed build was kept.";
 
 /// The body's keys.
 const KEYS: [&str; 3] = ["backend", "force", "confirm_large"];
 
-/// `POST /admin/llama/update`'s body (S-13.25), for the OpenAPI document
-/// only: [`parse`] reads the body itself, so its refusals keep the spec's
-/// words. The body may be empty.
+/// Request body for `POST /admin/llama/update`. The body may be empty.
 #[derive(Deserialize, JsonSchema)]
 #[cfg_attr(
     not(test),
@@ -52,39 +55,39 @@ const KEYS: [&str; 3] = ["backend", "force", "confirm_large"];
 )]
 #[schemars(rename = "LlamaUpdateRequest")]
 #[serde(deny_unknown_fields)]
-pub(crate) struct UpdateRequest {
+pub(in crate::llama) struct UpdateRequest {
     /// `auto`, `cpu`, `cuda`, `rocm`, `vulkan` or `metal`; left out, the
     /// build chosen before.
-    pub(crate) backend: Option<String>,
+    pub(in crate::llama) backend: Option<String>,
     /// Update even while a local model answers requests, cutting them off.
-    pub(crate) force: Option<bool>,
+    pub(in crate::llama) force: Option<bool>,
     /// Download a build over 1 GB.
-    pub(crate) confirm_large: Option<bool>,
+    pub(in crate::llama) confirm_large: Option<bool>,
 }
 
-/// `POST /admin/llama/update`'s answer (S-13.25).
+/// `POST /admin/llama/update`'s answer.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 #[schemars(rename = "LlamaUpdateStarted")]
-pub(crate) struct Started {
+pub(in crate::llama) struct Started {
     /// Always true.
-    pub(crate) started: bool,
+    pub(in crate::llama) started: bool,
     /// The llama.cpp job, now running.
-    pub(crate) job: View,
+    pub(in crate::llama) job: View,
 }
 
 /// What the body asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Asked {
+pub(in crate::llama) struct Asked {
     /// The backend, or `auto`; `None` for the remembered choice.
-    pub(crate) backend: Option<String>,
+    pub(in crate::llama) backend: Option<String>,
     /// Whether replies in progress may be cut off.
-    pub(crate) force: bool,
+    pub(in crate::llama) force: bool,
     /// Whether a download over 1 GB is confirmed.
-    pub(crate) confirm_large: bool,
+    pub(in crate::llama) confirm_large: bool,
 }
 
-/// The body (S-13.25): empty, or a JSON object with only [`KEYS`].
-pub(crate) fn parse(bytes: &[u8]) -> Result<Asked, ApiError> {
+/// The body: empty, or a JSON object with only [`KEYS`].
+pub(in crate::llama) fn parse(bytes: &[u8]) -> Result<Asked, ApiError> {
     let object = body::read(bytes, &KEYS)?;
     Ok(Asked {
         force: body::flag(&object, "force")?,
@@ -94,10 +97,10 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<Asked, ApiError> {
 }
 
 /// The refusal while `count` requests are answered and `force` is not
-/// given (S-13.25).
-pub(crate) fn busy(count: usize) -> ApiError {
+/// given.
+pub(in crate::llama) fn busy(count: usize) -> ApiError {
     conflict(
-        "model_busy",
+        crate::http::error::ErrorCode::ModelBusy,
         format!(
             "{count} request(s) are being answered; wait, or update with force (which cuts them off)"
         ),
@@ -105,29 +108,35 @@ pub(crate) fn busy(count: usize) -> ApiError {
 }
 
 /// The job's message when the update from `from` to `to` (`backend`)
-/// succeeded (S-13.25).
-pub(crate) fn updated(from: &str, to: &str, backend: &str) -> String {
+/// succeeded.
+pub(in crate::llama) fn updated(from: &str, to: &str, backend: &str) -> String {
     format!("Updated llama.cpp from {from} to {to} ({backend}). Reload your model to use it.")
 }
 
 impl Manage {
     /// S-13.25's refusals after the body's, in order; then the job is
-    /// taken, new loads are refused (S-13.27) and every local model of
+    /// taken, new loads are refused and every local model of
     /// `loads` is unloaded, cutting off replies when `force` is given. A
-    /// request that ends while models are unloaded ends the job (S-13.34).
+    /// request that ends while models are unloaded ends the job.
     /// The job, running.
-    pub(crate) async fn begin_update(
+    pub(in crate::llama) async fn begin_update(
         &self,
         asked: &Asked,
         loads: &Loads,
     ) -> Result<View, ApiError> {
         if !self.wait_for_look().await {
-            return Err(conflict("llama_update_running", STILL_LOOKING));
+            return Err(conflict(
+                crate::http::error::ErrorCode::LlamaUpdateRunning,
+                STILL_LOOKING,
+            ));
         }
         if let Some(reason) = unsupported_reason(self.source()) {
-            return Err(conflict("llama_update_unsupported", reason));
+            return Err(conflict(
+                crate::http::error::ErrorCode::LlamaUpdateUnsupported,
+                reason,
+            ));
         }
-        let running = || conflict("llama_update_running", RUNNING);
+        let running = || conflict(crate::http::error::ErrorCode::LlamaUpdateRunning, RUNNING);
         if self.job.view().state == JobState::Running {
             return Err(running());
         }
@@ -165,34 +174,35 @@ impl Manage {
 
     /// Runs the update [`Manage::begin_update`] began, showing its progress
     /// in `progress`; on a thread that may block. On success the program
-    /// is looked for again (S-13.1) and handed to `found` before the job
-    /// ends. Either way the kept latest release is dropped (S-13.23) and,
-    /// with the job's end, loads are allowed again (S-13.27).
-    pub(crate) fn run_update(
+    /// is looked for again and handed to `found` before the job
+    /// ends. Either way the kept latest release is dropped and,
+    /// with the job's end, loads are allowed again.
+    pub(in crate::llama) fn run_update(
         &self,
         asked: &Asked,
         progress: &Progress,
         found: impl FnOnce(Result<PathBuf, String>),
     ) {
         let from = self.job.view().from_tag.unwrap_or_default();
-        let request = Request {
-            tag: None,
-            backend: asked.backend.as_deref(),
-            large_allowed: asked.confirm_large,
-            confirm_with: CONFIRM_LARGE,
-            job: Some(&self.job),
-            hold: Some(&self.hold),
+        let sink = |phase: &str, message: String, fraction: f64| {
+            self.job.step(phase, message, fraction);
         };
-        let installed = install::blocking(&self.folders, &self.environment, progress, request);
+        let request = Request::new(CONFIRM_LARGE)
+            .with_backend(asked.backend.as_deref())
+            .with_large_allowed(asked.confirm_large)
+            .with_hold(&self.hold)
+            .with_step_sink(&sink);
+        let installed =
+            install::blocking(&self.folders, &self.environment, progress.inner(), request);
         self.latest.forget();
         match (installed, record::read(&self.folders.install)) {
             (Ok(_), Some(record)) => {
                 self.look_again(found);
-                let message = updated(&from, &record.tag, &record.backend);
+                let message = updated(&from, &record.tag, record.backend.as_str());
                 self.job.succeed(&record.tag, true, message);
             }
             (Ok(_), None) => self.job.fail(FAILED, "the new install has no record"),
-            (Err(reason), _) => self.job.fail(FAILED, &reason),
+            (Err(error), _) => self.job.fail(FAILED, &error.to_string()),
         }
     }
 }

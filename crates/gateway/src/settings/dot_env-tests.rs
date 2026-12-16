@@ -1,10 +1,9 @@
 //! How `.env` is read (S-2.3): dotenvy's rules (OVERNIGHT-DECISIONS.md 88
 //! and 139), the file's line numbers in its problems, and a byte-order mark.
 
+use super::DotEnv;
+use super::parse;
 use std::path::Path;
-
-use super::{DotEnv, parse};
-
 /// `text` read as `.env`.
 fn read(text: &str) -> DotEnv {
     parse(Path::new(".env"), text)

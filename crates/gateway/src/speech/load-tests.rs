@@ -1,15 +1,14 @@
+use super::Step;
+use super::cuda_message;
+use super::failure_line;
+use crate::llama::scratch::Scratch;
+use crate::settings::Backend;
+use crate::speech::Speech;
+use gateway_speech::StartedRuntime;
 use std::fs;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
-
-use super::{Step, cuda_message, failure_line};
-use crate::llama::scratch::Scratch;
-use crate::settings::speech::Backend;
-use crate::speech::Speech;
-use crate::speech::engine::EnginePolicy;
-use crate::speech::runtime::{Silero, SpeechRuntime};
-use crate::speech::stand_in::{Loudness, StandInFactory};
-
+use std::time::Duration;
+use std::time::Instant;
 #[test]
 fn s23_5_a_failure_line_names_the_step_that_failed() {
     let lines = [
@@ -51,17 +50,12 @@ async fn s1_24_s23_5_the_stop_ends_speech_within_its_limit_with_nothing_loaded()
 }
 
 /// A stand-in runtime from scripts in `scratch`.
-fn stand_in_runtime(scratch: &Scratch) -> SpeechRuntime {
+fn stand_in_runtime(scratch: &Scratch) -> StartedRuntime {
     let (script, vad) = (scratch.join("fast.json"), scratch.join("vad.bin"));
     fs::write(&script, br#"{"words": ["ask"]}"#).unwrap();
     fs::write(&vad, b"stand-in").unwrap();
-    SpeechRuntime::build(
-        StandInFactory::new(script, None),
-        EnginePolicy::new(15, 500, false).unwrap(),
-        Vec::new(),
-        Silero::new(vad, Arc::new(Loudness)),
-    )
-    .unwrap()
+    gateway_speech::test_support::start_stand_in(vad, script, None, 15, 500, false, Vec::new())
+        .unwrap()
 }
 
 #[test]
@@ -93,7 +87,7 @@ fn s1_24_the_stops_first_step_ends_open_sessions_and_admits_no_new_one() {
     speech.publish(stand_in_runtime(&scratch));
     let open = speech.lease().expect("a session is admitted once ready");
     speech.end_sessions();
-    assert!(open.epoch().is_cancelled(), "the open session ends at once");
+    assert!(open.is_cancelled(), "the open session ends at once");
     assert!(speech.lease().is_none(), "no new session");
     assert!(*speech.stopping.watch().borrow(), "the load is told too");
     drop(open);

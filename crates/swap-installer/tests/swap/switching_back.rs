@@ -1,4 +1,4 @@
-//! Switching back (PLAN-SWAP-INSTALLER.md, "Switch back"): run again, the
+//! Switching back: run again, the
 //! file offers to put Workshop's own Gateway back. Only a file carrying the
 //! new Gateway's mark is ever removed, no rename replaces a file, a failure
 //! puts everything back, and a run stopped half-way is finished by running

@@ -1,18 +1,22 @@
-use std::fs;
-use std::io::Write as _;
-use std::sync::{Arc, mpsc};
-use std::time::{Duration, Instant};
-
+use super::APPLYING;
+use super::Applied;
+use super::Flow;
+use super::Point;
+use super::Refusal;
+use super::go;
+use super::test_home::BASE;
+use super::test_home::Home;
+use super::test_home::TOKEN;
+use super::test_home::base;
+use crate::settings::live::Edits;
+use gateway_platform::Summary;
+use gateway_secrets::HF_TOKEN;
 use serde_json::json;
-use tracing_subscriber::fmt::MakeWriter as _;
-
-use super::test_home::{BASE, Home, TOKEN, base};
-use super::write::{Flow, Point, go};
-use super::{APPLYING, Applied, Refusal};
-use crate::progress::Summary;
-use crate::settings::lock::Edits;
-use crate::settings::store::HF_TOKEN;
-
+use std::fs;
+use std::sync::Arc;
+use std::sync::mpsc;
+use std::time::Duration;
+use std::time::Instant;
 /// The message of a 422 refusal.
 fn rejected(refused: Result<Applied, Refusal>) -> String {
     match refused {
@@ -78,8 +82,11 @@ fn s2_9_e1_22_an_apply_writes_the_staged_file_and_deletes_the_staged_files() {
 #[test]
 fn s2_13_s3_15_an_applied_key_is_saved_not_written_and_hidden_from_the_log() {
     let mut home = Home::new("key", BASE);
-    let sink = crate::log::Sink::before_logging();
-    assert!(sink.start(&home.places).is_empty());
+    let sink = gateway_platform::Sink::before_logging();
+    assert!(
+        sink.start(&home.places.logs_dir, &home.places.log_file)
+            .is_empty()
+    );
     home.secrets = sink.secrets();
     let mut config = base(1);
     config["hf"] = json!({"token": TOKEN});
@@ -91,9 +98,7 @@ fn s2_13_s3_15_an_applied_key_is_saved_not_written_and_hidden_from_the_log() {
     for path in [home.store.file().to_path_buf(), home.settings_file.clone()] {
         assert!(!fs::read_to_string(&path).unwrap().contains(TOKEN));
     }
-    sink.make_writer()
-        .write_all(format!("the token is {TOKEN}\n").as_bytes())
-        .unwrap();
+    sink.write_event_for_test(format!("the token is {TOKEN}\n").as_bytes());
     drop(sink);
     let logged = fs::read_to_string(&home.places.log_file).unwrap();
     assert_eq!(logged, "the token is <redacted>\n");
@@ -250,7 +255,7 @@ fn s2_9_an_unreadable_staged_file_is_pending_config_error_and_nothing_is_deleted
 fn s2_9_a_previous_left_by_an_earlier_apply_is_dealt_with_before_writing() {
     let home = Home::new("left-previous", BASE);
     home.store.save(HF_TOKEN, "hf_old_saved_token").unwrap();
-    let old = home.store.raw();
+    let old = home.store.raw().unwrap();
     let mut config = base(2);
     config["hf"] = json!({"token": TOKEN});
     home.stage(&config);
@@ -274,7 +279,7 @@ fn s2_9_a_previous_left_by_an_earlier_apply_is_dealt_with_before_writing() {
         Err(Refusal::NotWritten(_))
     ));
     // The old keys are back, never lost.
-    assert_eq!(home.store.raw(), old);
+    assert_eq!(home.store.raw().unwrap(), old);
     assert_eq!(home.text(), BASE);
     assert!(home.next().exists() && home.store.next_file().exists());
     assert!(!home.store.previous_file().exists());
@@ -293,8 +298,8 @@ fn s2_9_a_previous_left_by_an_earlier_apply_is_dealt_with_before_writing() {
 #[test]
 fn s2_9_writing_stops_a_few_seconds_before_the_request_gives_up() {
     let asked = Instant::now();
-    let deadline = super::routes::write_deadline(asked);
-    assert!(deadline + Duration::from_secs(3) <= asked + super::routes::APPLY_WAIT);
+    let deadline = crate::settings::routes::write_deadline(asked);
+    assert!(deadline + Duration::from_secs(3) <= asked + crate::settings::routes::APPLY_WAIT);
 }
 
 #[test]

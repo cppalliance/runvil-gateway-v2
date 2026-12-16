@@ -1,4 +1,4 @@
-//! A launch that found the instance lock held (C-3.3, C-3.5).
+//! A launch that found the instance lock held.
 //!
 //! It never serves beside the holder. It waits until the holder's
 //! `gateway.json` is live (its `pid` is not this process's, and `/health`
@@ -10,18 +10,15 @@
 //! exits 0 because Workshop's launcher fails a launched
 //! process that exits before a live `gateway.json` exists. Meanwhile it
 //! keeps asking for the lock: if the holder was a Gateway that is still
-//! dying, Windows may release its lock a little late (C-3.8), and this
+//! dying, Windows may release its lock a little late, and this
 //! launch then takes it and serves. It gives up after 30 s, Workshop's own
-//! limit (C-2.3). It never takes `gateway.json.lock` (C-3.4). (PLAN.md, the
+//! limit. It never takes `gateway.json.lock`. (PLAN.md, the
 //! conductor's sprint-1 choice.)
 
-use std::fs::File;
-use std::io;
+use gateway_platform::{InstanceGuard, InstanceLock, Live, PlatformError};
 use std::path::Path;
-use std::time::{Duration, Instant};
-
-use crate::discovery::{self, InstanceLock, Live};
-
+use std::time::Duration;
+use std::time::Instant;
 /// How often the lock and `gateway.json` are looked at (Workshop's poll,
 /// C-3.4).
 pub(crate) const POLL: Duration = Duration::from_millis(25);
@@ -32,9 +29,9 @@ pub(crate) const WAIT: Duration = Duration::from_secs(30);
 #[derive(Debug)]
 pub(crate) enum Waited {
     /// The lock came free and this launch now holds it: serve.
-    Lock(File),
+    Lock(InstanceGuard),
     /// Another Gateway is live: exit 0, after handing over its Settings
-    /// page when it was live `at_once` (C-3.5).
+    /// page when it was live `at_once`.
     Live {
         /// The live Gateway.
         live: Live,
@@ -58,7 +55,7 @@ pub(crate) fn wait_for_winner(
     own_pid: u32,
     (poll, wait): (Duration, Duration),
     waiting: impl FnOnce(),
-) -> io::Result<Waited> {
+) -> Result<Waited, PlatformError> {
     let deadline = Instant::now() + wait;
     let mut at_once = true;
     let mut waiting = Some(waiting);
@@ -84,11 +81,11 @@ fn look(
     discovery_file: &Path,
     own_pid: u32,
     at_once: bool,
-) -> io::Result<Option<Waited>> {
-    if let InstanceLock::Held(file) = discovery::take_instance_lock(instance_lock)? {
+) -> Result<Option<Waited>, PlatformError> {
+    if let InstanceLock::Held(file) = gateway_platform::take_instance_lock(instance_lock)? {
         return Ok(Some(Waited::Lock(file)));
     }
-    Ok(discovery::live_elsewhere(discovery_file, own_pid)
+    Ok(gateway_platform::live_elsewhere(discovery_file, own_pid)
         .map(|live| Waited::Live { live, at_once }))
 }
 
@@ -100,7 +97,7 @@ mod tests {
     use std::time::Duration;
 
     use super::{Waited, wait_for_winner};
-    use crate::discovery::{InstanceLock, take_instance_lock};
+    use gateway_platform::{InstanceLock, take_instance_lock};
 
     /// A folder for one test inside the temporary folder, removed at the end.
     struct Scratch(PathBuf);

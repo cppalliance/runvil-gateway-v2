@@ -1,10 +1,11 @@
-use std::time::Duration;
-
+use super::Clock;
+use super::Expired;
+use super::Kind;
+use super::Limits;
+use super::kind;
 use serde_json::json;
+use std::time::Duration;
 use tokio::time::Instant;
-
-use super::{Clock, Expired, Kind, Limits, kind};
-
 const SECOND: Duration = Duration::from_secs(1);
 
 fn limits(first_word: Option<u64>, stall: u64) -> Limits {
@@ -159,6 +160,7 @@ fn s8_5_what_counts_as_a_progress_event() {
         json!({"prompt_progress": bar, "usage": {"prompt_tokens": 1}}),
         json!({"prompt_progress": bar, "choices": [{"delta": {"content": "Hi"}}]}),
         json!({"prompt_progress": bar, "choices": [{"delta": {"reasoning_content": "Hm"}}]}),
+        json!({"prompt_progress": bar, "choices": [{"delta": {"reasoning": "Hm"}}]}),
         json!({"prompt_progress": bar, "choices": [{"text": "x"}]}),
         json!({"prompt_progress": bar, "choices": [{"delta": {}, "finish_reason": "stop"}]}),
         json!({"prompt_progress": bar, "choices": [{"delta": {"tool_calls": [{"index": 0}]}}]}),
@@ -178,13 +180,16 @@ fn s8_5_s8_6_s8_7_the_messages_and_codes() {
     let clock = Clock::start(limits(Some(1200), 120), Instant::now());
     assert_eq!(
         clock.message(Expired::FirstWord),
-        ("no reply within 1200 s".to_owned(), "first_token_timeout")
+        (
+            "no reply within 1200 s".to_owned(),
+            crate::http::error::ErrorCode::FirstTokenTimeout
+        )
     );
     assert_eq!(
         clock.message(Expired::Stall),
         (
             "the reply stalled for 120 s".to_owned(),
-            "stream_stall_timeout"
+            crate::http::error::ErrorCode::StreamStallTimeout
         )
     );
     let late = clock.late_headers();

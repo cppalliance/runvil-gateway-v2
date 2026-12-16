@@ -59,7 +59,7 @@ fn c5_3_s11_4_s12_37_a_download_loads_with_32768_tokens_or_its_own_smaller_limit
     let big = "acme/Big-GGUF:Q8_0";
     let small = "acme/Small-GGUF:Q8_0";
     // A header that cannot be read loads with 32,768 too, not the model
-    // server's own size (OVERNIGHT-DECISIONS.md 162).
+    // server's own size.
     let junk = "acme/Junk-GGUF:Q8_0";
     hf::add_file(
         &root,

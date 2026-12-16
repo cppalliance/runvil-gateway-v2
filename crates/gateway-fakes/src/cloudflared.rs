@@ -1,5 +1,5 @@
 //! The stand-in for Cloudflare's `cloudflared` (`fake-cloudflared`), so no
-//! test ever runs a real tunnel (S-3.21, REQUIREMENTS.md).
+//! test ever runs a real tunnel.
 //!
 //! A test copies the built program where the Gateway keeps its own copy,
 //! `<home>/.runvil/cloudflared/cloudflared.exe` ([`install`]), or serves it

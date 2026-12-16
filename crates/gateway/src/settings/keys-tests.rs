@@ -1,6 +1,7 @@
-use super::{NAMES, meaning, shape};
+use super::NAMES;
+use super::meaning;
+use super::shape;
 use crate::settings::schema::VERSION;
-
 #[test]
 fn e2_3_every_top_level_name_has_a_shape_and_words() {
     for name in NAMES {

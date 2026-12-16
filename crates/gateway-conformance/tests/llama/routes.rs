@@ -94,7 +94,7 @@ fn s13_31_s13_22_s13_26_one_option_per_backend_in_order() {
     assert_eq!(answer["error"], Value::Null);
     assert_eq!(answer["job"]["state"], "idle");
     // This computer's graphics decide the automatic choice; no NVIDIA or
-    // AMD tool runs in the tests (OVERNIGHT-DECISIONS.md 175).
+    // AMD tool runs in the tests.
     let automatic = answer["automatic"].as_str().unwrap();
     assert!(["vulkan", "cpu"].contains(&automatic), "{answer}");
     assert_eq!(answer["backend_choice_applied"], automatic == "vulkan");
@@ -131,7 +131,7 @@ fn s13_42_s13_1_s13_26_installs_when_source_is_path_and_picks_the_program_again(
     let (gateway, found) = launch_with_path(&home, &server);
     let before = builds(&found);
     assert_eq!(before["source"], "path", "{before}");
-    // The Install button's choice of build (OVERNIGHT-DECISIONS.md 192).
+    // The Install button's choice of build.
     let backends: Vec<_> = before["options"]
         .as_array()
         .unwrap()

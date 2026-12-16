@@ -1,9 +1,10 @@
-use serde_json::{Map, Value, json};
-
 use super::build;
-use crate::llama::template::{Kind, Template};
+use crate::llama::template_check::Kind;
+use crate::llama::template_check::Template;
 use crate::llama::words::Words;
-
+use serde_json::Map;
+use serde_json::Value;
+use serde_json::json;
 fn object(value: Value) -> Map<String, Value> {
     match value {
         Value::Object(map) => map,
@@ -211,7 +212,10 @@ fn s5_13_s6_15_chat_template_kwargs_are_changed_for_the_template() {
 /// floats spread over every size).
 #[test]
 fn numbers_in_a_request_go_through_unchanged() {
-    let mut state: u64 = 0x9E37_79B9_7F4A_7C15;
+    const SEED: u64 = 0x9E37_79B9_7F4A_7C15;
+    let mut state = SEED;
+    // Vocabulary construction is per model, not per numeric sample.
+    let words = Words::fallback();
     let mut changed = Vec::new();
     for _ in 0..200_000 {
         state = state
@@ -226,14 +230,14 @@ fn numbers_in_a_request_go_through_unchanged() {
             serde_json::to_string(&number).unwrap()
         );
         let request: Value = serde_json::from_str(&text).unwrap();
-        let sent = body(request);
+        let sent = build(&object(request), ("the-model", None, None), None, &words);
         if sent["temperature"].as_f64().map(f64::to_bits) != Some(number.to_bits()) {
             changed.push(text);
         }
     }
     assert!(
         changed.is_empty(),
-        "{} changed, e.g. {:?}",
+        "seed={SEED:#x}: {} changed, e.g. {:?}",
         changed.len(),
         changed.first()
     );

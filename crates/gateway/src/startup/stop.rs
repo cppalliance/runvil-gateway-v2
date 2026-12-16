@@ -1,16 +1,14 @@
 //! Asking the Gateway to stop. Ctrl+C, closing the console window
-//! ([`from_console`]), `POST /shutdown` (C-3.7) and the tray's Quit (C-3.9,
+//! ([`from_console`]), `POST /shutdown` and the tray's Quit (C-3.9,
 //! S-1.26) all ask here, so
-//! all run the same stop sequence (S-1.24); open event streams watch it to
-//! end when the stop begins (C-7.4).
+//! all run the same stop sequence; open event streams watch it to
+//! end when the stop begins.
 
 mod routes;
 
 use std::sync::Arc;
 use std::time::Duration;
-
 use tokio::sync::watch;
-
 /// Whether the stop has been asked for; clones share it.
 #[derive(Debug, Clone)]
 pub(crate) struct Stop(Arc<watch::Sender<bool>>);
@@ -48,7 +46,7 @@ impl Stop {
 
 /// Waits until the console asks the Gateway to stop: Ctrl+C (S-1.24,
 /// C-3.6) or, on Windows, its console window being closed (ROADMAP-MENU.md
-/// feature 6; OVERNIGHT-DECISIONS.md 107). Windows ends a process a few
+/// feature 6). Windows ends a process a few
 /// seconds after its window closes, so the stop sequence may be cut short
 /// there. A signal that cannot be listened for is logged and never comes.
 pub(crate) async fn from_console() {
@@ -79,31 +77,31 @@ async fn window_closed() {
     std::future::pending::<()>().await;
 }
 
-/// The stop sequence's work before `gateway.json` goes (S-1.24): no new
+/// The stop sequence's work before `gateway.json` goes: no new
 /// download starts, no new connections (open ones get up to `grace`, 10
 /// seconds, when the server still runs, and are then dropped; live
 /// transcription sessions end at once), running
-/// downloads are cancelled and get up to 5 seconds to write their marks
-/// (S-1.25), the speech load is cancelled and the speech engine ends
-/// within `grace` (S-23.5), and every model server is stopped, ones still loading
-/// included, each waited for up to 5 seconds (S-1.20), which also ends the
+/// downloads are cancelled and get up to 5 seconds to write their marks,
+/// the speech load is cancelled and the speech engine ends
+/// within `grace`, and every model server is stopped, ones still loading
+/// included, each waited for up to 5 seconds, which also ends the
 /// start-up loads, and the saves of when named keys were last used get up
-/// to `grace` (E-1.17). Every wait has its limit, so the stop always goes
+/// to `grace`. Every wait has its limit, so the stop always goes
 /// on.
 pub(super) async fn stop_work(
-    gate: &crate::http::Gate,
+    state: &crate::http::AppState,
     close: watch::Sender<bool>,
     server: Option<&mut tokio::task::JoinHandle<()>>,
     grace: Duration,
 ) {
-    let (downloads, models) = (&gate.downloads, &gate.models);
+    let (downloads, models) = (&state.downloads, &state.models);
     downloads.refuse_new();
     let _ = close.send(true);
     // Live sessions are upgraded connections the drain below does not wait
-    // for: they end now, after the step in hand (S-23.5).
-    gate.speech.end_sessions();
-    // The public address stops with the listeners (S-3.21).
-    gate.tunnel.stop();
+    // for: they end now, after the step in hand.
+    state.speech.end_sessions();
+    // The public address stops with the listeners.
+    state.tunnel.stop();
     if let Some(server) = server
         && tokio::time::timeout(grace, &mut *server).await.is_err()
     {
@@ -114,7 +112,7 @@ pub(super) async fn stop_work(
         server.abort();
     }
     downloads.stop_all().await;
-    // The speech load's downloads and the speech engine (S-23.5), at the
+    // The speech load's downloads and the speech engine, at the
     // same time as the model servers.
     let servers = async {
         drop(
@@ -125,9 +123,9 @@ pub(super) async fn stop_work(
             .await,
         );
     };
-    tokio::join!(gate.speech.stop(grace), servers);
-    // The saves of when keys were last used get to end (E-1.17).
-    let keys = Arc::clone(&gate.named_keys);
+    tokio::join!(state.speech.stop(grace), servers);
+    // The saves of when keys were last used get to end.
+    let keys = Arc::clone(state.named_keys());
     drop(tokio::task::spawn_blocking(move || keys.wait_for_saves(grace)).await);
 }
 

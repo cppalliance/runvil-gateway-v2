@@ -2,11 +2,11 @@
 //! a start that a stop overtook never touches a newer start, and a
 //! deliberate stop leaves the state `off`.
 
-use std::time::{Duration, Instant};
-
-use super::{State, Tunnel};
+use super::State;
+use super::Tunnel;
 use crate::llama::scratch::Scratch;
-
+use std::time::Duration;
+use std::time::Instant;
 /// A tunnel keeping its program in `scratch`.
 fn tunnel(scratch: &Scratch) -> std::sync::Arc<Tunnel> {
     std::sync::Arc::new(Tunnel::new(scratch.join("cloudflared"), None))
@@ -74,8 +74,8 @@ async fn s3_21_on_in_the_file_a_start_is_tried_at_launch() {
         scratch.join("cloudflared"),
         Some("http://127.0.0.1:9".to_owned()),
     ));
-    let gate = std::sync::Arc::new(crate::http::tests::gate(false));
-    tunnel.launch(&gate, true);
+    let state = std::sync::Arc::new(crate::http::tests::gate(false));
+    tunnel.launch(state.public_router_factory(), true);
     let deadline = Instant::now() + Duration::from_secs(60);
     while tunnel.report().state != State::Failed && Instant::now() < deadline {
         tokio::time::sleep(Duration::from_millis(50)).await;

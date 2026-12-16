@@ -1,6 +1,6 @@
-//! Fetches the Gateway's OpenAPI document (E-2.1) and settings schema
-//! (E-2.3) for `cargo xtask docs`, which keeps the committed copies
-//! `docs/openapi.json` and `docs/config.schema.json` (E-2.5).
+//! Fetches the Gateway's OpenAPI document and settings schema
+//! for `cargo xtask docs`, which keeps the committed copies
+//! `docs/openapi.json` and `docs/config.schema.json`.
 //!
 //! Usage: `openapi-snapshot <document file> <schema file>`. It starts the
 //! test build of the Gateway in a [`TestHome`] of its own, exactly as the

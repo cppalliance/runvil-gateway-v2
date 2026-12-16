@@ -1,7 +1,7 @@
-//! What every reply carries for browsers: the security headers (S-3.20),
+//! What every reply carries for browsers: the security headers,
 //! and the cross-site permissions, given only to the websites the owner
 //! allows (`[server] cors_origins`, S-3.19) and never passed on from a
-//! route, a model server or a provider (S-3.12); and the answer to such a
+//! route, a model server or a provider; and the answer to such a
 //! website's preflight `OPTIONS`.
 
 use std::sync::{PoisonError, RwLock};
@@ -14,8 +14,8 @@ use axum::http::header::{
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::response::Response;
 
-/// The headers every reply carries (S-3.20), each added only where the
-/// reply has none, so the page's own (S-3.13) are never doubled.
+/// The headers every reply carries, each added only where the
+/// reply has none, so the page's own are never doubled.
 const SECURITY: [(HeaderName, &str); 4] = [
     (X_CONTENT_TYPE_OPTIONS, "nosniff"),
     (REFERRER_POLICY, "no-referrer"),
@@ -26,7 +26,7 @@ const SECURITY: [(HeaderName, &str); 4] = [
     ),
 ];
 
-/// The allow-list: website origins, replaced at apply (S-2.9).
+/// The allow-list: website origins, replaced at apply.
 #[derive(Debug, Default)]
 pub(crate) struct AllowList(RwLock<Vec<String>>);
 
@@ -63,7 +63,7 @@ impl AllowList {
 }
 
 /// Removes every `Access-Control-*` header a route's answer carries: only
-/// [`finish`] gives them, and only to a listed website (S-3.12).
+/// [`finish`] gives them, and only to a listed website.
 pub(crate) fn strip(headers: &mut HeaderMap) {
     let set: Vec<HeaderName> = headers
         .keys()
@@ -75,9 +75,9 @@ pub(crate) fn strip(headers: &mut HeaderMap) {
     }
 }
 
-/// Gives a reply the security headers it lacks (S-3.20) and, for a request
+/// Gives a reply the security headers it lacks and, for a request
 /// from a listed website (`listed`, its origin as sent), that origin in
-/// `Access-Control-Allow-Origin` with `Vary: Origin` (S-3.19). No
+/// `Access-Control-Allow-Origin` with `Vary: Origin`. No
 /// `Access-Control-Allow-Credentials` is ever sent.
 pub(crate) fn finish(headers: &mut HeaderMap, listed: Option<&HeaderValue>) {
     for (name, value) in SECURITY {
@@ -92,7 +92,7 @@ pub(crate) fn finish(headers: &mut HeaderMap, listed: Option<&HeaderValue>) {
 }
 
 /// The answer to a preflight `OPTIONS` from a listed website: 204 with the
-/// methods and headers it may use for 600 seconds (S-3.19); [`finish`]
+/// methods and headers it may use for 600 seconds; [`finish`]
 /// adds its origin.
 pub(crate) fn preflight() -> Response {
     let mut response = Response::new(Body::empty());

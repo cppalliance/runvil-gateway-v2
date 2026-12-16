@@ -1,8 +1,10 @@
+use super::Kept;
+use super::Place;
+use super::Problem;
+use super::Problems;
+use crate::settings::SettingsError;
+use crate::settings::parse;
 use std::path::Path;
-
-use super::{Kept, Place, Problem, Problems};
-use crate::settings::{SettingsError, parse};
-
 #[test]
 fn e1_5_a_pointer_follows_keys_and_places_as_sent() {
     let pointer = |place: Place| place.pointer(Some("/config"));
@@ -81,7 +83,7 @@ fn e1_5_each_check_ties_its_problem_to_the_setting() {
     let text = "config-version = 0\n\
         [server]\napi_key = \"k\"\nbind = \"nowhere\"\nnot_a_key = 1\n\
         [timeouts]\nload_stall_seconds = 0\n\
-        [local]\nmax_queue = 0\nscan_dirs = [\"C:/m\", \"\\\\\\\\server\\\\share\"]\n\
+        [local]\nmax_queue = 0\nscan_dirs = [\"C:/m\", \"/.unsloth\"]\n\
         [ui]\nfavorite_models = [\"${NOT_SET_E1_5}\"]\n\
         [tools.web_search]\nprovider = \"brave\"\ndefault_count = 30\nmax_count = 25\n\
         [[local_model]]\nname = \"good\"\nsource = \"C:/m/a.gguf\"\n\

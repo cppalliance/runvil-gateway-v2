@@ -1,4 +1,4 @@
-//! Settings, staging, applying and saved keys (feature 26; PLAN-26.md),
+//! Settings, staging, applying and saved keys (feature 26),
 //! checked from outside, one module per part. In `config/saved_keys.rs`
 //! (part 26a): a settings file with no key gets one of the Gateway's own,
 //! saved encrypted and kept across restarts, a key written in the file
@@ -22,7 +22,7 @@
 //! 37a-c): dry runs, who staged each change and the apply after a hand
 //! edit (E-1.4, E-1.15, E-1.3). In `config/hidden_values.rs` (milestone
 //! 14.1): header and `env` values show only as `"***"`, and `"***"` sent
-//! back keeps them (S-2.6, S-2.7; OVERNIGHT-DECISIONS.md 397). In
+//! back keeps them (S-2.6, S-2.7). In
 //! `config/references.rs` (milestone 14.2): a staged write may not add a
 //! `${NAME}` reference as a key or move one to a new place (S-2.7;
 //! decision 398). In `config/change_log.rs` (milestone 14.3, part 37a-d):

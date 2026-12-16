@@ -1,8 +1,8 @@
-//! The configuration's revision (E-1.1) and the revision checks on
-//! configuration writes (E-1.2).
+//! The configuration's revision and the revision checks on
+//! configuration writes.
 //!
 //! The revision is a digest of a value picked fresh at each start and of
-//! the bytes of the configuration's files (the conductor's decision 391): `gateway.toml`, the staged
+//! the bytes of the configuration's files: `gateway.toml`, the staged
 //! `gateway.toml.next` and its record, the staged keys and the saved keys
 //! (each "absent" when missing). So it moves when an edit is staged, when a
 //! revert deletes one, when an apply writes, when `gateway.toml` is edited
@@ -18,22 +18,26 @@
 //! sent must agree, and `If-Match: *` or an empty revision counts as none. The
 //! write checks it under the edit lock, so nothing can change in between.
 
-use std::fmt;
-use std::io;
-use std::path::{Path, PathBuf};
-
+use crate::http::error::ApiError;
+use crate::http::error::ErrorType;
+use crate::http::registry::operation::Parameter;
+use crate::http::registry::operation::schema;
+use crate::settings::stage::files::base_file;
+use crate::settings::stage::files::next_file;
+use axum::http::HeaderValue;
+use axum::http::Response;
 use axum::http::StatusCode;
-use axum::http::header::{ETAG, IF_MATCH};
+use axum::http::header::ETAG;
+use axum::http::header::IF_MATCH;
 use axum::http::request::Parts;
-use axum::http::{HeaderValue, Response};
+use gateway_platform::hex_encode;
+use gateway_secrets::SecretStore as Store;
 use rand::TryRng as _;
 use sha2::Digest as _;
-
-use crate::http::error::{ApiError, ErrorType};
-use crate::http::registry::operation::{Parameter, schema};
-use crate::settings::stage::files::{base_file, next_file};
-use crate::settings::store::{Store, hex_encode};
-
+use std::fmt;
+use std::io;
+use std::path::Path;
+use std::path::PathBuf;
 /// How many hex digits a revision has.
 const LENGTH: usize = 32;
 
@@ -41,7 +45,7 @@ const LENGTH: usize = 32;
 const REQUIRED: &str =
     "Send the revision you read: If-Match: \"<revision>\" or ?revision=<revision>.";
 
-/// `?revision=` on a configuration write (E-1.2), for the OpenAPI
+/// `?revision=` on a configuration write, for the OpenAPI
 /// document.
 pub(crate) const QUERY: Parameter = Parameter {
     name: "revision",
@@ -51,7 +55,7 @@ pub(crate) const QUERY: Parameter = Parameter {
     example: "3f2a9c0d41b7e6a85c1d2e3f4a5b6c7d",
 };
 
-/// `If-Match` on a configuration write (E-1.2), for the OpenAPI document.
+/// `If-Match` on a configuration write, for the OpenAPI document.
 pub(crate) const HEADER: Parameter = Parameter {
     name: "If-Match",
     description: "The revision of the read this write was made from, in quotes or not, alone or in a list of which any strong tag may match (or send it as ?revision=); * or an empty one counts as none.",
@@ -61,7 +65,7 @@ pub(crate) const HEADER: Parameter = Parameter {
 };
 
 /// A value picked fresh at each start, so the revision moves at every
-/// start (E-1.1).
+/// start.
 #[derive(Clone)]
 pub(crate) struct Start(String);
 
@@ -179,7 +183,7 @@ fn if_match(parts: &Parts) -> Result<Option<Vec<String>>, ApiError> {
 /// `If-Match` names, or `If-Match` cannot be read.
 pub(crate) fn asked(parts: &Parts, required: bool) -> Result<Option<Vec<String>>, ApiError> {
     let header = if_match(parts)?;
-    let query = crate::auth::query_value(parts.uri.query().unwrap_or_default(), "revision")
+    let query = gateway_secrets::query_value(parts.uri.query().unwrap_or_default(), "revision")
         .filter(|query| !query.is_empty());
     let named = match (header, query) {
         (Some(header), Some(query)) if !header.contains(&query) => {
@@ -195,7 +199,7 @@ pub(crate) fn asked(parts: &Parts, required: bool) -> Result<Option<Vec<String>>
         return Err(ApiError::new(
             StatusCode::PRECONDITION_REQUIRED,
             ErrorType::InvalidRequest,
-            "config_revision_required",
+            crate::http::error::ErrorCode::ConfigRevisionRequired,
             REQUIRED,
         ));
     }
@@ -212,7 +216,7 @@ pub(crate) fn check(asked: Option<&[String]>, current: &str) -> Result<(), ApiEr
         Some(asked) if !asked.iter().any(|named| named == current) => Err(ApiError::new(
             StatusCode::PRECONDITION_FAILED,
             ErrorType::InvalidRequest,
-            "config_revision_stale",
+            crate::http::error::ErrorCode::ConfigRevisionStale,
             format!(
                 "The settings changed since you read them (now at revision {current}): read them again and redo the change."
             ),
@@ -222,7 +226,7 @@ pub(crate) fn check(asked: Option<&[String]>, current: &str) -> Result<(), ApiEr
     }
 }
 
-/// `response` with `ETag: "<revision>"` (E-1.1).
+/// `response` with `ETag: "<revision>"`.
 pub(crate) fn with_etag<B>(mut response: Response<B>, revision: &str) -> Response<B> {
     if let Ok(value) = HeaderValue::from_str(&format!("\"{revision}\"")) {
         response.headers_mut().insert(ETAG, value);

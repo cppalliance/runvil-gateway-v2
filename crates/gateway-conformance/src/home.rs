@@ -1,4 +1,4 @@
-//! A temporary folder per test (R-40).
+//! A temporary folder per test.
 
 use std::fs;
 use std::path::{Path, PathBuf};

@@ -1,7 +1,6 @@
 # swap-installer
 
-The Windows swap installer (PLAN-SWAP-INSTALLER.md; the owner's OK,
-OVERNIGHT-DECISIONS.md 512): one file, `Swap-In-New-Gateway.exe`, that puts
+The Windows swap installer (`archive/PLAN-SWAP-INSTALLER.md`): one file, `Swap-In-New-Gateway.exe`, that puts
 the new Gateway in place of Workshop's own `runvil-gateway.exe` in an
 existing Runvil install and keeps Workshop's as
 `runvil-gateway.exe.original`. It ships separately from the Gateway and never

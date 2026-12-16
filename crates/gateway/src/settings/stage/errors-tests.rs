@@ -1,12 +1,12 @@
 //! E-1.5: a staging refusal lists every problem with a pointer into the
 //! body as sent, and an apply's (which sends no body) with `""`.
 
-use serde_json::json;
-
 use super::Refusal;
-use super::tests::{BASE, Home, base};
+use super::tests::BASE;
+use super::tests::Home;
+use super::tests::base;
 use crate::http::error::ErrorItem;
-
+use serde_json::json;
 /// The list of a refusal.
 fn listed(refusal: Result<Vec<std::path::PathBuf>, Refusal>) -> Vec<ErrorItem> {
     match refusal {

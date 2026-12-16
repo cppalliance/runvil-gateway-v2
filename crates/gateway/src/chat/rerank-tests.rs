@@ -1,19 +1,22 @@
 //! `POST /v1/rerank` through the real route table (S-15.43, C-11.3). The
 //! model servers are stand-ins on this computer.
 
-use std::sync::Arc;
-
-use serde_json::{Value, json};
-
 use super::embeddings_tests::gate_of_kind;
-use super::fake_server::{Answer, asked, error, json_reply, model_server, text};
-use crate::http::Gate;
+use super::fake_server::Answer;
+use super::fake_server::asked;
+use super::fake_server::error;
+use super::fake_server::json_reply;
+use super::fake_server::model_server;
+use super::fake_server::text;
+use crate::http::AppState;
 use crate::http::tests::call;
 use crate::llama::models::ModelKind;
-
+use serde_json::Value;
+use serde_json::json;
+use std::sync::Arc;
 /// A gate whose local models `local` are ready, those of `rerankers`
 /// being classifiers.
-fn gate_for(local: &[(&str, u16)], rerankers: &[&str]) -> Arc<Gate> {
+fn gate_for(local: &[(&str, u16)], rerankers: &[&str]) -> Arc<AppState> {
     gate_of_kind(local, (rerankers, ModelKind::Classifier), &[])
 }
 
@@ -33,12 +36,12 @@ fn scored() -> Answer {
 }
 
 /// The body `text` as a request, with the key when `key`.
-async fn post_text(gate: &Arc<Gate>, text: &str, key: bool) -> axum::response::Response {
+async fn post_text(gate: &Arc<AppState>, text: &str, key: bool) -> axum::response::Response {
     call(gate, asked("POST", "/v1/rerank", Some(text), key)).await
 }
 
 /// The status, code and message of the refusal of `body`.
-async fn refused(gate: &Arc<Gate>, body: &Value) -> (u16, String, String) {
+async fn refused(gate: &Arc<AppState>, body: &Value) -> (u16, String, String) {
     error(post_text(gate, &body.to_string(), true).await).await
 }
 

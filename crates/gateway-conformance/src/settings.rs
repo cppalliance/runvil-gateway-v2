@@ -15,10 +15,10 @@
 //!   Gateway can find no model server program (no `RUNVIL_LLAMA_SERVER`,
 //!   the harness's own `PATH`, GitHub at [`crate::NO_GITHUB`], nothing in
 //!   its own llama.cpp folder), because then every load fails before
-//!   anything is downloaded (S-1.4);
+//!   anything is downloaded;
 //! - when there is one that reads as TOML, its `[hf] base_url` must be an
 //!   address on this computer, or nothing is started. A file that is not
-//!   TOML is left alone: the Gateway refuses it before it serves (S-1.1).
+//!   TOML is left alone: the Gateway refuses it before it serves.
 //!
 //! A test of the real suite that asks for the real network
 //! ([`crate::GatewayCommand::real_network`], allowed only with
@@ -63,7 +63,7 @@ pub fn test_settings_text(hf: &str) -> String {
 }
 
 /// `<stem>.state.toml` beside the settings file `settings`: the saved
-/// profile selection (C-12.2).
+/// profile selection.
 #[must_use]
 pub fn state_file_beside(settings: &Path) -> std::path::PathBuf {
     let mut name = settings
@@ -74,7 +74,7 @@ pub fn state_file_beside(settings: &Path) -> std::path::PathBuf {
 }
 
 /// Saves `name` as the profile selection beside the settings file
-/// `settings` (C-12.2), as a user's install has it, replacing any.
+/// `settings`, as a user's install has it, replacing any.
 ///
 /// # Errors
 ///
@@ -179,8 +179,8 @@ fn write_new(path: &Path) -> Result<(), HarnessError> {
         Ok(mut file) => {
             file.write_all(test_settings_text(NO_HF).as_bytes())
                 .map_err(|source| io("write", source))?;
-            // As a first run does, the profile `default` is selected
-            // (C-12.1, C-12.2), unless a selection is there already.
+            // As a first run does, the profile `default` is selected,
+            // unless a selection is there already.
             let state = state_file_beside(path);
             match OpenOptions::new().write(true).create_new(true).open(&state) {
                 Ok(mut file) => {

@@ -1,19 +1,17 @@
-//! Reading and checking the key (C-10.1, C-10.3, S-3.1, S-3.16).
+//! Reading and checking the key.
 //!
 //! The key is read from `Authorization: Bearer <key>` (the scheme in any
 //! letter case, the value trimmed), or, when no `Authorization` header has
 //! the `Bearer` scheme, from `x-api-key`. Any other `Authorization` scheme
 //! counts as presenting a credential. A presented key is compared in
-//! constant time with the Gateway's key, then with the named keys
-//! (S-3.16), which judge it by its SHA-256 hash.
-
-use std::fmt;
-
+//! constant time with the Gateway's key, then with the named keys,
+//! which judge it by its SHA-256 hash.
 use axum::http::HeaderMap;
 use axum::http::header::AUTHORIZATION;
+use gateway_secrets::Named;
 use subtle::ConstantTimeEq as _;
 
-use super::registry::{Credential, Scope};
+use super::registry::Credential;
 
 /// The header that can carry the key instead of `Authorization`.
 pub(crate) const X_API_KEY: &str = "x-api-key";
@@ -26,42 +24,14 @@ pub(crate) enum Refusal {
     /// A key was presented and it is neither the Gateway's nor a named
     /// one that still works (a revoked one included).
     Wrong,
-    /// A named key past its expiry (S-3.16).
+    /// A named key past its expiry.
     Expired,
-}
-
-/// A named key's id: 16 lower-case hexadecimal digits (S-3.16).
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) struct KeyId(pub(crate) [u8; 16]);
-
-impl KeyId {
-    /// The id as text.
-    pub(crate) fn as_str(&self) -> &str {
-        std::str::from_utf8(&self.0).unwrap_or_default()
-    }
-}
-
-impl fmt::Debug for KeyId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "KeyId({})", self.as_str())
-    }
 }
 
 /// A named key's name, in the extensions of a request it let in (who
 /// staged a change, E-1.15; the change log, E-1.19).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct KeyName(pub(crate) String);
-
-/// What the named keys say of a presented key.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Named {
-    /// It is the named key with this id and scope (E-1.17), not expired.
-    Valid(KeyId, Scope),
-    /// It is a named key past its expiry.
-    Expired,
-    /// It is no named key (a revoked one included).
-    Unknown,
-}
 
 /// Checks the request's `headers` against the Gateway's `key`, then, for a
 /// key that is not it, against the named keys (`named`).
@@ -137,8 +107,8 @@ fn trim(bytes: &[u8]) -> &[u8] {
 mod tests {
     use axum::http::{HeaderMap, HeaderValue};
 
-    use super::{KeyId, Named, Refusal};
-    use crate::http::registry::{Credential, Scope};
+    use super::{Named, Refusal};
+    use crate::http::registry::Credential;
 
     const KEY: &str = "the-key";
 
@@ -211,7 +181,8 @@ mod tests {
 
     #[test]
     fn s3_1_s3_16_a_key_that_is_not_the_gateway_s_is_asked_of_the_named_keys() {
-        let id = KeyId(*b"0123456789abcdef");
+        use gateway_secrets::{KeyId, Scope};
+        let id = KeyId::parse("0123456789abcdef").unwrap();
         let bearer = headers(&[("authorization", "Bearer  rvgw-abc ")]);
         let mut asked = Vec::new();
         let found = super::check(&bearer, KEY, |presented| {

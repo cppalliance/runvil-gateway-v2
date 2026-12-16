@@ -1,24 +1,23 @@
-//! The command line (C-3.6): `--version`, `--help`, `--config <PATH>` (C-12.1), `--profile
-//! <NAME>` (C-12.2), `--no-tray`, `--print-url`, `--browser`, `--login`, `--scan-dir` (S-1.5;
+//! The command line: `--version`, `--help`, `--config <PATH>`, `--profile
+//! <NAME>`, `--no-tray`, `--print-url`, `--browser`, `--login`, `--scan-dir` (S-1.5;
 //! without a folder: `--scan-dir needs a folder` and the usage text) and the `diagnostics`
-//! subcommand (S-1.27), which takes `--config` too, before or after it. `--version`, `--help`
+//! subcommand, which takes `--config` too, before or after it. `--version`, `--help`
 //! and `diagnostics` answer before any file is written or the log is touched (S-1.1 step 1;
-//! the owner's sprint-1 answer). `--install-llama-cpp` (S-1.6) installs llama.cpp and exits,
-//! with `--backend` (`auto` too, OVERNIGHT-DECISIONS.md 170), `--llama-tag` and
+//! the owner's sprint-1 answer). `--install-llama-cpp` installs llama.cpp and exits,
+//! with `--backend` (`auto` too), `--llama-tag` and
 //! `--confirm-large`, which need it. A usage error prints its reason and the usage text.
 
+use clap::Parser;
+use clap::Subcommand;
+use clap::error::ContextKind;
 use std::ffi::OsString;
 use std::io::Write as _;
 use std::path::PathBuf;
 use std::process::ExitCode;
-
-use clap::error::ContextKind;
-use clap::{Parser, Subcommand};
-
 /// The program's name, as `--version` prints it.
 pub(crate) const PROGRAM: &str = "runvil-gateway";
 
-/// The command line's definition (C-3.6), read by clap's derive (spec R-7).
+/// The command line's definition, read by clap's derive (spec R-7).
 #[derive(Debug, Parser)]
 #[command(
     name = PROGRAM,
@@ -35,7 +34,7 @@ pub(crate) const PROGRAM: &str = "runvil-gateway";
     reason = "each is one independent on-or-off option of the command line (C-3.6)"
 )]
 struct Cli {
-    /// `--config <PATH>` (C-12.1), also after `diagnostics`.
+    /// `--config <PATH>`, also after `diagnostics`.
     #[arg(
         long,
         value_name = "PATH",
@@ -43,7 +42,7 @@ struct Cli {
         help = "Use this settings file instead of looking for gateway.toml"
     )]
     config: Option<PathBuf>,
-    /// `--profile <NAME>` (C-12.2).
+    /// `--profile <NAME>`.
     #[arg(
         long,
         value_name = "NAME",
@@ -74,22 +73,22 @@ struct Cli {
         help = "Started by the login entry (Launch at Login): never open a browser"
     )]
     login: bool,
-    /// `--install-llama-cpp` (S-1.6).
+    /// `--install-llama-cpp`.
     #[arg(
         long,
         help = "Install llama.cpp's newest official build for this computer into the Gateway's own llama.cpp folder, then exit"
     )]
     install_llama_cpp: bool,
-    /// `--backend <BACKEND>` (S-1.6, S-13.6).
+    /// `--backend <BACKEND>`.
     #[arg(
         long,
         value_name = "BACKEND",
-        value_parser = crate::llama::choose::check_name,
+        value_parser = crate::llama::find::check_name,
         requires = "install_llama_cpp",
         help = "With --install-llama-cpp: the build to install: auto, cpu, cuda, rocm, vulkan or metal"
     )]
     backend: Option<String>,
-    /// `--llama-tag <TAG>` (S-1.6, S-13.4).
+    /// `--llama-tag <TAG>`.
     #[arg(
         long,
         value_name = "TAG",
@@ -97,14 +96,14 @@ struct Cli {
         help = "With --install-llama-cpp: the llama.cpp release to install, such as b12503 (otherwise the latest)"
     )]
     llama_tag: Option<String>,
-    /// `--confirm-large` (S-1.6, S-13.10).
+    /// `--confirm-large`.
     #[arg(
         long,
         requires = "install_llama_cpp",
         help = "With --install-llama-cpp: allow a download over 1 GB"
     )]
     confirm_large: bool,
-    /// `--scan-dir <FOLDER>` (S-1.5), repeatable.
+    /// `--scan-dir <FOLDER>`, repeatable.
     #[arg(
         long = "scan-dir",
         value_name = "FOLDER",
@@ -116,10 +115,10 @@ struct Cli {
     command: Option<Sub>,
 }
 
-/// The subcommands (C-3.6).
+/// The subcommands.
 #[derive(Debug, Subcommand)]
 enum Sub {
-    /// `diagnostics` (S-1.27).
+    /// `diagnostics`.
     #[command(
         about = "Print a read-only JSON report of where the Gateway keeps its files and whether one runs, then exit"
     )]
@@ -127,7 +126,7 @@ enum Sub {
 }
 
 /// What the command line asks of a launch that serves, or that finds a
-/// Gateway already serving (C-3.5, C-3.6).
+/// Gateway already serving.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[expect(
     clippy::struct_excessive_bools,
@@ -145,14 +144,14 @@ pub(crate) struct Launch {
     pub(crate) no_tray: bool,
 }
 
-/// What `--install-llama-cpp` is asked for (S-1.6).
+/// What `--install-llama-cpp` is asked for.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Install {
     /// `--backend`: `auto` or one of the five backends.
     pub(crate) backend: Option<String>,
     /// `--llama-tag`: the release; the latest when left out.
     pub(crate) tag: Option<String>,
-    /// `--confirm-large`: a download over 1 GB is allowed (S-13.10).
+    /// `--confirm-large`: a download over 1 GB is allowed.
     pub(crate) confirm_large: bool,
 }
 
@@ -161,9 +160,9 @@ pub(crate) struct Install {
 pub(crate) enum Asked {
     /// Serve, or hand over to the Gateway already serving.
     Serve(Launch),
-    /// Print the `diagnostics` report and exit (S-1.27).
+    /// Print the `diagnostics` report and exit.
     Diagnostics,
-    /// Install llama.cpp and exit (S-1.6).
+    /// Install llama.cpp and exit.
     InstallLlama(Install),
     /// The answer was printed (`--version`, `--help`, or a usage error);
     /// exit with this status.
@@ -187,18 +186,18 @@ pub(crate) fn parse(args: impl IntoIterator<Item = OsString>) -> CommandLine {
 }
 
 impl CommandLine {
-    /// `--config`'s value, when given (C-12.1).
+    /// `--config`'s value, when given.
     pub(crate) fn config(&self) -> Option<PathBuf> {
         self.0.as_ref().ok().and_then(|cli| cli.config.clone())
     }
 
-    /// `--profile`'s value, when given (C-12.2, S-1.2): the profile for
+    /// `--profile`'s value, when given: the profile for
     /// this run only.
     pub(crate) fn profile(&self) -> Option<String> {
         self.0.as_ref().ok().and_then(|cli| cli.profile.clone())
     }
 
-    /// The `--scan-dir` folders as typed (S-1.5), in order: each value split
+    /// The `--scan-dir` folders as typed, in order: each value split
     /// at the system's path separator (`;` on Windows, `:` elsewhere), empty
     /// parts left out.
     pub(crate) fn scan_dirs(&self) -> Vec<String> {
@@ -258,7 +257,7 @@ impl CommandLine {
     }
 }
 
-/// Whether `error` is `--scan-dir` given without a folder (S-1.5).
+/// Whether `error` is `--scan-dir` given without a folder.
 fn is_scan_dir_without_value(error: &clap::Error) -> bool {
     error.kind() == clap::error::ErrorKind::InvalidValue
         && matches!(

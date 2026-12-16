@@ -1,5 +1,5 @@
 //! The saved conversations before an idle unload and their restore at the
-//! next load (S-10.18 to S-10.20).
+//! next load.
 //!
 //! The files are written by the model server itself, into
 //! `<home>/.runvil/runtime/llama-slots` (the folder it was told with
@@ -10,19 +10,19 @@
 //! unload off, and by clearing the working files, and leftovers are
 //! deleted at start-up ([`remove_leftovers`]).
 
-use std::ffi::OsString;
-use std::fs;
-use std::path::{Path, PathBuf};
-use std::sync::Mutex;
-use std::sync::PoisonError;
-use std::time::{Duration, SystemTime};
-
 use axum::http::header::CONTENT_TYPE;
 use rand::TryRng as _;
-use serde_json::{Value, json};
-
-/// How long a model server may take to answer a save or a restore
-/// (S-10.18).
+use serde_json::Value;
+use serde_json::json;
+use std::ffi::OsString;
+use std::fs;
+use std::path::Path;
+use std::path::PathBuf;
+use std::sync::Mutex;
+use std::sync::PoisonError;
+use std::time::Duration;
+use std::time::SystemTime;
+/// How long a model server may take to answer a save or a restore.
 pub(super) const ANSWER: Duration = Duration::from_secs(30);
 
 /// Deletes the leftover `resume-*.bin` files directly in `folder`
@@ -74,7 +74,7 @@ impl Stamp {
     }
 }
 
-/// What a save belongs to (S-10.18): the model, its file's path, size and
+/// What a save belongs to: the model, its file's path, size and
 /// modification time, the program's path and modification time, the
 /// command line (the port left out) and the save folder.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -116,7 +116,7 @@ pub(super) struct Slot {
     pub(super) file: String,
 }
 
-/// A save kept for the next load (S-10.20).
+/// A save kept for the next load.
 #[derive(Debug)]
 pub(super) struct Kept {
     pub(super) fingerprint: Fingerprint,
@@ -159,7 +159,7 @@ struct Inner {
     generation: u64,
 }
 
-/// The one kept save (S-10.20); one per Gateway, inside the loader.
+/// The one kept save; one per Gateway, inside the loader.
 #[derive(Debug, Default)]
 pub(crate) struct Saves {
     inner: Mutex<Inner>,
@@ -177,7 +177,7 @@ impl Saves {
         inner.kept.take()
     }
 
-    /// Keeps `kept`, replacing and deleting any earlier save (S-10.20).
+    /// Keeps `kept`, replacing and deleting any earlier save.
     #[cfg(test)]
     pub(super) fn keep(&self, kept: Kept) {
         self.keep_since(kept, self.generation());
@@ -190,8 +190,8 @@ impl Saves {
 
     /// Keeps `kept`, a save begun when [`Saves::generation`] was `since`,
     /// unless a delete or a keep has happened since: that wins and `kept`'s
-    /// files are deleted. A kept save replaces and deletes any earlier one
-    /// (S-10.20). The token to [`Saves::withdraw`] it with.
+    /// files are deleted. A kept save replaces and deletes any earlier one.
+    /// The token to [`Saves::withdraw`] it with.
     pub(super) fn keep_since(&self, kept: Kept, since: u64) -> Option<u64> {
         let (earlier, token) = {
             let mut inner = self.inner();
@@ -225,8 +225,7 @@ impl Saves {
         }
     }
 
-    /// Deletes the kept save, if any, whichever model it belongs to
-    /// (S-10.20).
+    /// Deletes the kept save, if any, whichever model it belongs to.
     pub(crate) fn delete(&self) {
         if let Some(kept) = self.take() {
             kept.delete_files();
@@ -247,7 +246,7 @@ impl Saves {
     }
 
     /// Takes the kept save at a load of the model `now` describes whose
-    /// model server answers on `port` with `key` (S-10.19): when it
+    /// model server answers on `port` with `key`: when it
     /// belongs to it and nothing changed, each slot is restored (a failure
     /// is only logged); restored or not, its files are deleted. The
     /// default embedding model's load (`own_only`) takes only a save of its
@@ -337,7 +336,7 @@ async fn restore(client: &reqwest::Client, (port, key): (u16, &str), slot: &Slot
 }
 
 /// The slots the model server lists at `GET /slots`, in its order; slot 0
-/// when that fails (S-10.18).
+/// when that fails.
 async fn listed(client: &reqwest::Client, (port, key): (u16, &str)) -> Vec<u32> {
     let url = format!("http://127.0.0.1:{port}/slots");
     let body = async {
@@ -430,6 +429,111 @@ pub(super) async fn save(
     kept
 }
 
+use crate::library::gguf::Header;
+/// 1 GiB.
+pub(super) const GIB: u64 = 1_073_741_824;
+
+/// The limit when nothing else is set: 10 GiB.
+const DEFAULT_LIMIT: u64 = 10 * GIB;
+
+/// The limit: `RUNVIL_SLOT_SAVE_MAX_BYTES` when it is a positive whole
+/// number (`environment` is its value), else 10 GiB.
+pub(super) fn limit(environment: Option<&str>) -> u64 {
+    environment
+        .and_then(|text| text.parse::<u64>().ok())
+        .filter(|bytes| *bytes > 0)
+        .unwrap_or(DEFAULT_LIMIT)
+}
+
+/// Why nothing is saved for a model server started with `args` and a model
+/// file with `header`, or `None` when it may be.
+pub(super) fn not_saved(args: &[OsString], header: Option<&Header>) -> Option<&'static str> {
+    let has = |flag: &str| args.iter().any(|arg| arg == flag);
+    if !has("--slot-save-path") {
+        return Some("its model server was started without a save folder");
+    }
+    // The last of the two flags decides.
+    let cache = args
+        .iter()
+        .rev()
+        .find(|arg| *arg == "--cache-prompt" || *arg == "--no-cache-prompt");
+    if cache.is_some_and(|arg| arg == "--no-cache-prompt") {
+        return Some("its prompt cache is off");
+    }
+    if header.is_some_and(|header| header.sliding_window.is_some()) && !has("--swa-full") {
+        return Some("its model has a sliding window and --swa-full is not on");
+    }
+    None
+}
+
+/// The value after the option `names` in `args`.
+fn after<'a>(args: &'a [OsString], names: &[&str]) -> Option<&'a str> {
+    let at = args
+        .iter()
+        .rposition(|arg| names.iter().any(|name| arg == name))?;
+    args.get(at + 1)?.to_str()
+}
+
+/// Bytes for 32 numbers of the cache format `name`; f16 when it is not
+/// known.
+fn per_32(name: Option<&str>) -> u128 {
+    match name {
+        Some("f32") => 128,
+        Some("q8_0") => 34,
+        Some("q5_1") => 24,
+        Some("q5_0") => 22,
+        Some("q4_1") => 20,
+        Some("q4_0" | "iq4_nl") => 18,
+        _ => 64,
+    }
+}
+
+/// The size of the model's conversation memory in bytes, from its header,
+/// for the context its model server was started with (`-c`, else
+/// `reported`) and its memory formats; `None` when the header or the
+/// context does not give it.
+pub(super) fn estimate(header: &Header, args: &[OsString], reported: Option<u32>) -> Option<u64> {
+    let context = match after(args, &["-c", "--ctx-size"]) {
+        Some(text) => text.parse::<u64>().ok()?,
+        None => u64::from(reported?),
+    };
+    let heads = header.head_count.filter(|heads| *heads > 0)?;
+    let cache_heads = header.head_count_kv.unwrap_or(heads);
+    let width = u128::from(header.embedding_length?) / u128::from(heads) * u128::from(cache_heads);
+    let formats = per_32(after(args, &["-ctk", "--cache-type-k"]))
+        + per_32(after(args, &["-ctv", "--cache-type-v"]));
+    let bytes = u128::from(context) * u128::from(header.block_count?) * width * formats / 32;
+    if context == 0 || bytes == 0 {
+        return None;
+    }
+    Some(u64::try_from(bytes).unwrap_or(u64::MAX))
+}
+
+/// S-10.21's checks: nothing is saved when `estimate` is above `limit`, or
+/// when the drive has `free` bytes, less than the estimate plus 1 GiB (the
+/// limit plus 1 GiB when the estimate is unknown); free space that cannot
+/// be read lets the save go ahead. The reason, for the log.
+pub(super) fn allowed(estimate: Option<u64>, limit: u64, free: Option<u64>) -> Result<(), String> {
+    if let Some(estimate) = estimate
+        && estimate > limit
+    {
+        return Err(format!(
+            "the estimate of {estimate} bytes is above the limit of {limit}"
+        ));
+    }
+    let needed = estimate.unwrap_or(limit).saturating_add(GIB);
+    match free {
+        Some(free) if free < needed => Err(format!(
+            "the drive has {free} bytes free and {needed} are needed"
+        )),
+        _ => Ok(()),
+    }
+}
+
 #[cfg(test)]
 #[path = "saves-tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "saves-save_check-tests.rs"]
+mod save_check_tests;

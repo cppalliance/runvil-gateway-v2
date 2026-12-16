@@ -1,0 +1,36 @@
+[package]
+name = "gateway-hf"
+description = "Layer 1 Hugging Face Hub client, token-isolated relay, resumable file/link fetcher, version picker, and rate-limited token validator for Runvil Gateway."
+publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+doctest = false
+
+[features]
+default = []
+test-support = []
+
+[dependencies]
+gateway-platform = { path = "../gateway-platform" }
+hmac.workspace = true
+rand.workspace = true
+reqwest = { workspace = true, features = ["rustls", "system-proxy"] }
+schemars.workspace = true
+serde.workspace = true
+serde_json = { workspace = true, features = ["preserve_order", "float_roundtrip"] }
+sha2.workspace = true
+subtle.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tracing-subscriber.workspace = true
+
+[lints]
+workspace = true

@@ -8,7 +8,7 @@
 //! ([`NO_GITHUB`]) unless a test names the fake GitHub. `RUNVIL_NVIDIA_SMI`
 //! names a file that is not there ([`NO_NVIDIA_SMI`]) unless a test names
 //! the fake graphics tool, so no real `nvidia-smi` ever runs (S-12.3,
-//! S-13.5; OVERNIGHT-DECISIONS.md 175).
+//! S-13.5).
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -49,7 +49,7 @@ pub const CLEARED: &[&str] = &[
     "HERMES_HOME",
     "HOMEDRIVE",
     "HOMEPATH",
-    // The cache sizes' variables (S-19.33).
+    // The cache sizes' variables.
     "UV_CACHE_DIR",
     "PIP_CACHE_DIR",
     "npm_config_cache",
@@ -83,14 +83,14 @@ fn folder_variables(root: &Path, home: &Path) -> Vec<(&'static str, PathBuf)> {
 }
 
 /// Where a Gateway under test finds GitHub unless the test starts the fake
-/// GitHub (S-13.8): an address no connection can be made to, so its
-/// automatic llama.cpp install (S-13.41) fails at once and the fast tests
+/// GitHub: an address no connection can be made to, so its
+/// automatic llama.cpp install fails at once and the fast tests
 /// never reach the real internet.
 pub const NO_GITHUB: &str = "http://127.0.0.1:0";
 
 /// Where `RUNVIL_MODELS_SHEET_URL` points unless a test names its own
 /// stand-in: an address no connection can be made to, so a test Gateway
-/// never downloads the real cloud model sheet (decision 440).
+/// never downloads the real cloud model sheet.
 pub const NO_SHEET: &str = "http://127.0.0.1:0/cloud-provider-models.json";
 
 /// Where `RUNVIL_NVIDIA_SMI` points unless a test names the fake graphics

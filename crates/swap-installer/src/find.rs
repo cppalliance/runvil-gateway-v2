@@ -8,31 +8,30 @@ use std::path::{Path, PathBuf};
 
 use crate::paths::inside;
 
-/// The Gateway Workshop starts from its own folder (C-3.1).
+/// The Gateway Workshop starts from its own folder.
 pub const GATEWAY: &str = "runvil-gateway.exe";
 
-/// Workshop's own Gateway, kept (OVERNIGHT-DECISIONS.md 501).
+/// Workshop's own Gateway, kept.
 pub const BACKUP: &str = "runvil-gateway.exe.original";
 
 /// Workshop, which starts its Gateway again by itself.
 pub const WORKSHOP: &str = "runvil-workshop.exe";
 
 /// The copy of this program kept in the Runvil folder, so the person can
-/// switch to the new Gateway or back to Workshop's own at any time
-/// (decision 634).
+/// switch to the new Gateway or back to Workshop's own at any time.
 pub const SWITCHER: &str = "Switch-Runvil-Gateway.exe";
 
 /// The switcher while it is written and checked.
 pub const SWITCHER_NEW: &str = "Switch-Runvil-Gateway.exe.new";
 
-/// The new Gateway while it is written and checked (decision 502).
+/// The new Gateway while it is written and checked.
 pub const NEW: &str = "runvil-gateway.exe.new";
 
 /// The folder Workshop's installer uses unless the person chose another,
 /// under the local app-data folder.
 pub const DEFAULT_FOLDER: &str = "Runvil";
 
-/// The Gateway's and Workshop's folder in the user's folder (C-12.4),
+/// The Gateway's and Workshop's folder in the user's folder,
 /// copied before a swap if the person says yes (question 4).
 pub const DOT_RUNVIL: &str = ".runvil";
 

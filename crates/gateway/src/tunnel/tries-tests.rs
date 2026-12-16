@@ -1,13 +1,14 @@
 //! The wrong-key table (the owner's decision 620), on a clock the tests
 //! choose: no test sleeps.
 
+use super::CAP;
+use super::Caller;
+use super::Tries;
+use axum::http::HeaderMap;
+use axum::http::HeaderValue;
 use std::net::IpAddr;
-use std::time::{Duration, Instant};
-
-use axum::http::{HeaderMap, HeaderValue};
-
-use super::{CAP, Caller, Tries};
-
+use std::time::Duration;
+use std::time::Instant;
 const MINUTE: Duration = Duration::from_secs(60);
 
 fn caller(text: &str) -> Caller {

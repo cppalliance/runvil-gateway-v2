@@ -1,0 +1,32 @@
+[package]
+name = "gateway-speech"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[features]
+test-support = ["gateway-platform/test-support"]
+
+[lib]
+doctest = false
+
+[dependencies]
+base64.workspace = true
+gateway-platform = { path = "../gateway-platform" }
+libloading.workspace = true
+serde.workspace = true
+serde_json = { workspace = true, features = ["preserve_order", "float_roundtrip"] }
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+loom.workspace = true
+gateway-platform = { path = "../gateway-platform", features = ["test-support"] }
+tracing-subscriber.workspace = true
+
+[lints]
+workspace = true

@@ -9,9 +9,6 @@ rust-version = "1.100"
 license = "BSL-1.0"
 repository = "https://github.com/cprevatte/gateway-v2"
 
-# Shared third-party libraries are declared here once; crates use
-# `name.workspace = true`. Each one is named with its license and reason in
-# the change that adds it.
 [workspace.dependencies]
 # MIT OR Apache-2.0. Generated parser properties with shrinking, test-only.
 proptest = { version = "=1.12.0", default-features = false, features = ["std"] }
@@ -19,155 +16,79 @@ proptest = { version = "=1.12.0", default-features = false, features = ["std"] }
 bolero = "=0.12.0"
 # MIT. Explores interleavings of session-slot ownership, test-only.
 loom = "=0.7.2"
-# MIT OR Apache-2.0. The test safeguard (R-41) asks the operating system for
-# the user's real profile folder (not %USERPROFILE%, which tests replace), so
-# it can say when a place is the real ~/.runvil or Hugging Face cache.
+# MIT OR Apache-2.0. Resolves the user's OS profile folder (ignoring %USERPROFILE% on Windows).
 dirs = "6.0.0"
-# MIT OR Apache-2.0. Typed errors in library crates (R-21; PLAN.md list).
+# MIT OR Apache-2.0. Typed errors in library crates.
 thiserror = "2.0.21"
-# MIT. HTTP server for the fake outside services (PLAN.md list); only
-# HTTP/1 and the tokio glue.
+# MIT. HTTP/1 + WebSocket server.
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio", "ws"] }
-# MIT. Async runtime (PLAN.md list); single-threaded runtime, sockets, timers,
-# and Ctrl+C for the Gateway's clean stop.
+# MIT. Async runtime, sockets, timers, and signals.
 tokio = { version = "1.54.1", default-features = false, features = ["rt", "net", "time", "sync", "macros", "signal"] }
-# MIT OR Apache-2.0. Reads the Gateway's settings file (PLAN.md list); parsing
-# only, the first-run file is written as text.
+# MIT OR Apache-2.0. TOML parser for settings and state files.
 toml = { version = "1.2.1", default-features = false, features = ["std", "serde", "parse"] }
-# MIT OR Apache-2.0. Edits the settings file for a staged edit so its
-# comments, order and value spellings survive (S-2.7, S-2.9 b, E-1.22; the
-# owner's answer, OVERNIGHT-DECISIONS.md 358). Same project as `toml`; its
-# reader and writer (toml_parser, toml_writer, winnow, toml_datetime) and
-# indexmap are already in the tree, so it adds no other library.
+# MIT OR Apache-2.0. Format-preserving TOML editor for staged settings changes.
 toml_edit = { version = "=0.25.17", default-features = false, features = ["parse", "display"] }
-# MIT. Reads the `.env` file beside the settings file (S-2.3; spec R-7:
-# `dotenvy` for `.env`; the owner's answer, 2026-11-21). Pinned exactly,
-# since its rules decide what a user's `.env` means. No features (`cli`
-# would bring a command-line program); no libraries of its own.
+# MIT. `.env` loader beside `gateway.toml` (pinned so `.env` parsing semantics stay stable).
 dotenvy = { version = "=0.15.7", default-features = false }
-# Apache-2.0. Checks a chat template given as text (S-11.20; the owner's
-# answer, OVERNIGHT-DECISIONS.md 358): parsing only, nothing is rendered.
-# Pinned exactly, since its parser's wording is the check's message. No
-# default features; `loop_controls`, `macros` and `multi_template` make its
-# parser know every statement S-11.20 names; `unstable_machinery` gives its
-# own tokenizer, so the check's limits split a template exactly as its
-# parser does (the pin keeps that API from changing). That feature is exempt
-# from semver: any minijinja upgrade must pass the template check's tests
-# (crates/gateway/src/llama/template_check*) and get a fresh review. No
-# libraries of its own.
+# Apache-2.0. Parses user-supplied Jinja chat templates without rendering. Pinned
+# exactly because `unstable_machinery` exposes the parser's own tokenizer so tag
+# limits match its AST exactly; that feature is exempt from semver, so any
+# minijinja upgrade must pass `gateway-llama`'s `template_check` tests and get a
+# fresh review.
 minijinja = { version = "=3.1.0", default-features = false, features = ["loop_controls", "macros", "multi_template", "unstable_machinery"] }
-# MIT OR Apache-2.0. The Gateway's command line (PLAN.md list; spec R-7:
-# `clap` 4 with `derive`); no colors or suggestions. `derive` brings its
-# macro crate clap_derive and heck (both MIT OR Apache-2.0).
+# MIT OR Apache-2.0. CLI argument parser.
 clap = { version = "4.6.8", default-features = false, features = ["std", "help", "usage", "error-context", "derive"] }
-# ISC. Opens the downloaded whisper.cpp library at run time, the speech
-# binding (S-23.5; PLAN-32.md section 4). Already in the tree through the
-# Harness client's tests; its libraries, cfg-if and windows-link (both MIT
-# OR Apache-2.0), are too.
+# ISC. Dynamic loader for `whisper.cpp` shared libraries at runtime.
 libloading = "0.8.9"
-# MIT. The Gateway's log (PLAN.md list).
+# MIT. Structured diagnostic logging.
 tracing = { version = "0.1.44", default-features = false, features = ["std"] }
-# MIT. Formats log lines and reads RUST_LOG (PLAN.md list); no colors.
+# MIT. Log formatting and `RUST_LOG` filtering.
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["std", "fmt"] }
-# MIT OR Apache-2.0. The Gateway's first-run key (PLAN.md list), read from
-# the operating system's random source.
+# MIT OR Apache-2.0. OS CSPRNG access for API keys and session secrets.
 rand = { version = "0.10.4", default-features = false, features = ["std", "sys_rng"] }
-# BSD-3-Clause. Constant-time key comparison (PLAN.md list).
+# BSD-3-Clause. Constant-time secret comparison.
 subtle = { version = "2.6.1", default-features = false }
-# MIT OR Apache-2.0. The `started_at` timestamp of gateway.json (PLAN.md list).
+# MIT OR Apache-2.0. RFC 3339 timestamps.
 time = { version = "0.3.55", default-features = false, features = ["std", "formatting", "parsing"] }
-# MIT OR Apache-2.0. Data formats (PLAN.md list).
+# MIT OR Apache-2.0. Serialization traits and derives.
 serde = { version = "1.0.229", features = ["derive"] }
-# MIT OR Apache-2.0. JSON (PLAN.md list).
+# MIT OR Apache-2.0. JSON parser and serializer.
 serde_json = "1.0.154"
-# MIT. The OpenAPI document (E-2.1; PLAN-38A.md): the JSON shape of each
-# type the Gateway sends or reads, following serde's renames (JSON Schema
-# 2020-12). Pinned exactly, since an upgrade can change the document's
-# wording. Its macro crate schemars_derive (MIT) and its helpers
-# serde_derive_internals, dyn-clone and ref-cast (MIT OR Apache-2.0) come
-# with it.
+# MIT. JSON Schema 2020-12 generation for OpenAPI and `config.schema.json` (pinned for deterministic schema output).
 schemars = { version = "=1.2.3", default-features = false, features = ["derive", "std"] }
-# MIT OR Apache-2.0. SHA-256 checksums (PLAN.md list).
+# MIT OR Apache-2.0. SHA-256 digests.
 sha2 = { version = "0.11.1", default-features = false }
-# MIT. Zip archives shaped like llama.cpp's builds (PLAN.md list), deflated
-# like the real ones: deflate only, through flate2 and zlib-rs.
+# MIT. Deflate-only `.zip` unpacking and log-export archiving.
 zip = { version = "9.6.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
-# MIT OR Apache-2.0. Gzip for the Linux llama.cpp builds (`.tar.gz`; the
-# .tar.gz fix, PLAN.md list), through zlib-rs like the zip crate above (the
-# same flate2 already in the tree).
+# MIT OR Apache-2.0. Gzip decompression for `.tar.gz` release archives.
 flate2 = { version = "1.1.11", default-features = false, features = ["zlib-rs"] }
-# MIT OR Apache-2.0. Reads the Linux llama.cpp builds' tar files (the
-# .tar.gz fix, PLAN.md list); only its entry reader is used, never its own
-# unpack, so every check stays ours. No xattr; filetime (MIT OR Apache-2.0)
-# comes with it.
+# MIT OR Apache-2.0. Tar entry reader for `.tar.gz` release archives (unpacked via safe entry checks, never `Archive::unpack`).
 tar = { version = "0.4.46", default-features = false }
-# MIT OR Apache-2.0. Stream plumbing for streamed bodies (PLAN.md list).
+# MIT OR Apache-2.0. Stream combinators for HTTP bodies.
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
-# MIT. The outside tests' WebSocket client (gateway-conformance only; R-7).
+# MIT. WebSocket client for black-box conformance and unit tests.
 tokio-tungstenite = { version = "0.29", default-features = false }
-# MIT OR Apache-2.0. HTTP client (PLAN.md list): plain HTTP in tests, no
-# proxy or HTTP/2 features. The gateway crate adds `rustls` (rustls with
-# aws-lc-rs and the system's certificates through rustls-platform-verifier)
-# to download llama.cpp from GitHub over https (S-13).
+# MIT OR Apache-2.0. HTTP client (crates add `rustls` and `system-proxy` where needed).
 reqwest = { version = "0.13.5", default-features = false }
-# MIT OR Apache-2.0. The route registry (R-25, PLAN-MVP2.md milestone 4.1):
-# each area of the Gateway signs up its own routes in a distributed slice
-# the linker gathers, so no file lists them. Its macro crate, linkme-impl,
-# has the same license and uses syn, quote and proc-macro2, already in the
-# tree.
+# MIT OR Apache-2.0. Linker-collected distributed slices for decentralized route registration.
 linkme = "0.3.38"
-# MIT OR Apache-2.0. The sign-in cookie (S-3.3; PLAN-MVP2.md section 3):
-# HMAC-SHA256 of the key with a secret chosen at each start, so the cookie
-# proves the key without holding it. Its `digest` library is already in the
-# tree through sha2.
+# MIT OR Apache-2.0. HMAC-SHA256 for session cookies and location codes.
 hmac = { version = "0.13.0", default-features = false }
-# MIT. Both already in the tree through axum (indirect libraries made
-# direct, milestone 8.1): the Gateway serves its connections with hyper's
-# HTTP/1 server itself, so a client that stops sending a request's headers
-# is cut off after 120 seconds (hyper's header limit needs hyper-util's
-# timer, which axum::serve does not set).
+# MIT. Direct HTTP/1 connection serving with explicit header-read timeouts.
 hyper = { version = "1.12.0", default-features = false, features = ["server", "http1"] }
-# ISC AND (Apache-2.0 OR ISC); its aws-lc-sys build adds Apache-2.0, MIT,
-# BSD-3-Clause and MIT-0 parts. Encrypts the keys saved from the Settings
-# page with AES-256-GCM (S-2.13; the owner's answer, OVERNIGHT-DECISIONS.md
-# 358). Already in the tree through rustls (the https library) at this
-# version and build; made direct, nothing new enters the tree.
+# ISC AND (Apache-2.0 OR ISC). AES-256-GCM encryption for stored secrets (shared with `rustls`).
 aws-lc-rs = { version = "1.19.0", default-features = false, features = ["aws-lc-sys"] }
+# MIT. Tokio/Hyper server timer and system-proxy adapters.
 hyper-util = { version = "0.1.21", default-features = false, features = ["tokio", "server", "service", "http1"] }
-# MIT OR Apache-2.0, no libraries of its own. Already in the tree through
-# hyper-util's proxy reading (reqwest's `system-proxy`); made direct, nothing
-# new enters the tree. Reads a proxy's user and password back from the
-# `Basic` value hyper-util gives, so this computer's addresses can go direct
-# while every other request keeps the computer's proxy (OVERNIGHT-DECISIONS.md
-# 163).
+# MIT OR Apache-2.0. Base64 encoding/decoding for proxy auth, embeddings, and audio payloads.
 base64 = { version = "0.23.1", default-features = false, features = ["alloc"] }
-# MIT OR Apache-2.0. The Windows job object that ends model servers with the
-# Gateway (S-1.22), and starting them with no console window (S-1.7)
-# (PLAN.md list). Already in the tree through tokio and others.
-# `Win32_UI_WindowsAndMessaging` runs the tray icon's message loop (C-3.9).
-# `Win32_UI_Shell` keeps the tray icon's window open when another program
-# asks it to close (`SetWindowSubclass`; milestone 12.10); `tray-icon`
-# already builds it into `windows-sys`.
-# `Win32_System_SystemInformation` (memory and processor cores) and
-# `Win32_Storage_FileSystem` (a folder's drive and its free space) read the
-# computer for `GET /admin/system` (S-12.10; PLAN-MVP2.md milestone 4.4).
-# `Win32_Graphics_Gdi` lists the display adapters' names with
-# `EnumDisplayDevicesW` before a llama.cpp build is chosen (S-13.5;
-# OVERNIGHT-DECISIONS.md 167).
-# The Gateway's own `secret.key` is made locked to the account running it
-# (`CreateFileW` with its own access list; S-2.13, the owner's answer,
-# OVERNIGHT-DECISIONS.md 358), never a Windows setting;
-# `Win32_Security_Authorization` lets the tests read that list back
-# (`GetSecurityInfo`).
+# MIT OR Apache-2.0. Win32 bindings for Job Objects, owner-only DACLs, process/GPU/disk inspection, and tray window subclassing.
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_Diagnostics_ToolHelp", "Win32_System_JobObjects", "Win32_System_ProcessStatus", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
-# MIT OR Apache-2.0. The tray icon and its menu on Windows (C-3.9; spec
-# R-7, REQUIREMENTS.md: `tray-icon` with `muda`). Its menu library, muda
-# (Apache-2.0 OR MIT), comes with it as `tray_icon::menu`. No default
-# features: those are for Linux (libappindicator, GTK), which is stage 6.
+# MIT OR Apache-2.0. Windows system tray icon and menu (`muda`).
 tray-icon = { version = "=0.26.1", default-features = false }
-# MIT OR Apache-2.0. Reading and writing the current user's registry values
-# without unsafe code: the Launch at Login entry (C-3.10) and the
-# installer's speech choice (C-3.11). Already in the tree through hyper-util.
+# MIT OR Apache-2.0. URL parsing and host extraction.
+url = { version = "2.5.9", default-features = false, features = ["std"] }
+# MIT OR Apache-2.0. Safe `HKCU` registry access on Windows.
 windows-registry = "0.6.1"
 
 [workspace.lints.rust]

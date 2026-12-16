@@ -163,7 +163,7 @@ fn github_root(home: &TestHome) -> PathBuf {
 
 /// The fake GitHub serving release `b12503`, whose Vulkan and processor
 /// build files hold the fake llama-server (state in `<root>/llama-state`);
-/// the automatic choice takes either (OVERNIGHT-DECISIONS.md 175).
+/// the automatic choice takes either.
 fn start_github(home: &TestHome) -> FakeServer {
     let state = home.root().join("llama-state");
     fs::create_dir_all(&state).unwrap();

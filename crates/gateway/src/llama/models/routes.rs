@@ -1,28 +1,37 @@
 //! The routes the local models sign up: `GET /v1/models`, the same list
-//! with a trailing `/` (S-9.1), one model of it, `GET /v1/models/{id}`
-//! (S-9.6), and llama-server's router list, `GET /models`, also with a
-//! trailing `/` (S-4.13, S-3.2).
+//! with a trailing `/`, one model of it, `GET /v1/models/{id}`,
+//! and llama-server's router list, `GET /models`, also with a
+//! trailing `/`.
 
-use std::sync::Arc;
-
+use crate::http::AppState;
+use crate::http::error::ApiError;
+use crate::http::error::ErrorType;
+use crate::http::error::json;
+use crate::http::registry::Access;
+use crate::http::registry::Params;
+use crate::http::registry::ROUTES;
+use crate::http::registry::Route;
+use crate::http::registry::operation::Answer;
+use crate::http::registry::operation::Content;
+use crate::http::registry::operation::Marks;
+use crate::http::registry::operation::Operation;
+use crate::http::registry::operation::Parameter;
+use crate::http::registry::operation::Tag;
+use crate::http::registry::operation::piece;
+use crate::http::registry::operation::schema;
+use crate::llama::models::One;
+use crate::llama::models::list::AnyListEntry;
+use crate::llama::models::list::List;
+use crate::llama::models::list::RouterList;
 use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::response::Response;
 use futures_util::future::BoxFuture;
+use gateway_platform::percent_decode;
+use gateway_secrets::Scope;
 use linkme::distributed_slice;
-
-use super::list::{Entry, List};
-use super::one::One;
-use super::router::RouterList;
-use crate::auth::decode;
-use crate::http::Gate;
-use crate::http::error::{ApiError, ErrorType, json};
-use crate::http::registry::operation::{
-    Answer, Content, Marks, Operation, Parameter, Tag, piece, schema,
-};
-use crate::http::registry::{Access, Params, ROUTES, Route, Scope};
-
-/// The words for one model's path (E-2.2).
+use std::sync::Arc;
+/// The words for one model's path.
 const ID_PATH: &[Parameter] = &[piece(
     "id",
     "The rest of the path, the model's name as list_models shows it; it may hold `/` (org/repo:QUANT).",
@@ -122,14 +131,14 @@ static ONE_MODEL: Route = Route {
             status: 200,
             description: "The model's entry.",
             content: Content::Json {
-                schema: schema::<Entry<'static>>,
+                schema: schema::<AnyListEntry<'static>>,
                 example: include_str!("examples/get_model.json"),
             },
         }],
     },
 };
 
-/// The router list's answer (S-4.13).
+/// The router list's answer.
 const ROUTER_LISTED: &[Answer] = &[Answer {
     status: 200,
     description: "Every local model with its state.",
@@ -193,9 +202,9 @@ static ROUTER_MODELS_SLASH: Route = Route {
     },
 };
 
-/// `GET /models`: every local model with its state (S-4.13), read
+/// `GET /models`: every local model with its state, read
 /// without the disk.
-fn router_models(gate: Arc<Gate>, _: Request) -> BoxFuture<'static, Response> {
+fn router_models(gate: Arc<AppState>, _: Request) -> BoxFuture<'static, Response> {
     Box::pin(async move {
         let list = gate.models.router_list(&gate.library.order());
         json(
@@ -205,9 +214,9 @@ fn router_models(gate: Arc<Gate>, _: Request) -> BoxFuture<'static, Response> {
     })
 }
 
-/// `GET /v1/models`: the models that can answer now (C-5.1, S-9.1), in the
+/// `GET /v1/models`: the models that can answer now, in the
 /// library's order, read without the disk.
-fn models(gate: Arc<Gate>, _: Request) -> BoxFuture<'static, Response> {
+fn models(gate: Arc<AppState>, _: Request) -> BoxFuture<'static, Response> {
     Box::pin(async move {
         let online = gate.chat.providers.get();
         let order = gate.library.order();
@@ -225,15 +234,15 @@ fn models(gate: Arc<Gate>, _: Request) -> BoxFuture<'static, Response> {
 /// is not UTF-8.
 pub(super) fn id_of(raw: &str) -> String {
     let raw = raw.strip_suffix('/').unwrap_or(raw);
-    decode(&raw.replace('+', "%2B")).unwrap_or_else(|| raw.to_owned())
+    percent_decode(raw).unwrap_or_else(|| raw.to_owned())
 }
 
-/// `GET /v1/models/{id}`: one model of the list (S-9.6).
+/// `GET /v1/models/{id}`: one model of the list.
 #[expect(
     clippy::needless_pass_by_value,
     reason = "the registry's handlers take the request by value"
 )]
-fn one_model(gate: Arc<Gate>, request: Request) -> BoxFuture<'static, Response> {
+fn one_model(gate: Arc<AppState>, request: Request) -> BoxFuture<'static, Response> {
     let raw = request
         .extensions()
         .get::<Params>()
@@ -249,7 +258,7 @@ fn one_model(gate: Arc<Gate>, request: Request) -> BoxFuture<'static, Response> 
             ApiError::new(
                 StatusCode::NOT_FOUND,
                 ErrorType::InvalidRequest,
-                "model_not_found",
+                crate::http::error::ErrorCode::ModelNotFound,
                 message,
             )
             .into_response()
@@ -267,20 +276,10 @@ fn one_model(gate: Arc<Gate>, request: Request) -> BoxFuture<'static, Response> 
 }
 
 /// The list `built`, or 500 `blocking_task_failed` saying why it could not
-/// be built, never an empty body in its place (S-9.1, decision 507).
+/// be built, never an empty body in its place.
 pub(super) fn answer(built: Result<Vec<u8>, String>) -> Response {
     match built {
         Ok(body) => json(StatusCode::OK, body),
-        Err(reason) => {
-            let message = format!("listing models failed: {reason}");
-            tracing::error!("{message}");
-            ApiError::new(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                ErrorType::Server,
-                "blocking_task_failed",
-                message,
-            )
-            .into_response()
-        }
+        Err(reason) => ApiError::task_failed("listing models", &reason).into_response(),
     }
 }

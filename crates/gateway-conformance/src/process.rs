@@ -1,5 +1,5 @@
 //! What a test needs to know about a process it can see: when it started,
-//! as the Gateway's record of model servers holds it (S-1.14), in whole
+//! as the Gateway's record of model servers holds it, in whole
 //! seconds since the Unix epoch. Read only, through Windows PowerShell's
 //! `Get-Process` (no `unsafe` code in this crate); nothing here stops a
 //! process.

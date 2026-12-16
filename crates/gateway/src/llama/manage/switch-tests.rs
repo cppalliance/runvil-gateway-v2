@@ -2,21 +2,28 @@
 //! hold (S-13.9) and a request that goes away before the switch starts
 //! (S-13.34).
 
+use super::Asked;
+use super::CONFIG_FILE;
+use super::ENV;
+use super::NOT_MANAGED;
+use super::RELEASE_UNAVAILABLE;
+use super::RUNNING;
+use super::SwitchRequest;
+use super::parse;
+use crate::llama::find as record;
+use crate::llama::find::Record;
+use crate::llama::find::Source;
+use crate::llama::github::Release;
+use crate::llama::manage::DROPPED;
+use crate::llama::manage::JobState;
+use crate::llama::manage::Manage;
+use crate::llama::manage::Operation;
+use crate::llama::manage::Start;
+use crate::llama::scratch::Scratch;
+use axum::http::StatusCode;
+use gateway_platform::GitHubAsset as Asset;
 use std::net::TcpListener;
 use std::time::Duration;
-
-use axum::http::StatusCode;
-
-use super::{
-    Asked, CONFIG_FILE, ENV, NOT_MANAGED, RELEASE_UNAVAILABLE, RUNNING, SwitchRequest, parse,
-};
-use crate::llama::find::Source;
-use crate::llama::github::{Asset, Release};
-use crate::llama::manage::Manage;
-use crate::llama::manage::job::{DROPPED, JobState, Operation, Start};
-use crate::llama::record::{self, Record};
-use crate::llama::scratch::Scratch;
-
 fn asked(backend: &str) -> Asked {
     Asked {
         backend: backend.to_owned(),
@@ -50,9 +57,9 @@ fn release() -> Release {
 
 /// An installed `b6` build of `backend`, remembering `choice`.
 fn record(backend: &str, choice: &str) -> Record {
-    Record {
+    Record::new(gateway_llama::test_support::RecordFields {
         tag: "b6".to_owned(),
-        backend: backend.to_owned(),
+        backend: gateway_llama::Backend::parse(backend).unwrap(),
         asset: format!("llama-b6-bin-win-{backend}-x64.zip"),
         sha256: "00".to_owned(),
         size_bytes: 1,
@@ -62,7 +69,8 @@ fn record(backend: &str, choice: &str) -> Record {
         backend_choice_unavailable: false,
         runtime_asset: None,
         runtime_sha256: None,
-    }
+    })
+    .unwrap()
 }
 
 /// A Gateway with its own install `installed` in `scratch`, GitHub at a
@@ -258,7 +266,7 @@ async fn s13_34_a_switch_whose_request_ends_before_it_starts_ends_the_job() {
 
 /// A slow hardware look past the overall limit does not replace a good
 /// kept latest release with a failure: only a lookup that ran late is kept
-/// as one (OVERNIGHT-DECISIONS.md 186, 193). A stand-in `nvidia-smi` that
+/// as one. A stand-in `nvidia-smi` that
 /// never ends.
 #[cfg(windows)]
 #[tokio::test]
@@ -268,7 +276,7 @@ async fn s13_32_s13_23_a_slow_hardware_look_keeps_the_kept_release() {
     std::fs::write(&program, "@echo off\r\n:loop\r\ngoto loop\r\n").unwrap();
     let mut manage =
         own(&scratch, &record("cpu", "auto")).with_update_limit(Duration::from_millis(300));
-    manage.environment.tools.nvidia.variable = Some(program.into_os_string());
+    manage.environment.tools.set_nvidia_smi(program);
     assert!(manage.latest.keep(Ok(release())).is_ok());
     // During a hold the forced lookup uses the kept release at once.
     manage.hold.start(Duration::from_secs(60));
@@ -287,7 +295,7 @@ async fn s13_32_s13_23_a_slow_hardware_look_keeps_the_kept_release() {
     assert_eq!(kept.unwrap().tag_name, "b7");
     // Let the stand-in reach its own 10 s limit before its folder goes.
     let tools = manage.environment.tools.clone();
-    tokio::task::spawn_blocking(move || crate::system::hardware::once(&tools))
+    tokio::task::spawn_blocking(move || tools.probe_once())
         .await
         .unwrap();
 }

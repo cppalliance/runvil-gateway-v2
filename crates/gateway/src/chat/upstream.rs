@@ -1,39 +1,45 @@
 //! Sending a chat to its model server and turning its answer into the
-//! caller's (S-4.2): a 2xx reply is passed on as it arrives ([`super::stream`]);
-//! the model server's own error answer keeps its status and message
-//! (S-4.18); a model server that cannot be reached is 502 (S-1.13's
+//! caller's: a 2xx reply is passed on as it arrives ([`super::stream`]);
+//! the model server's own error answer keeps its status and message;
+//! a model server that cannot be reached is 502 (S-1.13's
 //! errors).
 //!
 //! A streamed request (`"stream": true`) whose reply or error has not come
-//! within `keepalive_seconds` gets its stream at once (S-8.2): 200 with an
+//! within `keepalive_seconds` gets its stream at once: 200 with an
 //! event stream of `: keep-alive` comments while the model server is
 //! still answering, then its stream, or its error as one event and
 //! `data: [DONE]` ([`stream::early`]).
 //!
-//! The model server's headers must come within the first-word limit
-//! (S-8.5): when they do not, the request to it is dropped and the answer
+//! The model server's headers must come within the first-word limit:
+//! when they do not, the request to it is dropped and the answer
 //! is 504 `first_token_timeout`, or, once the early stream has started,
 //! that error as its one event.
 
-use std::time::Duration;
-
-use axum::body::{Body, Bytes};
-use axum::http::header::{CACHE_CONTROL, CONTENT_LENGTH, CONTENT_TYPE};
-use axum::http::{HeaderMap, HeaderValue, StatusCode};
+use crate::chat::Relay;
+use crate::chat::limits::Clock;
+use crate::chat::stream;
+use crate::chat::stream::Shape;
+use crate::chat::stream::Translation;
+use crate::http::error::ApiError;
+use crate::http::error::ErrorType;
+use crate::llama::models::Upstream;
+use axum::body::Body;
+use axum::body::Bytes;
+use axum::http::HeaderMap;
+use axum::http::HeaderValue;
+use axum::http::StatusCode;
+use axum::http::header::CACHE_CONTROL;
+use axum::http::header::CONTENT_LENGTH;
+use axum::http::header::CONTENT_TYPE;
 use axum::response::Response;
-use serde_json::{Map, Value};
+use gateway_platform::causes;
+use serde_json::Map;
+use serde_json::Value;
+use std::time::Duration;
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
-
-use super::limits::Clock;
-use super::stream::{Shape, Translation};
-use super::{Relay, stream};
-use crate::http::error::{ApiError, ErrorType};
-use crate::llama::models::Upstream;
-use crate::startup::causes;
-
 /// The longest message taken from a model server's error answer, in
-/// characters (S-4.18).
+/// characters.
 const MESSAGE_LIMIT: usize = 4096;
 
 /// The most of a model server's error answer that is read, in bytes:
@@ -50,14 +56,14 @@ pub(super) enum Fetched {
         /// Whether it is an event stream.
         streamed: bool,
     },
-    /// An event stream translated as it arrives (S-16.17).
+    /// An event stream translated as it arrives.
     Translated {
         /// The reply, its body not read yet.
         reply: reqwest::Response,
         /// The translation its stream goes through.
         translation: Box<dyn Translation>,
     },
-    /// A plain reply read whole and translated (S-16.16): the JSON sent
+    /// A plain reply read whole and translated: the JSON sent
     /// with status 200.
     Whole(Bytes),
 }
@@ -87,7 +93,7 @@ impl Drop for Pending {
 /// Sends `body` to `path` on the model server of the model `name` at
 /// `upstream` and answers with its reply, its first-word clock started at
 /// `started`; only a route that streams (its `shape` given) honours the
-/// body's `"stream": true` with an early stream (S-8.2), and its reply is
+/// body's `"stream": true` with an early stream, and its reply is
 /// changed as the shape says.
 pub(super) async fn send(
     relay: &Relay,
@@ -158,7 +164,7 @@ pub(super) async fn get(
 }
 
 /// Sends `request` with the model server's key and nothing else of the
-/// caller's (S-4.2), and relays its reply within the limits.
+/// caller's, and relays its reply within the limits.
 async fn relay_from(
     relay: &Relay,
     name: &str,
@@ -174,9 +180,9 @@ async fn relay_from(
     relay_reply(fetching, (streamed, shape), clock, reach).await
 }
 
-/// The answer passing on the reply `fetching` gives (S-4.2, S-16.7): at
+/// The answer passing on the reply `fetching` gives: at
 /// once for a plain request; for a streamed one (`streamed`), an early
-/// stream (S-8.2) when it has not come within the keep-alive interval.
+/// stream when it has not come within the keep-alive interval.
 /// `reach` names what is reached, for the error event of a broken stream;
 /// `shape` is the route's ([`Shape`]).
 pub(super) async fn relay_reply<F>(
@@ -207,7 +213,7 @@ where
 }
 
 /// `fetching`'s reply, or the 504 when it has not come by `clock`'s
-/// first-word deadline (S-8.5), the request then dropped.
+/// first-word deadline, the request then dropped.
 pub(super) async fn within<F>(fetching: F, clock: Clock) -> Result<Fetched, ApiError>
 where
     F: Future<Output = Result<Fetched, ApiError>>,
@@ -221,22 +227,22 @@ where
 }
 
 /// The model server's route for chat completions, one of the three whose
-/// grammar error has its own message (S-5.20, S-5.32).
+/// grammar error has its own message.
 pub(super) const CHAT_PATH: &str = "/v1/chat/completions";
 
 /// Whether `path` is the model server's chat completions, Messages or
 /// Responses route.
 pub(super) fn is_chat(path: &str) -> bool {
-    path == CHAT_PATH || super::body::is_cleaned(path)
+    path == CHAT_PATH || crate::chat::body::is_cleaned(path)
 }
 
 /// What a chat to a local model is told when the model server cannot
-/// compile its grammar (S-5.20).
+/// compile its grammar.
 const GRAMMAR_MESSAGE: &str = "The model couldn't compile a grammar for this request. A tool or response_format schema in it carries a constraint llama-server's grammar engine cannot compile, which does not depend on the model or quant. Update the Gateway, which drops the constraints known to break it, and report the schemas if it still fails.";
 
 /// Sends `request`, for the model `name`: its 2xx reply, or the error
 /// answer for it; `chat` for a chat completion, whose grammar error has
-/// its own message (S-5.20).
+/// its own message.
 pub(super) async fn fetch_now(
     request: reqwest::RequestBuilder,
     name: String,
@@ -313,7 +319,7 @@ fn respond(fetched: Fetched, clock: Clock, name: &str, shape: Shape) -> Response
     response
 }
 
-/// An event stream's headers (S-4.2, S-8.2).
+/// An event stream's headers.
 fn set_stream_headers(headers: &mut HeaderMap, content_type: HeaderValue) {
     headers.insert(CONTENT_TYPE, content_type);
     headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-cache"));
@@ -326,7 +332,7 @@ pub(super) fn transport(reach: &str, detail: &str) -> ApiError {
     ApiError::new(
         StatusCode::BAD_GATEWAY,
         ErrorType::Server,
-        "upstream_transport",
+        crate::http::error::ErrorCode::UpstreamTransport,
         format!("could not reach {reach}: {detail}"),
     )
 }
@@ -335,9 +341,9 @@ pub(super) fn transport(reach: &str, detail: &str) -> ApiError {
 /// (`upstream_connect`) or whose answer broke off (`upstream_transport`).
 fn unreachable(name: &str, error: &reqwest::Error) -> ApiError {
     let code = if error.is_connect() {
-        "upstream_connect"
+        crate::http::error::ErrorCode::UpstreamConnect
     } else {
-        "upstream_transport"
+        crate::http::error::ErrorCode::UpstreamTransport
     };
     ApiError::new(
         StatusCode::BAD_GATEWAY,
@@ -351,7 +357,7 @@ fn unreachable(name: &str, error: &reqwest::Error) -> ApiError {
 }
 
 /// The model server's own error answer `status` with body `body`, in the
-/// envelope (S-4.18).
+/// envelope.
 pub(super) fn own_error(status: StatusCode, body: &[u8]) -> ApiError {
     let message = serde_json::from_slice::<Value>(body)
         .ok()
@@ -373,13 +379,14 @@ pub(super) fn own_error(status: StatusCode, body: &[u8]) -> ApiError {
 }
 
 /// The envelope for the model server's error `status` with `message`:
-/// type and code follow the status (S-4.18).
+/// type and code follow the status.
 fn error_envelope(status: StatusCode, message: String) -> ApiError {
+    use crate::http::error::ErrorCode;
     let (kind, code) = match status.as_u16() {
-        429 => (ErrorType::RateLimit, "upstream_rate_limited"),
-        401 | 403 => (ErrorType::Authentication, "upstream_client_error"),
-        400..=499 => (ErrorType::InvalidRequest, "upstream_client_error"),
-        _ => (ErrorType::Server, "upstream_error"),
+        429 => (ErrorType::RateLimit, ErrorCode::UpstreamRateLimited),
+        401 | 403 => (ErrorType::Authentication, ErrorCode::UpstreamClientError),
+        400..=499 => (ErrorType::InvalidRequest, ErrorCode::UpstreamClientError),
+        _ => (ErrorType::Server, ErrorCode::UpstreamError),
     };
     ApiError::new(status, kind, code, message).without_challenge()
 }

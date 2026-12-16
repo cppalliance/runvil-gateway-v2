@@ -1,4 +1,4 @@
-//! The jobs of the download manager (S-18.16): each job's progress, kept
+//! The jobs of the download manager: each job's progress, kept
 //! as plain counters the job's thread sets as bytes arrive, with no lock
 //! and nothing written to disk, and its end, set once; a row is worked out
 //! only when the list is asked for (WHAT-TO-STEAL-CHECK.md item 8). Jobs
@@ -6,24 +6,27 @@
 //! the [`KEPT_FINISHED`] newest finished ones.
 //!
 //! The table also answers a load that would write a version a job is
-//! writing (S-18.21): it is refused while a job writes that same version,
+//! writing: it is refused while a job writes that same version,
 //! or another version of its repo when this version is not complete on the
 //! computer.
 
-use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, Instant};
-
-use schemars::JsonSchema;
-use serde::Serialize;
-use tokio::sync::watch;
-
-use crate::download::pick::{HfSource, parse_source};
 use crate::library::found;
 use crate::progress::queue::Slot;
-
-/// How many finished jobs the list keeps (S-18.16).
+use gateway_hf::HfSource;
+use gateway_hf::parse_source;
+use schemars::JsonSchema;
+use serde::Serialize;
+use std::path::Path;
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::sync::MutexGuard;
+use std::sync::PoisonError;
+use std::sync::atomic::AtomicU64;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+use std::time::Instant;
+use tokio::sync::watch;
+/// How many finished jobs the list keeps.
 pub(crate) const KEPT_FINISHED: usize = 50;
 
 /// How a job stands.
@@ -34,11 +37,11 @@ pub(crate) enum Status {
     /// Past its commit point: its last file is placed and its record
     /// written, so a cancel is too late; listed as running.
     Committed,
-    /// Every file fetched; the model it became (S-18.18).
+    /// Every file fetched; the model it became.
     Done(String),
     /// Ended with these reasons.
     Failed(String),
-    /// Cancelled (S-18.17).
+    /// Cancelled.
     Cancelled,
 }
 
@@ -75,7 +78,7 @@ pub(crate) struct Job {
     cancel: watch::Sender<bool>,
     /// Set once its thread has ended, its mark written.
     ended: watch::Sender<bool>,
-    /// Its place in the command queue (S-18.36), left when it ends.
+    /// Its place in the command queue, left when it ends.
     slot: Mutex<Option<Slot>>,
 }
 
@@ -96,7 +99,7 @@ impl Job {
         }
     }
 
-    /// Gives it its place in the command queue (S-18.36), which it leaves
+    /// Gives it its place in the command queue, which it leaves
     /// when it ends.
     pub(crate) fn queued(&self, slot: Slot) {
         *self.slot.lock().unwrap_or_else(PoisonError::into_inner) = Some(slot);
@@ -113,13 +116,13 @@ impl Job {
     }
 
     /// Whether its thread has not ended yet: it may still be writing,
-    /// also once it reads cancelled (S-18.21).
+    /// also once it reads cancelled.
     pub(crate) fn is_active(&self) -> bool {
         !*self.ended.borrow()
     }
 
     /// Takes it past its commit point unless it was cancelled first: from
-    /// then on a cancel is too late (S-18.17). Whether it is past it.
+    /// then on a cancel is too late. Whether it is past it.
     pub(crate) fn commit(&self) -> bool {
         let mut now = self.status();
         match *now {
@@ -154,8 +157,8 @@ impl Job {
         true
     }
 
-    /// Cancels it while it runs and has not reached its commit point
-    /// (S-18.17): it ends `cancelled` at once and its thread is told.
+    /// Cancels it while it runs and has not reached its commit point:
+    /// it ends `cancelled` at once and its thread is told.
     /// Whether it was cancelled; past the commit point it ends by itself.
     pub(crate) fn cancel(&self) -> bool {
         let mut now = self.status();
@@ -193,7 +196,7 @@ impl Job {
         let _ = tokio::time::timeout(within, ended.wait_for(|ended| *ended)).await;
     }
 
-    /// Its row (S-18.16).
+    /// Its row.
     pub(crate) fn row(&self) -> Row {
         let status = self.status().clone();
         let running = matches!(status, Status::Running | Status::Committed);
@@ -230,7 +233,7 @@ pub(crate) struct Counts {
     pub(crate) running_for: Option<Duration>,
 }
 
-/// One row of `GET /admin/downloads` (S-18.16), in its order.
+/// One row of `GET /admin/downloads`, in its order.
 #[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
 #[schemars(rename = "Download")]
 pub(crate) struct Row {
@@ -308,7 +311,7 @@ impl Row {
     }
 
     /// The row as a caller sees it: `shown` gives its model's name, and
-    /// `hide` the paths in its error (S-3.9, S-3.10).
+    /// `hide` the paths in its error.
     pub(crate) fn shown(
         mut self,
         shown: impl Fn(&str) -> String,
@@ -333,11 +336,11 @@ pub(crate) struct Table {
     jobs: Vec<Arc<Job>>,
     /// The files jobs are writing now, in lower case.
     writing: Vec<String>,
-    /// Set by the stop sequence: no new job starts (S-1.24).
+    /// Set by the stop sequence: no new job starts.
     stopping: bool,
-    /// The repos being removed from disk (S-19.24), in lower case.
+    /// The repos being removed from disk, in lower case.
     pub(super) removing: Vec<String>,
-    /// How many clears of the models folder run (S-19.38): no job starts.
+    /// How many clears of the models folder run: no job starts.
     pub(super) clearing: usize,
 }
 
@@ -357,7 +360,7 @@ impl Drop for Writing<'_> {
 }
 
 impl Table {
-    /// No new job starts from now on (S-1.24).
+    /// No new job starts from now on.
     pub(crate) fn stop(&mut self) {
         self.stopping = true;
     }
@@ -460,9 +463,9 @@ impl Jobs {
     }
 
     /// Why a load of `source` into `models_dir` must not go on: its repo is
-    /// being removed from disk (S-19.24); or a job writes that same version,
+    /// being removed from disk; or a job writes that same version,
     /// or another version of its repo while this one is not complete on the
-    /// computer (S-18.21); `None` when it may.
+    /// computer; `None` when it may.
     pub(crate) fn refuses_load(&self, models_dir: &Path, source: &str) -> Option<String> {
         let wanted = parse_source(source).ok()?;
         let repo = wanted.repo_name();
@@ -477,12 +480,20 @@ impl Jobs {
                 job.is_active() && job.parsed.repo_name().eq_ignore_ascii_case(&repo)
             });
             writing.fold((false, false), |(same, other), job| {
-                let this = job.parsed.quant.eq_ignore_ascii_case(&wanted.quant);
+                let this = job.parsed.quant().eq_ignore_ascii_case(wanted.quant());
                 (same || this, other || !this)
             })
         };
-        let complete =
-            || found::version(models_dir, None, &wanted.org, &wanted.repo, &wanted.quant).is_some();
+        let complete = || {
+            found::version(
+                models_dir,
+                None,
+                wanted.org(),
+                wanted.repo(),
+                wanted.quant(),
+            )
+            .is_some()
+        };
         (same || (other && !complete()))
             .then(|| format!("'{repo}' is currently being downloaded by the download manager"))
     }

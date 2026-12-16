@@ -2,16 +2,21 @@
 //! (S-4.6 to S-4.8, S-4.19, S-5.4, S-5.7, S-5.16, S-6.13, S-8.7, S-8.8,
 //! S-14.12).
 
+use super::super::fake_server::Answer;
+use super::super::fake_server::asked;
+use super::super::fake_server::gate_with;
+use super::super::fake_server::json_reply;
+use super::super::fake_server::model_server;
+use super::super::fake_server::reply;
+use super::super::fake_server::text;
+use crate::http::tests::call;
+use axum::body::Body;
+use axum::extract::ConnectInfo;
+use axum::extract::Request;
+use serde_json::Value;
+use serde_json::json;
 use std::fmt::Write as _;
 use std::sync::Arc;
-
-use axum::body::Body;
-use axum::extract::{ConnectInfo, Request};
-use serde_json::{Value, json};
-
-use super::super::fake_server::{Answer, asked, gate_with, json_reply, model_server, reply, text};
-use crate::http::tests::call;
-
 const ROUTE: &str = "/v1/messages";
 const COUNT: &str = "/v1/messages/count_tokens";
 

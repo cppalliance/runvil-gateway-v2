@@ -3,16 +3,15 @@
 //! route, whatever key or cookie it carries, before the route runs;
 //! requests without `Origin` and the page's own requests are unaffected.
 
-use std::net::SocketAddr;
-
+use super::Served;
+use super::respond;
+use super::tests::served;
 use axum::body::Body;
-use axum::extract::{ConnectInfo, Request};
+use axum::extract::ConnectInfo;
+use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::response::Response;
-
-use super::tests::served;
-use super::{Served, respond};
-
+use std::net::SocketAddr;
 const HERE: &str = "127.0.0.1:5000";
 const ELSEWHERE: &str = "192.168.1.20:5000";
 
@@ -131,7 +130,7 @@ async fn s3_18_a_request_from_another_website_is_refused_on_every_route_kind() {
         }
     }
     // The route never ran: no stop was asked for.
-    assert!(!*served.gate.stop.watch().borrow());
+    assert!(!*served.state.stop.watch().borrow());
 }
 
 #[tokio::test]
@@ -246,7 +245,7 @@ pub(super) fn refused(named: &str) -> String {
 fn listing(listed: &[&str]) -> Served {
     let served = served(true);
     let listed: Vec<String> = listed.iter().map(|&origin| origin.to_owned()).collect();
-    served.gate.allowed_sites.set(&listed);
+    served.policy.allowed_sites.set(&listed);
     served
 }
 
@@ -444,7 +443,7 @@ async fn s3_19_the_list_is_replaced_at_once_when_set() {
     let headers = [("authorization", "Bearer the-key"), ("origin", APP)];
     let response = respond(&served, request("GET", "/admin/status", HERE, &headers, "")).await;
     assert_eq!(response.status(), StatusCode::OK);
-    served.gate.allowed_sites.set(&[]);
+    served.policy.allowed_sites.set(&[]);
     let response = respond(&served, request("GET", "/admin/status", HERE, &headers, "")).await;
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
 }

@@ -1,16 +1,16 @@
-//! Which settings file the Gateway uses (C-12.1): the first of `--config
+//! Which settings file the Gateway uses: the first of `--config
 //! <PATH>`; the `RUNVIL_GATEWAY_CONFIG` environment variable when it names
 //! an existing file; `gateway.toml` beside the executable; `gateway.toml` in
 //! the working folder; `<home>/.runvil/gateway.toml`. When none exists, the
 //! first-run file is written at the last of these.
 //!
 //! A file named with `--config` is used even when it is missing, so the
-//! start stops with the reason rather than quietly reading another file
-//! (OVERNIGHT-DECISIONS.md 81). A relative `--config` or variable is read
+//! start stops with the reason rather than quietly reading another file.
+//! A relative `--config` or variable is read
 //! from the working folder first, and then judged like any other path.
 //!
 //! No place on another computer, a device, a drive letter with no device
-//! now (S-2.18) or another app's private folder (S-2.19) is looked at while
+//! now or another app's private folder is looked at while
 //! choosing. A `--config` or variable naming such a place is used unlooked
 //! at, so [`read_settings`] stops the start with S-2.18's or S-2.19's
 //! reason ([`settings::settings_file_place`]); a variable on a letter with
@@ -19,22 +19,21 @@
 //! each place passed over ([`passed_over_lines`]), never anything in it.
 //! [`read_settings`] reads the file and writes the first-run files.
 
-use std::ffi::OsString;
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
-
-use super::StartError;
-use super::places::Places;
-use super::registry::{self, Registry};
-use crate::log::Secrets;
 use crate::settings;
 use crate::settings::profiles::Selection;
-use crate::settings::protected::is_private;
-
+use crate::startup::StartError;
+use crate::startup::places::Places;
+use crate::startup::registry;
+use crate::startup::registry::Registry;
+use gateway_platform::{PathPolicy, Secrets, atomic_create_new};
+use std::ffi::OsString;
+use std::path::Path;
+use std::path::PathBuf;
+use std::sync::Arc;
 /// The settings file's name everywhere but `--config` and the variable.
 pub(crate) const FILE_NAME: &str = "gateway.toml";
 
-/// The variable that may name the settings file (C-12.1).
+/// The variable that may name the settings file.
 pub(crate) const VARIABLE: &str = "RUNVIL_GATEWAY_CONFIG";
 
 /// How the settings file was found.
@@ -59,7 +58,7 @@ pub(crate) struct Chosen {
     pub(crate) path: PathBuf,
     /// How it was found.
     pub(crate) how: How,
-    /// The places passed over before it without a look (S-2.18, S-2.19).
+    /// The places passed over before it without a look.
     pub(crate) passed_over: Vec<PathBuf>,
 }
 
@@ -78,9 +77,9 @@ pub(crate) fn passed_over_lines(places: &[PathBuf]) -> Vec<String> {
 }
 
 /// Whether the settings file `path` is refused from its text: another
-/// computer or a device (S-2.18), or another app's private folder (S-2.19).
+/// computer or a device, or another app's private folder.
 fn refused_by_text(path: &Path) -> bool {
-    settings::is_network_path(&path.to_string_lossy()) || is_private(path)
+    PathPolicy::is_network_path(&path.to_string_lossy()) || PathPolicy::is_private(path)
 }
 
 /// Where to look, as the environment gives it.
@@ -171,7 +170,7 @@ impl Candidates {
             ),
         ] {
             let Some(path) = path else { continue };
-            if settings::untouchable(&path) || is_private(&path) {
+            if PathPolicy::untouchable(&path) || PathPolicy::is_private(&path) {
                 passed_over.push(path);
             } else if is_file(&path) {
                 return (Some((path, how)), passed_over);
@@ -182,16 +181,15 @@ impl Candidates {
 }
 /// Reads the settings file (writing the first-run files when it is the
 /// default one and missing, C-12.1), with the problems of the `.env` file
-/// beside it (S-2.3; `main` loaded its variables already) and the keys
+/// beside it and the keys
 /// saved from the Settings page (S-2.13; a warning for each that must be
 /// entered again, S-2.14), uses the Gateway's own key when the file has
-/// none (S-2.15), hides every key from the log (S-3.15), logs each key
-/// accepted with no effect (S-2.5), and gives
-/// the places with the folders the settings place (S-2.16), which test
-/// builds check first (R-41). The first-run file holds the speech models
-/// unless the installer declined them, read from `registry` only then
-/// (C-3.11).
-pub(crate) fn read_settings(
+/// none, hides every key from the log, logs each key
+/// accepted with no effect, and gives
+/// the places with the folders the settings place, which test
+/// builds check first. The first-run file holds the speech models
+/// unless the installer declined them, read from `registry` only then.
+pub(in crate::startup) fn read_settings(
     places: &Places,
     secrets: &Secrets,
     registry: &dyn Registry,
@@ -205,13 +203,13 @@ pub(crate) fn read_settings(
     tracing::info!("using the settings file {}", path.display());
     // S-2.18 and S-2.19, before the `.env` and the saved keys beside it are read.
     settings::settings_file_place(path)?;
-    let store = settings::store::Store::new(places.secrets_file(), places.key_file());
+    let store = gateway_secrets::SecretStore::new(places.secrets_file(), places.key_file());
     // An apply cut short by a stop is finished or undone before the file
-    // is read (S-2.9, S-1.1 step 4).
-    settings::apply::recover::at_start(path, &store);
+    // is read.
+    settings::apply::at_start(path, &store);
     let dot_env = settings::dot_env::read(&settings::dot_env::beside(path));
-    // The saved keys (S-2.13), hidden from the log as soon as read (S-3.15);
-    // those that must be entered again are named (S-2.14).
+    // The saved keys, hidden from the log as soon as read;
+    // those that must be entered again are named.
     // Keys staged without their staged settings file (a stop between the
     // two writes, S-2.7) are stale.
     if let Err(why) = settings::stage::files::drop_stale(path, &store) {
@@ -248,15 +246,15 @@ pub(crate) fn read_settings(
         .with_folders(&settings.folders.placed(&places.home, settings_folder))
         .with_template_files(settings.template_files(&places.home));
     #[cfg(debug_assertions)]
-    super::safeguard::System::current()
-        .and_then(|system| super::safeguard::check(&places.all(), &system))
+    crate::startup::safeguard::System::current()
+        .and_then(|system| crate::startup::safeguard::check(&places.all(), &system))
         .map_err(|refusal| StartError::Safeguard(refusal.to_string()))?;
     overlaps(&places, path)?;
     Ok((settings, places))
 }
 
 /// S-2.20: the program's own folders and the Hugging Face cache must not
-/// overlap, a problem of the settings file `path` (S-2.4).
+/// overlap, a problem of the settings file `path`.
 fn overlaps(places: &Places, path: &Path) -> Result<(), settings::SettingsError> {
     let problems = places.overlaps(&|name| std::env::var_os(name));
     if problems.is_empty() {
@@ -269,10 +267,10 @@ fn overlaps(places: &Places, path: &Path) -> Result<(), settings::SettingsError>
     }
 }
 
-/// The places with the folders the settings file places (S-2.16), for a
+/// The places with the folders the settings file places, for a
 /// run that does not serve (the install command, S-1.6): the file is read
 /// but never written, so a missing default file means the default folders
-/// and no first-run file. Test builds check the places (R-41). The reason
+/// and no first-run file. Test builds check the places. The reason
 /// when the file cannot be read or is refused.
 pub(crate) fn places_without_serving(places: &Places) -> Result<Places, String> {
     let path = &places.settings_file;
@@ -304,14 +302,14 @@ pub(crate) fn places_without_serving(places: &Places) -> Result<Places, String> 
             .with_folders(&settings.folders.placed(&places.home, settings_folder))
     };
     #[cfg(debug_assertions)]
-    super::safeguard::System::current()
-        .and_then(|system| super::safeguard::check(&with_folders.all(), &system))
+    crate::startup::safeguard::System::current()
+        .and_then(|system| crate::startup::safeguard::check(&with_folders.all(), &system))
         .map_err(|refusal| refusal.to_string())?;
     overlaps(&with_folders, path).map_err(|error| error.to_string())?;
     Ok(with_folders)
 }
 
-/// Chooses the profile (C-12.2, S-1.2; S-1.1 step 4): `flag`
+/// Chooses the profile: `flag`
 /// (`--profile`), then `RUNVIL_PROFILE`, then the saved selection beside
 /// the settings file, read only when neither is given. Logs which, and any
 /// warning; a flag or variable naming no defined profile is the start's
@@ -350,8 +348,8 @@ pub(crate) fn choose_profile(
     Ok(choice.profile)
 }
 
-/// The profile chosen at start ([`choose_profile`]) as the routes keep it
-/// (C-7.1 to C-7.3), and the local models it loads at start (S-1.2).
+/// The profile chosen at start ([`choose_profile`]) as the routes keep it,
+/// and the local models it loads at start.
 pub(crate) fn selection(
     settings: &settings::Settings,
     places: &Places,
@@ -364,10 +362,10 @@ pub(crate) fn selection(
     Ok((Arc::new(selection), start_up_models))
 }
 
-/// What the settings routes read (S-2.3, S-2.6): the settings file, and
+/// What the settings routes read: the settings file, and
 /// the settings in effect as `settings` and `places` give them at start-up,
 /// with the scan folders in use `scan_dirs` (as the library has them);
-/// keys an apply saves join `secrets` (S-3.15).
+/// keys an apply saves join `secrets`.
 pub(crate) fn view(
     settings: &settings::Settings,
     places: &Places,
@@ -391,11 +389,12 @@ pub(crate) fn view(
     );
     // The places before any settings, for S-2.20's check of a staged edit.
     let mut bare = places.clone();
-    bare.hf_cache = super::places::default_hf_cache(&places.home, &|name| std::env::var_os(name));
+    bare.hf_cache =
+        crate::startup::places::default_hf_cache(&places.home, &|name| std::env::var_os(name));
     let view = settings::view::View::new(&places.settings_file)
         .with_report(report, report_places)
         .with_staging(settings::view::Staging {
-            store: settings::store::Store::new(places.secrets_file(), places.key_file()),
+            store: gateway_secrets::SecretStore::new(places.secrets_file(), places.key_file()),
             state_file: places.state_file(),
             places: bare,
             live: std::sync::Arc::new(settings::live::Live::new(settings.clone())),
@@ -404,12 +403,12 @@ pub(crate) fn view(
                 places.config_log(),
             )),
         });
-    // A hand edit while the Gateway was stopped (E-1.19).
+    // A hand edit while the Gateway was stopped.
     view.notice_hand_edits();
     view
 }
 
-/// The installer's speech choice for the first-run file (C-3.11), logged.
+/// The installer's speech choice for the first-run file, logged.
 fn first_run_speech(registry: &dyn Registry) -> settings::Speech {
     let speech = registry::installer_speech(registry);
     if speech == settings::Speech::Declined {
@@ -422,12 +421,12 @@ fn first_run_speech(registry: &dyn Registry) -> settings::Speech {
 }
 
 /// Writes the first-run profile selection, `default`, beside the first-run
-/// settings file (C-12.1, C-12.2), never replacing one that is there. A
+/// settings file, never replacing one that is there. A
 /// failure is only logged: an absent file means "no profile".
 fn first_run_state(places: &Places, pid: u32) {
     let path = places.state_file();
     let text = settings::first_run_state_text();
-    match settings::create_new(&path, &Places::first_run_temp(&path, pid), text.as_bytes()) {
+    match atomic_create_new(&path, &Places::first_run_temp(&path, pid), text.as_bytes()) {
         Ok(true) => tracing::info!("wrote the first-run profile selection {}", path.display()),
         Ok(false) => {}
         Err(error) => tracing::warn!("cannot write {}: {error}", path.display()),

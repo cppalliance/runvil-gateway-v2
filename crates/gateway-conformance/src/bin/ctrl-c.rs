@@ -1,4 +1,4 @@
-//! A helper for the tests of the clean stop (S-1.24, C-3.6, C-3.7):
+//! A helper for the tests of the clean stop:
 //! `ctrl-c <program> [arguments]` starts the program (a test's Gateway) and
 //! sends it Ctrl+C, as a person pressing Ctrl+C in its console would, when
 //! the line `ctrl-c` arrives on standard input. Once the program has

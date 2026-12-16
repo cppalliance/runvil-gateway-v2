@@ -1,4 +1,4 @@
-//! A route's description for the OpenAPI document (E-2.1, E-2.2): its
+//! A route's description for the OpenAPI document: its
 //! operation's name, words, section tag, marks, query parameters, request
 //! body and answers. Every [`Route`](super::Route) carries one, so a route
 //! cannot be signed up without it.
@@ -11,7 +11,7 @@ use schemars::{JsonSchema, Schema, SchemaGenerator};
 
 /// Gives a type's JSON shape, written into the generator's shared
 /// definitions when it has a name.
-pub(crate) type SchemaFn = fn(&mut SchemaGenerator) -> Schema;
+pub(in crate::http) type SchemaFn = fn(&mut SchemaGenerator) -> Schema;
 
 /// The JSON shape of `T`, for a [`SchemaFn`].
 pub(crate) fn schema<T: JsonSchema>(generator: &mut SchemaGenerator) -> Schema {
@@ -19,16 +19,16 @@ pub(crate) fn schema<T: JsonSchema>(generator: &mut SchemaGenerator) -> Schema {
 }
 
 /// The shape of a secret given as text, such as the key: marked
-/// `writeOnly` (E-2.1), since the Gateway never sends it back.
+/// `writeOnly`, since the Gateway never sends it back.
 pub(crate) fn secret(_: &mut SchemaGenerator) -> Schema {
     schemars::json_schema!({"type": "string", "writeOnly": true})
 }
 
-/// Where the settings schema is (E-2.3).
+/// Where the settings schema is.
 const SETTINGS_SCHEMA: &str = "/admin/schema";
 
 /// The shape of the settings file as JSON (`get_config`'s `config`): a
-/// reference to the settings schema by its address (E-2.3, decision 516).
+/// reference to the settings schema by its address.
 pub(crate) fn settings_file(_: &mut SchemaGenerator) -> Schema {
     schemars::json_schema!({"$ref": SETTINGS_SCHEMA})
 }
@@ -111,7 +111,7 @@ pub(crate) enum Applies {
     None,
     /// At once.
     AtOnce,
-    /// At apply: a staged settings edit (S-2.7).
+    /// At apply: a staged settings edit.
     Staged,
 }
 
@@ -183,7 +183,7 @@ fn text(_: &mut SchemaGenerator) -> Schema {
 }
 
 /// The words for the piece `name` of a route's path (`{name}` or
-/// `{*name}`): what it is and an example (E-2.2), so a reader, and Try it's
+/// `{*name}`): what it is and an example, so a reader, and Try it's
 /// box on the API page, knows what to put there.
 pub(crate) const fn piece(
     name: &'static str,
@@ -219,7 +219,7 @@ pub(crate) enum Content {
         example: &'static str,
     },
     /// JSON of `schema` sent as the JSON media type `media`, such as the
-    /// settings schema's `application/schema+json` (E-2.3), with an example
+    /// settings schema's `application/schema+json`, with an example
     /// as JSON text.
     JsonAs {
         /// The media type.
@@ -242,7 +242,7 @@ pub(crate) enum Content {
 }
 
 /// One answer an operation gives when it works. Refusals are the error
-/// envelope (C-11.1), which the document gives every operation.
+/// envelope, which the document gives every operation.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Answer {
     /// The status code.
@@ -253,7 +253,7 @@ pub(crate) struct Answer {
     pub(crate) content: Content,
 }
 
-/// A route's description (E-2.2).
+/// A route's description.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Operation {
     /// The `operationId`: snake_case, unique.

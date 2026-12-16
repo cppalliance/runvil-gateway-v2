@@ -1,5 +1,5 @@
 //! The fake online provider (`fake-provider`): an OpenAI-style server that
-//! the Gateway reaches through an `[[endpoint]]` (S-16.6, S-16.7).
+//! the Gateway reaches through an `[[endpoint]]`.
 //!
 //! Started by a test with `--root <folder> [--port <port>]`. The settings
 //! file `<folder>/fake-provider.json` ([`ProviderConfig`]), read at every

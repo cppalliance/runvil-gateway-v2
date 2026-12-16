@@ -1,47 +1,24 @@
-//! The Gateway's HTTP side: every request passes the `Host` check (C-1.5,
-//! S-3.5; on the main listener only), finds its route in the [`registry`]
-//! or gets 404/405 without a key (S-4.16, S-4.17), then, for routes for this
-//! computer only, the peer check (C-3.7, C-10.4, S-3.4), then the cross-site
-//! check, whatever key or cookie it carries (S-3.18), which also lets
-//! through the websites the owner allows (S-3.19: their preflight
-//! `OPTIONS` answers 204 after the peer check), then the key check
-//! where its route needs it (C-10.1, S-3.1), where a named key counts as the
-//! Gateway's key ([`key`], S-3.16), the sign-in cookie counts in place of
-//! the key (S-3.3) and, on the routes S-3.2 lists, loopback trust in place
-//! of both (C-10.2); the identity proof needs none of them from this
-//! computer (S-3.17, decision 619), and `/health` judges its caller without
-//! refusing it ([`health`], S-4.15); then a named key's scope ([`scope`],
-//! E-1.18). It is then answered by its route's handler.
-//! A request through the home-network listener (S-2.28) never counts as
-//! from this computer, and the `Host` check does not apply to it. Where the
-//! `Host` check does not apply, a `Host` that does not name this computer
-//! is served but earns nothing: no origin is the Gateway's own and nothing
-//! comes in without a key (D-137, [`host`]). A request through the public
-//! address's listener (S-3.22) must name the public address in `Host`,
-//! never counts as from this computer and comes in with the key only; a
-//! caller that sent too many wrong keys through it is refused first
-//! ([`public`], the owner's decision 620).
-//! Every answer carries
-//! `Content-Length` (C-2.2), except event streams (the progress stream,
-//! which never ends by itself, C-7.4, and streamed chat replies, which the
-//! chat relay passes on as they arrive). Every answer also carries the
-//! security headers (S-3.20) and, only for a listed website, its
-//! cross-site permission (S-3.19, [`sites`]).
+//! HTTP security choke point and decentralized route dispatcher across the
+//! main, home-network, and public-tunnel listeners.
 //!
-//! This file and the registry name no area of the Gateway: each area signs
-//! up its own routes (R-25), and `cargo xtask tidy` checks it.
+//! Enforces `Host` validation, public-tunnel lockout, locality, CORS origin
+//! checks, bearer/cookie/loopback authentication, named-key scopes, and
+//! response security headers via [`HttpPolicy`] before invoking any registered
+//! [`registry::Route`] handler. This module names no domain area,
+//! checked by `cargo xtask tidy`.
 
 pub(crate) mod body;
 pub(crate) mod error;
-mod gate;
 mod health;
 pub(crate) mod host;
 pub(crate) mod key;
+pub(crate) mod policy;
 mod public;
 pub(crate) mod registry;
 mod routes;
 mod scope;
 pub(crate) mod sites;
+mod state;
 pub(crate) mod trust;
 
 use std::net::SocketAddr;
@@ -54,32 +31,35 @@ use axum::http::header::{AUTHORIZATION, HOST};
 use axum::response::Response;
 
 use error::{ApiError, bare, method_not_allowed};
-pub(crate) use gate::Gate;
+pub(crate) use policy::{HttpPolicy, PublicCaller, PublicTunnelGuard};
 use registry::{
     Access, Credential, Found, Params, REFUSED_PATHS, ROUTES, Route, Table, TableError,
 };
+pub(crate) use state::AppState;
 use trust::Site;
 
 /// Which listener a request came through.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Listener {
-    /// The main listener, at `[server] bind` (C-1.2).
+    /// The main listener, at `[server] bind`.
     Main,
-    /// The home-network listener (S-2.28): a request through it counts as
-    /// from another computer (S-3.4), so it always needs the key (C-10.2),
-    /// and the `Host` check does not apply (S-3.5).
+    /// The home-network listener: a request through it counts as
+    /// from another computer, so it always needs the key,
+    /// and the `Host` check does not apply.
     HomeNetwork,
-    /// The public address's own listener (S-3.22): a request through it
+    /// The public address's own listener: a request through it
     /// counts as from another computer, always needs the key, never the
     /// sign-in cookie or loopback trust, and must name the public address in
-    /// `Host` (S-3.5).
+    /// `Host`.
     Public,
 }
 
-/// The Gateway's state, its route table and the listener served.
+/// The HTTP security policy, the binary-shell state, the route table, and
+/// the listener served.
 #[derive(Debug)]
 struct Served {
-    gate: Arc<Gate>,
+    policy: Arc<HttpPolicy>,
+    state: Arc<AppState>,
     table: Table,
     listener: Listener,
 }
@@ -89,10 +69,12 @@ struct Served {
 /// Serve it with the peer's address in each request's extensions
 /// (`ConnectInfo<SocketAddr>`), or routes for this computer only refuse
 /// every caller.
-pub(crate) fn router(gate: Arc<Gate>, listener: Listener) -> Result<Router, TableError> {
+pub(crate) fn router(state: Arc<AppState>, listener: Listener) -> Result<Router, TableError> {
     let table = Table::build(ROUTES.iter(), REFUSED_PATHS.iter().copied())?;
+    let policy = Arc::clone(&state.policy);
     let served = Served {
-        gate,
+        policy,
+        state,
         table,
         listener,
     };
@@ -111,19 +93,15 @@ async fn dispatch(State(served): State<Arc<Served>>, request: Request) -> Respon
 }
 
 /// The answer to `request`: its route's, or the refusal, or a listed
-/// website's preflight; each with the security headers (S-3.20) and, for a
-/// listed website, its cross-site permission (S-3.19), which a route's own
-/// answer never carries (S-3.12).
+/// website's preflight; each with the security headers and, for a
+/// listed website, its cross-site permission, which a route's own
+/// answer never carries.
 async fn respond(served: &Served, mut request: Request) -> Response {
+    let policy = served.policy.as_ref();
     let site = {
         let own_host = this_computer(served, &request).own_host(&request);
-        let public = |origin: &[u8]| served.gate.tunnel.is_origin(origin);
-        trust::origin(
-            request.headers(),
-            own_host,
-            &served.gate.allowed_sites,
-            &public,
-        )
+        let public = |origin: &[u8]| policy.public_tunnel.is_origin(origin);
+        trust::origin(request.headers(), own_host, &policy.allowed_sites, &public)
     };
     // No cross-site permission is given through the public address.
     let listed = match &site {
@@ -134,23 +112,20 @@ async fn respond(served: &Served, mut request: Request) -> Response {
     let mut response = match checked(served, &request, site) {
         Err(answer) => *answer,
         Ok((route, params, credential, let_in)) => {
-            // A named key that is let in was used (E-1.17); its name goes
-            // with the request, for who staged a change (E-1.15).
+            // A named key that is let in was used; its name goes
+            // with the request, for who staged a change.
             if let Credential::NamedKey(id, _) = credential
-                && let Some(name) = served.gate.named_keys.note_use(id)
+                && let Some(name) = policy.named_keys.note_use(id)
             {
                 request.extensions_mut().insert(key::KeyName(name));
             }
             request.extensions_mut().insert(params);
             request.extensions_mut().insert(credential);
             request.extensions_mut().insert(let_in);
-            request.extensions_mut().insert(body::BodyLimit(
-                served
-                    .gate
-                    .request_limit
-                    .load(std::sync::atomic::Ordering::Relaxed),
-            ));
-            let mut response = (route.handler)(Arc::clone(&served.gate), request).await;
+            request
+                .extensions_mut()
+                .insert(body::BodyLimit(policy.request_limit()));
+            let mut response = (route.handler)(Arc::clone(&served.state), request).await;
             sites::strip(response.headers_mut());
             response
         }
@@ -163,27 +138,27 @@ async fn respond(served: &Served, mut request: Request) -> Response {
 /// whether it was let in (an open route lets everyone through, [`health`]),
 /// once it has passed the checks, in the order they apply; else the
 /// refusal, or the answer to a listed website's preflight. `site` is the
-/// cross-site check's finding (S-3.18).
+/// cross-site check's finding.
 fn checked(
     served: &Served,
     request: &Request,
     site: Result<Site, ApiError>,
 ) -> Result<(&'static Route, Params, Credential, health::LetIn), Box<Response>> {
-    let (gate, table) = (served.gate.as_ref(), &served.table);
+    let (policy, table) = (served.policy.as_ref(), &served.table);
     let main = served.listener == Listener::Main;
-    if main && gate.check_host && !host_admitted(request, gate.port) {
+    if main && policy.check_host && !host_admitted(request, policy.port) {
         return Err(Box::new(bare(StatusCode::FORBIDDEN)));
     }
     let public = served.listener == Listener::Public;
-    if public && !public::host(request, gate) {
+    if public && !public::host(request, policy) {
         return Err(Box::new(bare(StatusCode::FORBIDDEN)));
     }
     // Through the public address the key comes first, before any route is
     // looked for: without it every path and method is the 401, and there
-    // is no preflight (S-3.22; the owner's rule for 18.5). A caller locked
-    // for too many wrong keys gets the 429 before that (decision 620).
+    // is no preflight. A caller locked
+    // for too many wrong keys gets the 429 before that.
     let keyed = if public {
-        Some(public::key_only(gate, request)?)
+        Some(public::key_only(policy, request)?)
     } else {
         None
     };
@@ -209,7 +184,7 @@ fn checked(
         return Err(Box::new(bare(StatusCode::FORBIDDEN)));
     }
     // A route that lists its problems lists the request as a whole in its
-    // key and cross-site refusals too (E-1.5).
+    // key and cross-site refusals too.
     let refused = |error: ApiError| {
         let error = if route.lists_problems {
             error.structured()
@@ -227,19 +202,19 @@ fn checked(
     let mut let_in = health::LetIn(true);
     let admitted = match route.access {
         _ if let Some(credential) = keyed => Ok(credential),
-        // Judged, never refused (S-4.15).
+        // Judged, never refused.
         Access::Open => {
-            let judged = health::judge(gate, request, caller);
+            let judged = health::judge(policy, request, caller);
             let_in = health::LetIn(judged.is_some());
             Ok(judged.unwrap_or(Credential::Nothing))
         }
         Access::ThisComputerRouteChecks => Ok(Credential::Nothing),
         Access::KeyOrCookie | Access::ThisComputerKeyOrCookie => {
-            key_or_cookie(gate, request, caller)
+            key_or_cookie(policy, request, caller)
         }
-        Access::ThisComputerNoKey | Access::KeyOrLoopbackTrust => no_key(gate, request, caller),
-        Access::ThisComputerKeyless => keyless_here(gate, request, caller),
-        Access::ThisComputerCookieOnly => cookie_only(gate, request, caller),
+        Access::ThisComputerNoKey | Access::KeyOrLoopbackTrust => no_key(policy, request, caller),
+        Access::ThisComputerKeyless => keyless_here(policy, request, caller),
+        Access::ThisComputerCookieOnly => cookie_only(policy, request, caller),
     };
     let credential = admitted.map_err(refused)?;
     scope::check(route, credential, request.uri().query().unwrap_or_default()).map_err(refused)?;
@@ -251,17 +226,17 @@ fn checked(
 struct Caller<'r> {
     /// Whether it came from this computer through the main listener.
     here: bool,
-    /// Its `Host`, when that names this computer (D-137).
+    /// Its `Host`, when that names this computer.
     own_host: Option<&'r [u8]>,
-    /// Whether it came from a website on the allow-list (S-3.19): then
+    /// Whether it came from a website on the allow-list: then
     /// only the key lets it in, never the sign-in cookie or loopback trust.
     listed: bool,
 }
 
-/// The answer to a preflight `OPTIONS` from a listed website for `path`
-/// (S-3.19): 204, but a path with a route for this computer only still
-/// gives another computer (`here` false) its bare 403 (S-3.4); `None`
-/// when no route serves `path`, which is then not found (S-4.16, S-4.17).
+/// The answer to a preflight `OPTIONS` from a listed website for `path`:
+/// 204, but a path with a route for this computer only still
+/// gives another computer (`here` false) its bare 403; `None`
+/// when no route serves `path`, which is then not found.
 fn preflight(table: &Table, path: &str, here: bool) -> Option<Response> {
     let routes: Vec<&Route> = ["GET", "POST", "PUT", "PATCH", "DELETE"]
         .into_iter()
@@ -293,7 +268,7 @@ fn this_computer(served: &Served, request: &Request) -> host::ThisComputer {
         .map(|host::Arrived(at)| *at);
     host::ThisComputer {
         port: match served.listener {
-            Listener::Main => Some(served.gate.port),
+            Listener::Main => Some(served.policy.port),
             Listener::HomeNetwork => arrived.map(|at| at.port()),
             Listener::Public => None,
         },
@@ -304,19 +279,19 @@ fn this_computer(served: &Served, request: &Request) -> host::ThisComputer {
 /// Admits a request with the key or the sign-in cookie (C-10.1, S-3.1,
 /// S-3.3). A key that is presented is judged by itself: a wrong one is
 /// refused whatever cookie comes with it. A request with neither is told
-/// why loopback trust does not let it in (S-3.2).
+/// why loopback trust does not let it in.
 fn key_or_cookie(
-    gate: &Gate,
+    policy: &HttpPolicy,
     request: &Request,
     caller: Caller<'_>,
 ) -> Result<Credential, ApiError> {
     let headers = request.headers();
-    match judge_key(gate, headers) {
+    match judge_key(policy, headers) {
         Ok(credential) => Ok(credential),
         Err(key::Refusal::Wrong) => Err(ApiError::wrong_key()),
         Err(key::Refusal::Expired) => Err(ApiError::expired_key()),
-        Err(key::Refusal::Missing) if signed_in(gate, headers, caller) => Ok(Credential::Cookie),
-        Err(key::Refusal::Missing) => Err(match trusted(gate, headers, caller) {
+        Err(key::Refusal::Missing) if signed_in(policy, headers, caller) => Ok(Credential::Cookie),
+        Err(key::Refusal::Missing) => Err(match trusted(policy, headers, caller) {
             Ok(()) => ApiError::keyless_refused(
                 "This route needs the Gateway's API key: send Authorization: Bearer <key>, or open the Settings page from the tray.",
             ),
@@ -325,33 +300,37 @@ fn key_or_cookie(
     }
 }
 
-/// Admits a request with the Settings page's sign-in cookie only (S-21.2):
+/// Admits a request with the Settings page's sign-in cookie only:
 /// a wrong key is refused as [`key_or_cookie`] refuses it, the right key
 /// without the cookie with 403 `sign_in_required`, and a request with
 /// neither as [`key_or_cookie`] tells it; loopback trust never admits.
-fn cookie_only(gate: &Gate, request: &Request, caller: Caller<'_>) -> Result<Credential, ApiError> {
+fn cookie_only(
+    policy: &HttpPolicy,
+    request: &Request,
+    caller: Caller<'_>,
+) -> Result<Credential, ApiError> {
     let headers = request.headers();
     let wrong = matches!(
-        judge_key(gate, headers),
+        judge_key(policy, headers),
         Err(key::Refusal::Wrong | key::Refusal::Expired)
     );
-    if !wrong && signed_in(gate, headers, caller) {
+    if !wrong && signed_in(policy, headers, caller) {
         return Ok(Credential::Cookie);
     }
-    key_or_cookie(gate, request, caller)?;
+    key_or_cookie(policy, request, caller)?;
     Err(ApiError::sign_in_required())
 }
 
 /// Whether loopback trust lets in a request that presents no key and no
-/// sign-in cookie (C-10.2, S-3.2): it is on, the request came from this
+/// sign-in cookie: it is on, the request came from this
 /// computer and its headers meet [`trust::keyless`]. Else the refusal with
-/// S-3.2's message (S-3.1's while trust is off).
+/// S-3.2's message.
 fn trusted(
-    gate: &Gate,
+    policy: &HttpPolicy,
     headers: &axum::http::HeaderMap,
     caller: Caller<'_>,
 ) -> Result<(), ApiError> {
-    if !gate.trust_loopback {
+    if !policy.trust_loopback {
         return Err(ApiError::missing_key());
     }
     if !caller.here {
@@ -360,7 +339,7 @@ fn trusted(
         ));
     }
     // A listed website's origin is never the Gateway's own, so it never
-    // meets these conditions (S-3.19).
+    // meets these conditions.
     trust::keyless(headers, caller.own_host)
 }
 
@@ -368,44 +347,59 @@ fn trusted(
 /// conditions of loopback trust ([`trusted`]), or else as
 /// [`key_or_cookie`]. Any `Authorization` or `x-api-key` header counts as
 /// presenting a key.
-fn no_key(gate: &Gate, request: &Request, caller: Caller<'_>) -> Result<Credential, ApiError> {
-    let headers = request.headers();
-    let presented = headers.contains_key(AUTHORIZATION) || headers.contains_key(key::X_API_KEY);
-    if presented || signed_in(gate, headers, caller) {
-        return key_or_cookie(gate, request, caller);
-    }
-    trusted(gate, headers, caller).map(|()| Credential::Nothing)
-}
-
-/// Admits a request from this computer with no credential at all, whatever
-/// `[server] trust_loopback` says (S-3.17, decision 619); a key or the
-/// sign-in cookie that it presents is judged as [`key_or_cookie`] judges
-/// it, and a listed website must send the key (S-3.19).
-fn keyless_here(
-    gate: &Gate,
+fn no_key(
+    policy: &HttpPolicy,
     request: &Request,
     caller: Caller<'_>,
 ) -> Result<Credential, ApiError> {
     let headers = request.headers();
     let presented = headers.contains_key(AUTHORIZATION) || headers.contains_key(key::X_API_KEY);
-    if presented || caller.listed || signed_in(gate, headers, caller) {
-        return key_or_cookie(gate, request, caller);
+    if presented || signed_in(policy, headers, caller) {
+        return key_or_cookie(policy, request, caller);
+    }
+    trusted(policy, headers, caller).map(|()| Credential::Nothing)
+}
+
+/// Admits a request from this computer with no credential at all, whatever
+/// `[server] trust_loopback` says; a key or the
+/// sign-in cookie that it presents is judged as [`key_or_cookie`] judges
+/// it, and a listed website must send the key.
+fn keyless_here(
+    policy: &HttpPolicy,
+    request: &Request,
+    caller: Caller<'_>,
+) -> Result<Credential, ApiError> {
+    let headers = request.headers();
+    let presented = headers.contains_key(AUTHORIZATION) || headers.contains_key(key::X_API_KEY);
+    if presented || caller.listed || signed_in(policy, headers, caller) {
+        return key_or_cookie(policy, request, caller);
     }
     Ok(Credential::Nothing)
 }
 
-/// What the key a request presents is: the Gateway's (C-10.1), a named
-/// key (S-3.16), or why it is refused.
-fn judge_key(gate: &Gate, headers: &axum::http::HeaderMap) -> Result<Credential, key::Refusal> {
-    key::check(headers, gate.key.as_str(), |presented| {
-        gate.named_keys.judge(presented)
+/// What the key a request presents is: the Gateway's, a named
+/// key, or why it is refused.
+fn judge_key(
+    policy: &HttpPolicy,
+    headers: &axum::http::HeaderMap,
+) -> Result<Credential, key::Refusal> {
+    key::check(headers, policy.key(), |presented| {
+        policy.named_keys.judge(presented)
     })
 }
 
-/// Whether `headers` carry the sign-in cookie, as the page sends it (S-3.3);
-/// never for a request from a listed website (S-3.19).
-fn signed_in(gate: &Gate, headers: &axum::http::HeaderMap, caller: Caller<'_>) -> bool {
-    !caller.listed && gate.session.admits(headers, gate.key.as_str())
+/// Whether `headers` carry the sign-in cookie, as the page sends it;
+/// never for a request from a listed website.
+fn signed_in(policy: &HttpPolicy, headers: &axum::http::HeaderMap, caller: Caller<'_>) -> bool {
+    !caller.listed
+        && policy.session.admits(
+            trust::fetch_site(headers),
+            headers
+                .get_all(axum::http::header::COOKIE)
+                .iter()
+                .filter_map(|value| value.to_str().ok()),
+            policy.key(),
+        )
 }
 
 /// Whether the request's peer is a loopback address, an IPv4 one written

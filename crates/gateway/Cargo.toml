@@ -12,41 +12,26 @@ repository.workspace = true
 name = "runvil-gateway"
 path = "src/main.rs"
 
-[[test]]
-name = "robustness"
-path = "src/robustness-tests.rs"
-
 [dependencies]
-aws-lc-rs.workspace = true
 axum.workspace = true
-base64.workspace = true
 clap.workspace = true
-dirs.workspace = true
 dotenvy.workspace = true
 futures-util.workspace = true
-hmac.workspace = true
+gateway-hf = { path = "../gateway-hf" }
+gateway-library = { path = "../gateway-library" }
+gateway-llama = { path = "../gateway-llama" }
+gateway-platform = { path = "../gateway-platform" }
+gateway-providers = { path = "../gateway-providers" }
+gateway-secrets = { path = "../gateway-secrets" }
+gateway-speech = { path = "../gateway-speech" }
 hyper.workspace = true
-# `client-proxy` and `client-proxy-system`: the computer's proxy settings,
-# read as reqwest's `system-proxy` reads them (already on through it), so
-# this computer's addresses can go direct (OVERNIGHT-DECISIONS.md 163).
-hyper-util = { workspace = true, features = ["client-proxy", "client-proxy-system"] }
-libloading.workspace = true
+hyper-util.workspace = true
 linkme.workspace = true
-minijinja.workspace = true
-# Downloads the llama.cpp build from GitHub (S-13) and talks to Hugging
-# Face; https through rustls with the operating system's trust store
-# (rustls-platform-verifier), and `system-proxy` (spec R-7): Windows'
-# Internet settings through windows-registry (already in the tree) and,
-# on macOS, system-configuration. Test builds use no proxy
-# (OVERNIGHT-DECISIONS.md 143).
 reqwest = { workspace = true, features = ["rustls", "system-proxy"] }
 rand.workspace = true
 schemars.workspace = true
 serde.workspace = true
-# `preserve_order`: JSON objects keep their keys in the order they came
-# (S-5.16); it uses indexmap, already in the tree (Apache-2.0 OR MIT).
-# `float_roundtrip` (spec R-7): a number read from JSON is the exact
-# nearest float, so it is written back as it came; no new library.
+# `preserve_order` retains request JSON key order; `float_roundtrip` preserves exact float spellings.
 serde_json = { workspace = true, features = ["preserve_order", "float_roundtrip"] }
 sha2.workspace = true
 subtle.workspace = true
@@ -56,24 +41,18 @@ tokio.workspace = true
 toml.workspace = true
 toml_edit.workspace = true
 tracing.workspace = true
-tracing-subscriber.workspace = true
-zip.workspace = true
-flate2.workspace = true
-tar.workspace = true
 
 [dev-dependencies]
-proptest.workspace = true
-bolero.workspace = true
-loom.workspace = true
-# MIT. Already in the tree (axum's `ws`): the client of the inside test
-# of a session the Gateway ends (close 1011), which no outside test can
-# reach (PLAN-32.md, milestone 20.10).
+base64.workspace = true
+gateway-hf = { path = "../gateway-hf", features = ["test-support"] }
+gateway-library = { path = "../gateway-library", features = ["test-support"] }
+gateway-llama = { path = "../gateway-llama", features = ["test-support"] }
+gateway-platform = { path = "../gateway-platform", features = ["test-support"] }
+gateway-secrets = { path = "../gateway-secrets", features = ["test-support"] }
+gateway-speech = { path = "../gateway-speech", features = ["test-support"] }
 tokio-tungstenite = { workspace = true, features = ["connect"] }
-
-# Cargo also builds the executable while selecting the fuzz test. Its
-# instrumented code needs the coverage runtime even though it is not run.
-[target.'cfg(fuzzing)'.dependencies]
-bolero.workspace = true
+tracing-subscriber.workspace = true
+zip.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 tray-icon.workspace = true

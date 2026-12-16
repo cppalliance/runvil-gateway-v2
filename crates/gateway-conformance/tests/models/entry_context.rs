@@ -1,6 +1,6 @@
 //! The model list's `context` and `thinking` from the entry or from the
 //! model server (S-6.21, S-6.14, S-11.4), from outside. Split from
-//! `models.rs` to keep it under 500 lines.
+//! `models.rs`.
 
 use gateway_fakes::llama::{self, Control};
 

@@ -1,10 +1,15 @@
-use std::fs;
-use std::path::{Path, PathBuf};
-
+use super::Choice;
+use super::Profile;
+use super::Saved;
+use super::Selection;
+use super::SwitchError;
+use super::choose;
+use super::parse_saved;
+use super::read_saved;
 use crate::llama::scratch::Scratch;
-
-use super::{Choice, Profile, Saved, Selection, SwitchError, choose, parse_saved, read_saved};
-
+use std::fs;
+use std::path::Path;
+use std::path::PathBuf;
 fn defined(names: &[&str]) -> Vec<Profile> {
     names
         .iter()

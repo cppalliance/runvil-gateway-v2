@@ -1,12 +1,12 @@
-//! The route `http` itself signs up: `GET /health` (C-2.1, S-4.15). It
+//! The route `http` itself signs up: `GET /health`. It
 //! never refuses for want of a key; its caller is judged in [`super::health`].
 //!
 //! The body has `status`, then `models`: the `[[local_model]]` entries in
 //! the file's order, then the other local models whose state is not
 //! `unloaded`, each by its public name with its state; `hf_relay`; and
 //! `version` for a caller let in. Workshop's discovery probe reads at most
-//! 64 KiB of it (C-2.2), so entries stop once the next one would take the
-//! body past [`BUDGET`] (the conductor's ruling). It reads nothing from
+//! 64 KiB of it, so entries stop once the next one would take the
+//! body past [`BUDGET`]. It reads nothing from
 //! disk and asks no other server.
 
 use std::sync::Arc;
@@ -19,14 +19,15 @@ use linkme::distributed_slice;
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use super::Gate;
+use super::AppState;
 use super::error::json;
 use super::health::LetIn;
 use super::registry::operation::{Answer, Content, Marks, Operation, Tag, schema};
-use super::registry::{Access, ROUTES, Route, Scope, now};
+use super::registry::{Access, ROUTES, Route, now};
+use gateway_secrets::Scope;
 
 /// The most bytes `/health`'s body may have: well under the 64 KiB
-/// Workshop's discovery probe reads (C-2.2).
+/// Workshop's discovery probe reads.
 pub(super) const BUDGET: usize = 60 * 1024;
 
 #[distributed_slice(ROUTES)]
@@ -63,7 +64,7 @@ static HEALTH: Route = Route {
     },
 };
 
-/// `GET /health`'s body (C-2.1, S-4.15).
+/// `GET /health`'s body.
 #[derive(Serialize, JsonSchema)]
 pub(crate) struct Health {
     /// Always `ok`.
@@ -78,9 +79,9 @@ pub(crate) struct Health {
     version: Option<&'static str>,
 }
 
-/// One model of `/health` (S-4.15).
+/// One model of `/health`.
 #[derive(Serialize, JsonSchema)]
-pub(crate) struct HealthModel {
+pub(in crate::http) struct HealthModel {
     /// The model's public name.
     id: String,
     /// Its state: `unloaded`, `downloading`, `loading`, `ready` or
@@ -88,12 +89,12 @@ pub(crate) struct HealthModel {
     state: &'static str,
 }
 
-/// `GET /health` (S-4.15).
+/// `GET /health`.
 #[expect(
     clippy::needless_pass_by_value,
     reason = "the registry's handlers take the request by value"
 )]
-fn health(gate: Arc<Gate>, request: Request) -> BoxFuture<'static, Response> {
+fn health(gate: Arc<AppState>, request: Request) -> BoxFuture<'static, Response> {
     let let_in = request.extensions().get::<LetIn>() == Some(&LetIn(true));
     let entries: Vec<String> = gate
         .library

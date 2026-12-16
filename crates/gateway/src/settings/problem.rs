@@ -1,5 +1,5 @@
-//! The problems the settings checks find (S-2.4, S-2.5), each with the
-//! setting it is about, for the structured list of a refusal (E-1.5).
+//! The problems the settings checks find, each with the
+//! setting it is about, for the structured list of a refusal.
 //!
 //! A problem's [`Place`] is a path from the top of the document: keys, and
 //! places in a list, an entry at its place in the list as sent (the checks
@@ -7,13 +7,11 @@
 //! [`Kept`]). In an answer it becomes a JSON Pointer (RFC 6901) into the
 //! request body as sent ([`Place::pointer`]). A problem no check can tie
 //! to a field, and every problem of a request that sent no body, gets the
-//! empty pointer `""` (the conductor's decision 391). `hint` is a sentence
+//! empty pointer `""`. `hint` is a sentence
 //! on how to fix it, set only where a check knows one.
 
-use std::collections::BTreeMap;
-
 use crate::http::error::ErrorItem;
-
+use std::collections::BTreeMap;
 /// One step of a [`Place`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Step {
@@ -29,12 +27,12 @@ pub(crate) struct Place(Vec<Step>);
 
 impl Place {
     /// The document as a whole.
-    pub(crate) fn whole() -> Self {
+    pub(in crate::settings) fn whole() -> Self {
         Self::default()
     }
 
     /// The keys `path`, from the top.
-    pub(crate) fn key(path: &[&str]) -> Self {
+    pub(in crate::settings) fn key(path: &[&str]) -> Self {
         Self(
             path.iter()
                 .map(|key| Step::Key((*key).to_owned()))
@@ -44,7 +42,7 @@ impl Place {
 
     /// The setting `name`, `<section>.<key>` with the section's own dots
     /// (only for names the spec gives, never entry labels).
-    pub(crate) fn setting(name: &str) -> Self {
+    pub(in crate::settings) fn setting(name: &str) -> Self {
         Self(
             name.split('.')
                 .map(|key| Step::Key(key.to_owned()))
@@ -53,18 +51,18 @@ impl Place {
     }
 
     /// The entry at `index` (from 0, as sent) of the list `list`.
-    pub(crate) fn item(list: &str, index: usize) -> Self {
+    pub(in crate::settings) fn item(list: &str, index: usize) -> Self {
         Self(vec![Step::Key(list.to_owned()), Step::Index(index)])
     }
 
     /// The key `key` inside this place.
-    pub(crate) fn then(mut self, key: &str) -> Self {
+    pub(in crate::settings) fn then(mut self, key: &str) -> Self {
         self.0.push(Step::Key(key.to_owned()));
         self
     }
 
     /// The place `index` (from 0) of the list at this place.
-    pub(crate) fn at(mut self, index: usize) -> Self {
+    pub(in crate::settings) fn at(mut self, index: usize) -> Self {
         self.0.push(Step::Index(index));
         self
     }
@@ -77,7 +75,7 @@ impl Place {
     /// The JSON Pointer to this place when the document was sent at `base`
     /// in the request body; `""` with no body (`None`) or for the document
     /// as a whole.
-    pub(crate) fn pointer(&self, base: Option<&str>) -> String {
+    pub(in crate::settings) fn pointer(&self, base: Option<&str>) -> String {
         let Some(base) = base.filter(|_| !self.is_whole()) else {
             return String::new();
         };
@@ -98,18 +96,18 @@ impl Place {
 /// checks that run after it see only the entries kept, so an entry's place
 /// among them is mapped back to its place as sent.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct Kept(BTreeMap<String, Vec<usize>>);
+pub(in crate::settings) struct Kept(BTreeMap<String, Vec<usize>>);
 
 impl Kept {
     /// Notes that the entry at `sent` of the list `list` was kept, after
     /// those noted before.
-    pub(crate) fn keep(&mut self, list: &str, sent: usize) {
+    pub(in crate::settings) fn keep(&mut self, list: &str, sent: usize) {
         self.0.entry(list.to_owned()).or_default().push(sent);
     }
 
     /// The place of the entry at `index` among those kept of `list` (itself
     /// when nothing was noted for the list).
-    pub(crate) fn item(&self, list: &str, index: usize) -> Place {
+    pub(in crate::settings) fn item(&self, list: &str, index: usize) -> Place {
         let sent = self
             .0
             .get(list)
@@ -124,7 +122,7 @@ impl Kept {
 /// fix it when a check knows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Problem {
-    /// The message (S-2.4).
+    /// The message.
     pub(crate) message: String,
     /// Where it is.
     pub(crate) place: Place,
@@ -134,7 +132,7 @@ pub(crate) struct Problem {
 
 impl Problem {
     /// The problem `message` at `place`.
-    pub(crate) fn at(place: Place, message: impl Into<String>) -> Self {
+    pub(in crate::settings) fn at(place: Place, message: impl Into<String>) -> Self {
         Self {
             message: message.into(),
             place,
@@ -143,7 +141,7 @@ impl Problem {
     }
 
     /// The same problem with `hint`.
-    pub(crate) fn hinted(mut self, hint: &'static str) -> Self {
+    pub(in crate::settings) fn hinted(mut self, hint: &'static str) -> Self {
         self.hint = Some(hint);
         self
     }
@@ -155,39 +153,39 @@ pub(crate) struct Problems(Vec<Problem>);
 
 impl Problems {
     /// Each problem's message, written again through `write`.
-    pub(crate) fn rewrite(&mut self, write: impl Fn(&str) -> String) {
+    pub(in crate::settings) fn rewrite(&mut self, write: impl Fn(&str) -> String) {
         for problem in &mut self.0 {
             problem.message = write(&problem.message);
         }
     }
 
     /// Adds `message`, about the document as a whole.
-    pub(crate) fn push(&mut self, message: impl Into<String>) {
+    pub(in crate::settings) fn push(&mut self, message: impl Into<String>) {
         self.0.push(Problem::at(Place::whole(), message));
     }
 
     /// Adds `message` at `place`.
-    pub(crate) fn at(&mut self, place: Place, message: impl Into<String>) {
+    pub(in crate::settings) fn at(&mut self, place: Place, message: impl Into<String>) {
         self.0.push(Problem::at(place, message));
     }
 
     /// Adds `problem`.
-    pub(crate) fn add(&mut self, problem: Problem) {
+    pub(in crate::settings) fn add(&mut self, problem: Problem) {
         self.0.push(problem);
     }
 
     /// Whether there are none.
-    pub(crate) fn is_empty(&self) -> bool {
+    pub(in crate::settings) fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
 
     /// How many there are.
-    pub(crate) fn len(&self) -> usize {
+    pub(in crate::settings) fn len(&self) -> usize {
         self.0.len()
     }
 
     /// The messages, in order.
-    pub(crate) fn messages(&self) -> Vec<String> {
+    pub(in crate::settings) fn messages(&self) -> Vec<String> {
         self.0
             .iter()
             .map(|problem| problem.message.clone())
@@ -195,18 +193,18 @@ impl Problems {
     }
 
     /// The messages joined as S-2.4's message joins them.
-    pub(crate) fn joined(&self) -> String {
+    pub(in crate::settings) fn joined(&self) -> String {
         self.messages().join("; ")
     }
 
     /// Keeps only the problems `keep` says.
-    pub(crate) fn retain(&mut self, keep: impl FnMut(&Problem) -> bool) {
+    pub(in crate::settings) fn retain(&mut self, keep: impl FnMut(&Problem) -> bool) {
         self.0.retain(keep);
     }
 
     /// A message found twice is kept once, at its first place, taking the
     /// place a later copy gives when the first has none.
-    pub(crate) fn dedupe(&mut self) {
+    pub(in crate::settings) fn dedupe(&mut self) {
         let mut kept: Vec<Problem> = Vec::with_capacity(self.0.len());
         for problem in std::mem::take(&mut self.0) {
             match kept.iter_mut().find(|had| had.message == problem.message) {
@@ -222,9 +220,9 @@ impl Problems {
         self.0 = kept;
     }
 
-    /// The structured list (E-1.5), with pointers into the document as
+    /// The structured list, with pointers into the document as
     /// sent at `base` in the body, or all `""` with no body.
-    pub(crate) fn listed(&self, base: Option<&str>) -> Vec<ErrorItem> {
+    pub(in crate::settings) fn listed(&self, base: Option<&str>) -> Vec<ErrorItem> {
         self.0
             .iter()
             .map(|problem| {
@@ -269,7 +267,7 @@ impl IntoIterator for Problems {
     }
 }
 
-/// A refusal's joined message (S-2.4) and its structured list (E-1.5).
+/// A refusal's joined message and its structured list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Refused {
     /// The joined message.

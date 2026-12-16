@@ -2,11 +2,17 @@
 //! replaced, changed in part and removed on the settings as
 //! `GET /admin/config` shows them, through the shared engine (E-1.6).
 
-use serde_json::{Map, Value, json};
-
 use super::STT_MODEL;
-use crate::settings::resources::named::{Pending, add, listing, one, patch, remove, replace};
-
+use crate::settings::resources::named::Pending;
+use crate::settings::resources::named::add;
+use crate::settings::resources::named::listing;
+use crate::settings::resources::named::one;
+use crate::settings::resources::named::patch;
+use crate::settings::resources::named::remove;
+use crate::settings::resources::named::replace;
+use serde_json::Map;
+use serde_json::Value;
+use serde_json::json;
 fn object(value: Value) -> Map<String, Value> {
     match value {
         Value::Object(object) => object,

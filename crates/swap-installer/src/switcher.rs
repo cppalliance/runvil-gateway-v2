@@ -1,4 +1,4 @@
-//! The kept switcher (OVERNIGHT-DECISIONS.md 634): whenever the new Gateway
+//! The kept switcher: whenever the new Gateway
 //! is put in, the program keeps a copy of its own file, which carries the
 //! new Gateway, in the Runvil folder as `Switch-Runvil-Gateway.exe`, so the
 //! person can switch to the new Gateway or back to Workshop's own at any

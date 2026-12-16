@@ -1,15 +1,14 @@
-use std::net::SocketAddr;
-use std::sync::Arc;
-
+use super::super::Speech;
+use crate::http::AppState;
+use crate::http::tests::call;
+use crate::http::tests::gate;
 use axum::body::Body;
-use axum::extract::{ConnectInfo, Request};
+use axum::extract::ConnectInfo;
+use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::response::Response;
-
-use super::super::Speech;
-use crate::http::Gate;
-use crate::http::tests::{call, gate};
-
+use std::net::SocketAddr;
+use std::sync::Arc;
 /// `GET <target>` from a program on this computer, with `headers`.
 fn asking(target: &str, headers: &[(&str, &str)]) -> Request {
     let mut builder = Request::get(target).header("host", "127.0.0.1:8081");
@@ -23,7 +22,7 @@ fn asking(target: &str, headers: &[(&str, &str)]) -> Request {
 }
 
 /// The answer's status and body.
-async fn answered(gate: &Arc<Gate>, request: Request) -> (StatusCode, Vec<u8>) {
+async fn answered(gate: &Arc<AppState>, request: Request) -> (StatusCode, Vec<u8>) {
     let answer: Response = call(gate, request).await;
     let status = answer.status();
     let body = axum::body::to_bytes(answer.into_body(), usize::MAX)
@@ -65,7 +64,7 @@ async fn s23_1_without_speech_models_or_before_ready_a_bare_503() {
     // No speech model in the profile chosen at start.
     let without = Arc::new(gate(true));
     // Speech models named, not loaded yet (S-23.5).
-    let before_ready = Arc::new(Gate {
+    let before_ready = Arc::new(AppState {
         speech: Arc::new(Speech::new(vec!["fast".to_owned(), "slow".to_owned()])),
         ..gate(true)
     });
@@ -75,7 +74,7 @@ async fn s23_1_without_speech_models_or_before_ready_a_bare_503() {
         assert!(body.is_empty(), "{body:?}");
         // The page's sign-in cookie, sent by the page itself, does as well
         // as the key (S-3.3).
-        let set = gate.session.set_cookie(gate.key.as_str());
+        let set = gate.session().set_cookie(gate.key());
         let cookie = set.split(';').next().unwrap();
         let (status, _) = answered(
             &gate,
@@ -129,22 +128,18 @@ async fn s3_18_another_website_cannot_open_the_live_connection() {
 }
 
 /// A Gateway whose speech is ready on the stand-in runtime.
-fn ready_gate(test: &str) -> (crate::llama::scratch::Scratch, Arc<Gate>) {
+fn ready_gate(test: &str) -> (crate::llama::scratch::Scratch, Arc<AppState>) {
     let scratch = crate::llama::scratch::Scratch::new(test);
     let (script, vad) = (scratch.join("fast.json"), scratch.join("vad.bin"));
     std::fs::write(&script, br#"{"words": ["ask"]}"#).unwrap();
     std::fs::write(&vad, b"stand-in").unwrap();
-    let runtime = super::super::runtime::SpeechRuntime::build(
-        super::super::stand_in::StandInFactory::new(script, None),
-        super::super::engine::EnginePolicy::new(15, 500, false).unwrap(),
-        Vec::new(),
-        super::super::runtime::Silero::new(vad, Arc::new(super::super::stand_in::Loudness)),
-    )
-    .unwrap();
+    let runtime =
+        gateway_speech::test_support::start_stand_in(vad, script, None, 15, 500, false, Vec::new())
+            .unwrap();
     let speech = Speech::new(vec!["fast".to_owned()]);
     assert!(speech.runtime.publish(runtime));
     speech.finished(false);
-    let gate = Arc::new(Gate {
+    let gate = Arc::new(AppState {
         speech: Arc::new(speech),
         ..gate(true)
     });

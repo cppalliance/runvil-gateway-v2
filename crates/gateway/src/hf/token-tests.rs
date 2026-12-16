@@ -1,5 +1,4 @@
 use super::sent_token;
-
 fn message(bytes: &[u8]) -> String {
     let error = sent_token(bytes).unwrap_err();
     let object = error.object();

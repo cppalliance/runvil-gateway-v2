@@ -1,37 +1,35 @@
-//! The time limits of a relayed reply: the first word (S-8.5) and the
-//! stall between pieces (S-8.6), with the keep-alive interval (S-8.1).
+//! The time limits of a relayed reply: the first word and the
+//! stall between pieces, with the keep-alive interval.
 //!
 //! A reply's [`Clock`] starts when the request is handled for its model.
 //! The model server's headers, and then its first word, must come before
-//! the first-word deadline; each progress event (S-8.3) whose `processed`
+//! the first-word deadline; each progress event whose `processed`
 //! is larger than any before starts that limit again. In an event stream
 //! the first word is the first whole event carrying `data:` that is not a
-//! progress event (S-8.5, D-129): comments, blank lines and events of other
+//! progress event: comments, blank lines and events of other
 //! lines only (`event:`, `id:`, `retry:`) neither count nor restart the
 //! clock, and an event still arriving is not one yet; in a plain reply it
 //! is the first body bytes. Only once the first word has come does the
-//! stall limit run (S-8.6, D-128): a gap between body bytes longer than it
+//! stall limit run: a gap between body bytes longer than it
 //! ends the reply, a model server's comment counting as bytes. Before the
 //! first word only the first-word limit runs, so a long prompt is never cut
 //! by the stall limit. The Gateway's own comments never touch either clock.
 
-use std::time::Duration;
-
+use crate::http::error::ApiError;
+use crate::http::error::ErrorType;
 use axum::http::StatusCode;
+use gateway_providers::sse_data as data;
 use serde_json::Value;
+use std::time::Duration;
 use tokio::time::Instant;
-
-use super::sse::data;
-use crate::http::error::{ApiError, ErrorType};
-
-/// The limits every relayed reply gets, from `[timeouts]` (S-2.22).
+/// The limits every relayed reply gets, from `[timeouts]`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Limits {
-    /// `keepalive_seconds` (S-8.1).
+    /// `keepalive_seconds`.
     pub(crate) keepalive: Duration,
-    /// `first_token_seconds` (S-8.5); `None` for no limit.
+    /// `first_token_seconds`; `None` for no limit.
     pub(crate) first_word: Option<Duration>,
-    /// `stream_stall_seconds` (S-8.6).
+    /// `stream_stall_seconds`.
     pub(crate) stall: Duration,
 }
 
@@ -50,9 +48,9 @@ impl Limits {
 /// Which limit ran out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Expired {
-    /// The first word was late (S-8.5).
+    /// The first word was late.
     FirstWord,
-    /// The reply stalled (S-8.6).
+    /// The reply stalled.
     Stall,
 }
 
@@ -108,9 +106,9 @@ impl Clock {
 
     /// Notes one whole event `event` of a stream, come at `now`: before the
     /// first word, a progress event whose `processed` is larger than any
-    /// before starts the first-word limit again (S-8.3); an event without
+    /// before starts the first-word limit again; an event without
     /// `data:` (a comment, blank lines, `event:` or `id:` lines alone) is
-    /// nothing to it (S-8.5); any other event is the first word.
+    /// nothing to it; any other event is the first word.
     pub(super) fn event(&mut self, event: &[u8], now: Instant) {
         if self.spoke {
             return;
@@ -144,24 +142,24 @@ impl Clock {
             .map(|at| (at, Expired::Stall))
     }
 
-    /// The message and code of `expired` (S-8.7).
-    pub(super) fn message(&self, expired: Expired) -> (String, &'static str) {
+    /// The message and code of `expired`.
+    pub(super) fn message(&self, expired: Expired) -> (String, crate::http::error::ErrorCode) {
         match expired {
             Expired::FirstWord => (
                 format!(
                     "no reply within {} s",
                     self.limits.first_word.unwrap_or_default().as_secs()
                 ),
-                "first_token_timeout",
+                crate::http::error::ErrorCode::FirstTokenTimeout,
             ),
             Expired::Stall => (
                 format!("the reply stalled for {} s", self.limits.stall.as_secs()),
-                "stream_stall_timeout",
+                crate::http::error::ErrorCode::StreamStallTimeout,
             ),
         }
     }
 
-    /// The 504 for headers that came too late (S-8.5).
+    /// The 504 for headers that came too late.
     pub(super) fn late_headers(&self) -> ApiError {
         let (message, code) = self.message(Expired::FirstWord);
         ApiError::new(
@@ -184,14 +182,14 @@ pub(super) async fn sleep_until(at: Option<Instant>) {
 /// What an event is to the first-word clock.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
-    /// A progress event (S-8.3), with its `prompt_progress.processed` if it
+    /// A progress event, with its `prompt_progress.processed` if it
     /// has one.
     Progress(Option<u64>),
     /// Anything else.
     Other,
 }
 
-/// What the event whose data is `data` is. A progress event (S-8.3) has a
+/// What the event whose data is `data` is. A progress event has a
 /// `prompt_progress` object, no `usage` (or `null`), and no choice with a
 /// non-null `finish_reason`, a non-empty `content`, `reasoning_content` or
 /// `text`, or a non-empty `tool_calls` list.
@@ -211,11 +209,13 @@ fn kind(data: &str) -> Kind {
     let says_something = |part: &Value| {
         part.get("finish_reason")
             .is_some_and(|reason| !reason.is_null())
-            || ["content", "reasoning_content", "text"].iter().any(|key| {
-                part.get(key)
-                    .and_then(Value::as_str)
-                    .is_some_and(|text| !text.is_empty())
-            })
+            || ["content", "reasoning_content", "reasoning", "text"]
+                .iter()
+                .any(|key| {
+                    part.get(key)
+                        .and_then(Value::as_str)
+                        .is_some_and(|text| !text.is_empty())
+                })
             || part
                 .get("tool_calls")
                 .and_then(Value::as_array)

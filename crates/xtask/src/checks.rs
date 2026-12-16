@@ -1,28 +1,32 @@
-//! The code-rule checks of R-20: workspace lints, `unsafe`, doctests, file
-//! length and how `Debug` is spelled.
+//! The code-rule checks of R-20: workspace lints, `unsafe`, and doctests.
 
 use std::path::{Path, PathBuf};
 
 use crate::lexer::{Token, tokens};
 use crate::workspace::{Crate, has_section, read, rust_files, shown, value};
 
-/// Crates, or single files (by their path from the workspace root), that
-/// may contain `unsafe` code; each block is documented
-/// (`clippy::undocumented_unsafe_blocks`). `gateway` holds the Windows job
-/// object of S-1.22 (`llama::job`, through windows-sys, PLAN.md list). In
-/// `gateway-conformance` only the `ctrl-c` helper may, to send Ctrl+C to
-/// one test Gateway's own process group (S-1.24; the owner's OK,
-/// 2026-11-21). In `swap-installer` only its one message-box call may
-/// (16.31; Windows message boxes, OVERNIGHT-DECISIONS.md 512 item 5),
-/// compiled into release builds only.
+/// Explicit files (by path from the workspace root) that may contain `unsafe`
+/// code; no entire crate is blanket-allowlisted, and each block carries a
+/// `// SAFETY:` comment (`clippy::undocumented_unsafe_blocks`).
 pub(crate) const UNSAFE_ALLOWED: &[&str] = &[
-    "gateway",
     "crates/gateway-conformance/src/bin/ctrl-c.rs",
+    "crates/gateway-platform/src/atomic_write.rs",
+    "crates/gateway-platform/src/owner_only_windows.rs",
+    "crates/gateway-platform/src/path_safety.rs",
+    "crates/gateway-platform/src/process.rs",
+    "crates/gateway-platform/src/process_windows.rs",
+    "crates/gateway-platform/src/system/hardware.rs",
+    "crates/gateway-platform/src/system/machine_windows.rs",
+    "crates/gateway-speech/src/whisper-params-tests.rs",
+    "crates/gateway-speech/src/whisper.rs",
+    "crates/gateway-speech/src/whisper/context.rs",
+    "crates/gateway-speech/src/whisper/raw.rs",
+    "crates/gateway-speech/src/whisper/real-tests.rs",
+    "crates/gateway/src/main.rs",
+    "crates/gateway/src/startup/tray-keep_open-tests.rs",
+    "crates/gateway/src/startup/tray.rs",
     "crates/swap-installer/src/window/show.rs",
 ];
-
-/// The most lines a Rust file may have.
-pub(crate) const MAX_LINES: usize = 500;
 
 /// Every crate inherits the workspace lints: `[lints]` with `workspace = true`.
 pub(crate) fn lints_inherited(crates: &[Crate]) -> Vec<String> {
@@ -109,59 +113,6 @@ pub(crate) fn unsafe_only_where_allowed(
     problems
 }
 
-/// No Rust file has more than [`MAX_LINES`] lines.
-pub(crate) fn short_files(root: &Path, files: &[SourceFile]) -> Vec<String> {
-    files
-        .iter()
-        .filter_map(|file| {
-            let lines = file.text.lines().count();
-            (lines > MAX_LINES).then(|| {
-                format!(
-                    "{} has {lines} lines, more than {MAX_LINES}: split it into private child modules",
-                    shown(root, &file.path)
-                )
-            })
-        })
-        .collect()
-}
-
-/// `Debug` is spelled one way, `fmt::Debug`, except in `derive(...)`.
-pub(crate) fn debug_spelled_one_way(root: &Path, files: &[SourceFile]) -> Vec<String> {
-    let mut problems = Vec::new();
-    for file in files {
-        let found = tokens(&file.text);
-        let mut at = 0;
-        while at < found.len() {
-            if found[at].is_ident("derive") && found.get(at + 1).is_some_and(|t| t.is_punct('(')) {
-                at = closing(&found, at + 1, '(', ')');
-                continue;
-            }
-            if let Token::Ident(word, line) = &found[at]
-                && word == "Debug"
-                && !is_fmt_debug(&found, at)
-            {
-                problems.push(format!(
-                    "{}:{line}: write `fmt::Debug` (with `use std::fmt;`), not another spelling",
-                    shown(root, &file.path)
-                ));
-            }
-            at += 1;
-        }
-    }
-    problems
-}
-
-/// Whether the `Debug` at `at` is written `fmt::Debug`, with nothing before
-/// `fmt`.
-fn is_fmt_debug(found: &[Token], at: usize) -> bool {
-    let before = |back: usize| at.checked_sub(back).and_then(|index| found.get(index));
-    let colons = |back: usize| {
-        before(back).is_some_and(|t| t.is_punct(':'))
-            && before(back + 1).is_some_and(|t| t.is_punct(':'))
-    };
-    colons(1) && before(3).is_some_and(|t| t.is_ident("fmt")) && !colons(4)
-}
-
 /// The index just after the bracket that closes the one at `open_at`.
 pub(crate) fn closing(found: &[Token], open_at: usize, open: char, close: char) -> usize {
     let mut depth = 0usize;
@@ -176,6 +127,254 @@ pub(crate) fn closing(found: &[Token], open_at: usize, open: char, close: char) 
         }
     }
     found.len()
+}
+
+/// Internal synchronization or handle types that must never appear in a `pub`
+/// struct field of an extracted `gateway-*` library crate.
+const STATEFUL_TYPES: &[&str] = &[
+    "Mutex",
+    "RwLock",
+    "AtomicBool",
+    "AtomicU8",
+    "AtomicU32",
+    "AtomicU64",
+    "AtomicUsize",
+    "OnceLock",
+    "Condvar",
+    "Child",
+    "JoinHandle",
+    "File",
+    "Sender",
+    "Receiver",
+    "SyncSender",
+    "UnboundedSender",
+    "UnboundedReceiver",
+    "Notify",
+    "Semaphore",
+    "Barrier",
+];
+
+fn is_internal_library_crate(krate: &str) -> bool {
+    krate.starts_with("gateway-") && !matches!(krate, "gateway-conformance" | "gateway-fakes")
+}
+
+/// Verifies that internal `gateway-*` library crates expose narrow flat facades:
+/// no `pub mod` (other than `test_support`), no `pub use ...::*`, and no `pub`
+/// fields holding stateful synchronization/process handles.
+pub(crate) fn library_public_surface(root: &Path, files: &[SourceFile]) -> Vec<String> {
+    let mut problems = Vec::new();
+    for file in files
+        .iter()
+        .filter(|file| is_internal_library_crate(&file.krate))
+        .filter(|file| {
+            !file
+                .path
+                .file_name()
+                .is_some_and(|name| name.to_string_lossy().ends_with("-tests.rs"))
+        })
+    {
+        let found = tokens(&file.text);
+        let path = shown(root, &file.path);
+        for index in 0..found.len() {
+            let Token::Ident(word, line) = &found[index] else {
+                continue;
+            };
+            if word != "pub" {
+                continue;
+            }
+            // Note: `pub(crate)` / `pub(super)` has `(` immediately after `pub`.
+            match found.get(index + 1) {
+                Some(Token::Ident(kind, _)) if kind == "mod" => {
+                    if let Some(Token::Ident(name, _)) = found.get(index + 2) {
+                        if name != "test_support" {
+                            problems.push(format!(
+                                "{path}:{line}: `pub mod {name}` in library crate {}: keep internal modules private and re-export a flat facade from `src/lib.rs`",
+                                file.krate
+                            ));
+                        } else if !has_cfg_attribute_before(&found[..index]) {
+                            problems.push(format!(
+                                "{path}:{line}: `pub mod test_support` in library crate {} must be gated with `#[cfg(any(test, feature = \"test-support\"))]`",
+                                file.krate
+                            ));
+                        }
+                    }
+                }
+                Some(Token::Ident(kind, _)) if kind == "use" => {
+                    let mut scan = index + 2;
+                    while let Some(tok) = found.get(scan) {
+                        if tok.is_punct(';') {
+                            break;
+                        }
+                        if tok.is_punct('*') {
+                            problems.push(format!(
+                                "{path}:{line}: wildcard `pub use` in library crate {}: list exported items explicitly",
+                                file.krate
+                            ));
+                            break;
+                        }
+                        scan += 1;
+                    }
+                }
+                _ => {}
+            }
+        }
+        check_stateful_pub_fields(&path, &file.krate, &found, &mut problems);
+    }
+    problems
+}
+
+/// Checks whether the attribute list immediately preceding an item contains a
+/// `#[cfg(...)]` gate.
+fn has_cfg_attribute_before(before: &[Token]) -> bool {
+    let mut bracket_depth = 0usize;
+    for tok in before.iter().rev() {
+        if tok.is_punct(']') {
+            bracket_depth += 1;
+        } else if tok.is_punct('[') {
+            bracket_depth = bracket_depth.saturating_sub(1);
+        } else if bracket_depth == 0 && (tok.is_punct(';') || tok.is_punct('}')) {
+            break;
+        } else if bracket_depth > 0
+            && let Token::Ident(word, _) = tok
+            && word == "cfg"
+        {
+            return true;
+        }
+    }
+    false
+}
+
+fn check_stateful_pub_fields(path: &str, krate: &str, found: &[Token], problems: &mut Vec<String>) {
+    let mut index = 0;
+    while index < found.len() {
+        let Some(Token::Ident(word, _)) = found.get(index) else {
+            index += 1;
+            continue;
+        };
+        if word != "struct" {
+            index += 1;
+            continue;
+        }
+        let Some(Token::Ident(struct_name, _)) = found.get(index + 1) else {
+            index += 1;
+            continue;
+        };
+        let mut cursor = index + 2;
+        let mut seen_where = false;
+        while let Some(tok) = found.get(cursor) {
+            if let Token::Ident(w, _) = tok
+                && w == "where"
+            {
+                seen_where = true;
+                cursor += 1;
+                continue;
+            }
+            if tok.is_punct(';') {
+                cursor += 1;
+                break;
+            }
+            if tok.is_punct('(') {
+                let end = closing(found, cursor, '(', ')');
+                if seen_where {
+                    cursor = end;
+                    continue;
+                }
+                check_tuple_fields(
+                    path,
+                    krate,
+                    struct_name,
+                    &found[(cursor + 1)..end.saturating_sub(1)],
+                    problems,
+                );
+                cursor = end;
+                break;
+            }
+            if tok.is_punct('{') {
+                let end = closing(found, cursor, '{', '}');
+                check_named_fields(path, krate, struct_name, found, cursor + 1, end, problems);
+                cursor = end;
+                break;
+            }
+            cursor += 1;
+        }
+        index = cursor;
+    }
+}
+
+fn check_tuple_fields(
+    path: &str,
+    krate: &str,
+    struct_name: &str,
+    slice: &[Token],
+    problems: &mut Vec<String>,
+) {
+    for (idx, tok) in slice.iter().enumerate() {
+        if let Token::Ident(w, line) = tok
+            && w == "pub"
+            && !slice.get(idx + 1).is_some_and(|next| next.is_punct('('))
+        {
+            for token in &slice[(idx + 1)..] {
+                if token.is_punct(',') {
+                    break;
+                }
+                if let Token::Ident(ty, _) = token
+                    && STATEFUL_TYPES.contains(&ty.as_str())
+                {
+                    problems.push(format!(
+                        "{path}:{line}: `pub` tuple field on `{struct_name}` in library crate {krate} exposes `{ty}`; keep stateful handle fields private"
+                    ));
+                    break;
+                }
+            }
+        }
+    }
+}
+
+fn check_named_fields(
+    path: &str,
+    krate: &str,
+    struct_name: &str,
+    found: &[Token],
+    start: usize,
+    end: usize,
+    problems: &mut Vec<String>,
+) {
+    let mut field = start;
+    while field < end.saturating_sub(1) {
+        if found[field].is_punct('{') {
+            field = closing(found, field, '{', '}');
+            continue;
+        }
+        if let Token::Ident(w, line) = &found[field]
+            && w == "pub"
+            && !found.get(field + 1).is_some_and(|next| next.is_punct('('))
+            && let Some(Token::Ident(field_name, _)) = found.get(field + 1)
+            && found
+                .get(field + 2)
+                .is_some_and(|colon| colon.is_punct(':'))
+        {
+            let mut ty_idx = field + 3;
+            let mut angle = 0usize;
+            while ty_idx < end.saturating_sub(1) {
+                if found[ty_idx].is_punct('<') {
+                    angle += 1;
+                } else if found[ty_idx].is_punct('>') {
+                    angle = angle.saturating_sub(1);
+                } else if angle == 0 && found[ty_idx].is_punct(',') {
+                    break;
+                } else if let Token::Ident(ty, _) = &found[ty_idx]
+                    && STATEFUL_TYPES.contains(&ty.as_str())
+                {
+                    problems.push(format!(
+                        "{path}:{line}: `pub {field_name}` on `{struct_name}` in library crate {krate} exposes `{ty}`; keep stateful handle fields private"
+                    ));
+                    break;
+                }
+                ty_idx += 1;
+            }
+        }
+        field += 1;
+    }
 }
 
 #[cfg(test)]

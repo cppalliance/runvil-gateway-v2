@@ -1,4 +1,4 @@
-//! Starts one Gateway for one browser test (R-72; `web/tests`), with this
+//! Starts one Gateway for one browser test, with this
 //! crate's harness: a [`TestHome`] of its own, the test environment, the
 //! place check and the executable's test safeguard, exactly as the Rust
 //! conformance tests start one.

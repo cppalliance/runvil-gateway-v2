@@ -5,9 +5,9 @@
 //! executable in it with every folder variable pointed inside and the
 //! variables of R-42 cleared, after checking that every folder the Gateway
 //! would use is inside the test folder, and [`RunningGateway`] stops only the
-//! process it started, by its handle (R-43). [`gateway_exe`] finds an
+//! process it started, by its handle. [`gateway_exe`] finds an
 //! up-to-date executable, and [`GatewayCommand::like_workshop`] starts it as
-//! Workshop does (C-3.2). [`http`] speaks raw HTTP over a socket as
+//! Workshop does. [`http`] speaks raw HTTP over a socket as
 //! Workshop's discovery code does, [`events`] reads an event stream block
 //! by block, and [`discovery`] reads `gateway.json` and waits for it to go
 //! live. [`process`] reads when a process started. This crate never
@@ -74,7 +74,7 @@ pub enum HarnessError {
     )]
     GithubOffThisComputer(String),
     /// The Gateway's `RUNVIL_MODELS_SHEET_URL` is missing, empty or off
-    /// this computer, so it was not started (decision 440).
+    /// this computer, so it was not started.
     #[error(
         "refusing to start a Gateway: its RUNVIL_MODELS_SHEET_URL ({0:?}) is not an address on this computer, so it could download the real cloud model sheet"
     )]
@@ -104,7 +104,7 @@ pub enum HarnessError {
     /// The Gateway did not finish in time; it was stopped by its handle.
     #[error("runvil-gateway did not finish within {0:?}; it was stopped")]
     Timeout(Duration),
-    /// A response broke the HTTP framing Workshop relies on (C-2.2).
+    /// A response broke the HTTP framing Workshop relies on.
     #[error("bad response: {0}")]
     Protocol(String),
     /// The Gateway's `gateway.json` did not go live.

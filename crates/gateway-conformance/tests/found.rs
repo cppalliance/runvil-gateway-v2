@@ -1,4 +1,4 @@
-//! Models already on the computer (SPEC section 19; PLAN-22.md), checked
+//! Models already on the computer (SPEC section 19), checked
 //! from outside, one module per part. In `found/protected.rs` (part 22a):
 //! other apps' folders are places the test safeguard checks at start
 //! (R-41.3), and a folder setting inside another app's private folder stops

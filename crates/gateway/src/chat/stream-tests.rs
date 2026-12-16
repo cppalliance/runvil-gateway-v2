@@ -1,21 +1,23 @@
-use std::time::Duration;
-
+use super::super::limits::Clock;
+use super::super::limits::Limits;
+use super::Events;
+use super::Piece;
+use super::Splitter;
+use super::contract_error;
+use super::data;
+use super::error_event;
 use axum::body::Bytes;
-use serde_json::{Value, json};
+use serde_json::Value;
+use serde_json::json;
+use std::time::Duration;
 use tokio::sync::mpsc;
 use tokio::time::Instant;
-
-use super::super::limits::{Clock, Limits};
-use super::errors::contract_error;
-use super::errors::error_event;
-use super::{Events, Piece, Splitter, data};
-
 #[test]
 fn s8_1_events_split_at_blank_lines_of_either_kind() {
     let mut splitter = Splitter::default();
-    assert_eq!(splitter.push(b"data: 1\n\ndata: 2").len(), 1);
+    assert_eq!(splitter.push(b"data: 1\n\ndata: 2").unwrap().len(), 1);
     assert!(!splitter.is_empty());
-    let events = splitter.push(b"\r\n\r\n: c\n\nda");
+    let events = splitter.push(b"\r\n\r\n: c\n\nda").unwrap();
     assert_eq!(
         events,
         vec![b"data: 2\r\n\r\n".to_vec(), b": c\n\n".to_vec()]
@@ -242,4 +244,28 @@ async fn s8_7_nothing_is_added_after_done_when_the_connection_then_breaks() {
     )
     .await;
     assert_eq!(out, "data: {\"a\":1}\n\ndata: [DONE]\n\n");
+}
+
+#[test]
+fn cr_delimited_sse_events_preserve_line_breaks_across_completions_messages_and_errors() {
+    use super::Shape;
+
+    let raw = b"data: {\"id\":\"chatcmpl-1\",\"choices\":[{\"text\":\"hi\"}],\"usage\":{\"total_tokens\":1}}\r\r";
+    let rewritten = Shape::Completions { usage: false }
+        .event(raw.to_vec())
+        .unwrap();
+    assert_eq!(
+        String::from_utf8(rewritten).unwrap(),
+        "data: {\"id\":\"cmpl-1\",\"choices\":[{\"text\":\"hi\"}]}\r\r"
+    );
+
+    assert!(Shape::Messages.ends(b"event: message_stop\rdata: {}\r\r"));
+    let err = error_event(
+        b"id: 7\rdata: {\"error\":{\"message\":\"bad\",\"code\":400}}\r\r",
+        "{\"error\":{\"message\":\"bad\",\"code\":400}}",
+    )
+    .unwrap();
+    let err_str = String::from_utf8(err).unwrap();
+    assert!(err_str.starts_with("id: 7\ndata: "), "{err_str:?}");
+    assert!(err_str.ends_with("\n\n"), "{err_str:?}");
 }

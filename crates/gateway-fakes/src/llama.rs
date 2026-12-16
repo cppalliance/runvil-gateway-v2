@@ -11,7 +11,7 @@
 //!   with its pointer file; [`llama_zip`] packs both into a deflated zip shaped
 //!   like llama.cpp's builds, for the fake GitHub to serve
 //!   ([`llama_zip_with_libraries`] adds empty library stand-ins). A
-//!   processor-only copy (S-13.38) holds the program and its libraries but
+//!   processor-only copy holds the program and its libraries but
 //!   no pointer file: without one beside it, the program reads the state
 //!   folder from the variable [`STATE_DIR_VARIABLE`], which a test gives
 //!   the Gateway (its model servers inherit its environment).
@@ -38,7 +38,7 @@
 //! `POST /apply-template`, `/tokenize` and `/detokenize` (`llama/routes.rs`). Every
 //! other route needs `Authorization: Bearer <LLAMA_API_KEY>` when that
 //! variable is set, as the real program does. `--help` prints an option list
-//! and `--version` a version, as the Gateway reads them (S-11.13, S-13.13);
+//! and `--version` a version, as the Gateway reads them;
 //! `--list-devices` prints a device list ([`DEVICES`] unless the control
 //! file says otherwise, S-12.6).
 
@@ -81,7 +81,7 @@ pub const STATE_DIR_VARIABLE: &str = "FAKE_LLAMA_SERVER_STATE_DIR";
 pub const CRASH_CODE: u8 = 3;
 
 /// The name the Gateway looks for: `llama-server.exe` on Windows,
-/// `llama-server` elsewhere (S-13.1).
+/// `llama-server` elsewhere.
 #[must_use]
 pub fn program_name() -> &'static str {
     if cfg!(windows) {
@@ -228,7 +228,7 @@ fn zip_with(
 }
 
 /// A deflated zip holding `entries` (name and bytes), such as the stand-in
-/// for a release's NVIDIA libraries file (S-13.17).
+/// for a release's NVIDIA libraries file.
 ///
 /// # Errors
 ///
@@ -320,7 +320,7 @@ pub fn requests(state_dir: &Path) -> Result<Vec<RequestRecord>, FakeError> {
 }
 
 /// A port on `127.0.0.1` that was free a moment ago (bind port 0, read it,
-/// release it), as the Gateway picks one (S-1.8).
+/// release it), as the Gateway picks one.
 ///
 /// # Errors
 ///

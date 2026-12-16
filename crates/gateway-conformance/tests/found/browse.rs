@@ -2,10 +2,10 @@
 //! and the folder browser, `GET /admin/folders` (S-19.21 to S-19.23), seen
 //! from outside. Every folder browsed is inside the test's own folder;
 //! network paths are only ever sent as text, which the Gateway refuses
-//! before any file call, and the private folder named is never made
-//! (PLAN-22.md question 3). No test lists drive roots: test builds list
+//! before any file call, and the private folder named is never made.
+//! No test lists drive roots: test builds list
 //! none, and drive roots are tested inside the Gateway's code with a
-//! made-up table of drives (the owner's answer, OVERNIGHT-DECISIONS.md 346).
+//! made-up table of drives (the owner's answer).
 //! The LM Studio and Ollama folders are stand-ins, checked untouched.
 
 use std::fs;
@@ -120,7 +120,7 @@ fn s19_22_outside_allowed_places_is_403() {
     let (gateway, found) = start_live(&home, GatewayCommand::new(&home)).unwrap();
     let network = "A network or device path can't be browsed: only folders on this computer's drives may be (Windows would contact the computer it names).";
     let allowlist = "Path is not in the browseable allowlist. Add it as a scan folder first, or pick a folder under your home folder.";
-    // Named as text only, never made (PLAN-22.md question 3).
+    // Named as text only, never made.
     let private = h.join(".unsloth").join("models");
     let missing = h.join("missing");
     let mut cases = vec![

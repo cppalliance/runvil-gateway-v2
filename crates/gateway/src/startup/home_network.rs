@@ -1,4 +1,4 @@
-//! Home-network access (S-2.28): with `[server] lan_access` on, the Gateway
+//! Home-network access: with `[server] lan_access` on, the Gateway
 //! also listens on every IPv4 address of this computer, at `[server]
 //! lan_port`, from the start. Requests through it count as from another
 //! computer ([`http::Listener::HomeNetwork`]). The main listener and the
@@ -9,21 +9,22 @@
 //!
 //! Switching it on or off, or moving its port, at apply, and the
 //! `addresses` other computers can use (`GET /admin/config`), come with the
-//! settings routes (S-2.9).
+//! settings routes.
 
-use std::net::{Ipv4Addr, SocketAddr};
-use std::sync::Arc;
-
+use crate::http;
+use crate::http::AppState;
+use crate::http::Listener;
+use crate::http::registry::TableError;
 use axum::Router;
+use std::net::Ipv4Addr;
+use std::net::SocketAddr;
+use std::sync::Arc;
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
-
-use crate::http::{self, Gate, Listener, registry::TableError};
-
 /// Where the home-network listener listens for `port`: every IPv4 address
 /// of this computer.
-pub(crate) fn address(port: u16) -> SocketAddr {
+pub(in crate::startup) fn address(port: u16) -> SocketAddr {
     SocketAddr::from((Ipv4Addr::UNSPECIFIED, port))
 }
 
@@ -31,7 +32,7 @@ pub(crate) fn address(port: u16) -> SocketAddr {
 /// serving), when `port` is set (the setting is on) and the main listener,
 /// at `main`, is on a loopback address; `None`, with a log line saying
 /// why, otherwise.
-pub(crate) async fn listen(
+pub(in crate::startup) async fn listen(
     port: Option<u16>,
     main: SocketAddr,
     at: impl Fn(u16) -> SocketAddr,
@@ -58,7 +59,7 @@ pub(crate) async fn listen(
 }
 
 /// The routes served through the home-network listener.
-fn router(gate: &Arc<Gate>) -> Result<Router, TableError> {
+fn router(gate: &Arc<AppState>) -> Result<Router, TableError> {
     http::router(Arc::clone(gate), Listener::HomeNetwork)
 }
 
@@ -70,7 +71,7 @@ async fn serve(
     closing: impl Future<Output = ()> + Send,
 ) {
     if let Some(listener) = listener {
-        super::connections::serve(listener, app, closing).await;
+        crate::startup::connections::serve(listener, app, closing).await;
     }
 }
 
@@ -79,10 +80,10 @@ async fn serve(
 /// that ends both (send `true`; open connections then finish, as
 /// [`super::connections::serve`] says) and the task, which ends once both
 /// have.
-pub(crate) fn spawn(
+pub(in crate::startup) fn spawn(
     main: (TcpListener, Router),
     home: Option<TcpListener>,
-    gate: &Arc<Gate>,
+    gate: &Arc<AppState>,
 ) -> Result<(watch::Sender<bool>, JoinHandle<()>), TableError> {
     let home_app = router(gate)?;
     let (close, closing) = watch::channel(false);
@@ -90,7 +91,7 @@ pub(crate) fn spawn(
         let _ = closing.wait_for(|closed| *closed).await;
     };
     let (listener, app) = main;
-    let main = super::connections::serve(listener, app, signal(closing.clone()));
+    let main = crate::startup::connections::serve(listener, app, signal(closing.clone()));
     let home = serve(home, home_app, signal(closing));
     let server = tokio::spawn(async move {
         tokio::join!(main, home);

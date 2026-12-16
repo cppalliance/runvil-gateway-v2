@@ -1,4 +1,4 @@
-//! The swap installer's tests (PLAN-SWAP-INSTALLER.md, "How it is tested").
+//! The swap installer's tests.
 //! Every test makes a made-up Runvil install in its own temporary folder and
 //! removes it afterwards; installers carry small stand-in files in place of
 //! the real Gateway. The spec does not describe the installer, so no test

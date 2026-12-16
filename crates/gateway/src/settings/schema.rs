@@ -1,5 +1,5 @@
 //! Every key the settings file may hold, and the check of each value's kind
-//! and range (S-2.4, S-2.5, S-2.32): a key or section that neither the spec
+//! and range: a key or section that neither the spec
 //! nor the existing format names is a problem, and so is a value of the
 //! wrong kind or out of its range. The keys themselves are listed in
 //! [`super::keys`], each with its meaning, which the settings schema
@@ -8,13 +8,14 @@
 //! A value found wrong, an unknown key and an entry missing a key it must
 //! have are removed from the document after their problem is noted, so the
 //! rest can still be read and every problem is reported at once. A key that
-//! is accepted with no effect gives a note for the log (S-2.5).
+//! is accepted with no effect gives a note for the log.
 
-use toml::{Table, Value};
-
-use super::keys;
-use super::problem::{Kept, Place, Problems};
-
+use crate::settings::keys;
+use crate::settings::problem::Kept;
+use crate::settings::problem::Place;
+use crate::settings::problem::Problems;
+use toml::Table;
+use toml::Value;
 /// What a key's value must be.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Rule {
@@ -34,21 +35,21 @@ pub(crate) enum Rule {
     TextTable,
     /// A table with these keys.
     Table(&'static [Key]),
-    /// A load setting's whole number (S-11.2): its own two messages.
+    /// A load setting's whole number: its own two messages.
     Load(i64, i64),
     /// Checked by its own check.
     Custom(Check),
 }
 
 /// A key's own check, beside its value's JSON shape for the settings
-/// schema (E-2.3).
+/// schema.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Check {
     /// Gives the problem's message (with `{at}` and `{key}` to fill in),
     /// if any.
     pub(crate) check: fn(&Value) -> Option<String>,
-    /// The JSON shape of the values it accepts, as JSON Schema text
-    /// (decision 515): a check cannot be made without one.
+    /// The JSON shape of the values it accepts, as JSON Schema text:
+    /// a check cannot be made without one.
     pub(crate) shape: &'static str,
 }
 
@@ -66,8 +67,8 @@ pub(crate) struct Key {
     pub(crate) name: &'static str,
     /// What its value must be.
     pub(crate) rule: Rule,
-    /// What it means, in the spec's words (decision 513), for the settings
-    /// schema (E-2.3); every key has its words ([`described`] stops the
+    /// What it means, in the spec's words, for the settings
+    /// schema; every key has its words ([`described`] stops the
     /// build otherwise).
     pub(crate) meaning: Option<&'static str>,
     /// The spec's message for a value that breaks the rule, with `{at}`
@@ -78,12 +79,12 @@ pub(crate) struct Key {
     /// none.
     pub(crate) used: bool,
     /// An entry's key only: the value it takes when left out, as JSON
-    /// text, where the spec gives a fixed one (decision 514). A section's
+    /// text, where the spec gives a fixed one. A section's
     /// keys have theirs in their entries ([`super::view::entries`]).
     pub(crate) default: Option<&'static str>,
-    /// An entry's key only: whether it is a secret (S-2.12).
+    /// An entry's key only: whether it is a secret.
     pub(crate) secret: bool,
-    /// An entry's key only: whether only a hand edit changes it (S-11.24).
+    /// An entry's key only: whether only a hand edit changes it.
     pub(crate) by_hand: bool,
 }
 
@@ -118,7 +119,7 @@ impl Key {
         }
     }
 
-    /// The same key, accepted with no effect (S-2.32).
+    /// The same key, accepted with no effect.
     pub(super) const fn unused(self) -> Self {
         Self {
             used: false,
@@ -127,7 +128,7 @@ impl Key {
     }
 
     /// The same entry's key, taking the JSON value `default` when left
-    /// out (decision 514).
+    /// out.
     pub(super) const fn defaults_to(self, default: &'static str) -> Self {
         Self {
             default: Some(default),
@@ -135,7 +136,7 @@ impl Key {
         }
     }
 
-    /// The same entry's key, a secret (S-2.12).
+    /// The same entry's key, a secret.
     pub(super) const fn secret(self) -> Self {
         Self {
             secret: true,
@@ -143,7 +144,7 @@ impl Key {
         }
     }
 
-    /// The same entry's key, changed only by a hand edit (S-11.24).
+    /// The same entry's key, changed only by a hand edit.
     pub(super) const fn by_hand(self) -> Self {
         Self {
             by_hand: true,
@@ -153,7 +154,7 @@ impl Key {
 }
 
 /// Whether every key of `keys`, and of the tables among them, has its
-/// words (decision 513); checked when the program is built.
+/// words; checked when the program is built.
 pub(super) const fn described(keys: &[Key]) -> bool {
     let mut at = 0;
     while at < keys.len() {
@@ -188,7 +189,7 @@ pub(crate) enum Shape {
     },
 }
 
-/// The top-level key that must be 0 (S-2.5).
+/// The top-level key that must be 0.
 pub(crate) const VERSION: &str = "config-version";
 
 /// Checks `document`, removing what is wrong, adding a problem for each

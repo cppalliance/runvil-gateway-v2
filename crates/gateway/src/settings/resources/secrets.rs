@@ -1,57 +1,57 @@
-//! Write-only secrets (E-1.14): `GET /admin/secrets` lists every secret
-//! setting's state, never its value (S-2.12), and `PUT` and `DELETE
+//! Write-only secrets: `GET /admin/secrets` lists every secret
+//! setting's state, never its value, and `PUT` and `DELETE
 //! /admin/secrets/{name}` set or clear one, staged like any setting
-//! (S-2.7) on the same change as `/admin/hf/token` and the endpoint
-//! routes, keys held encrypted once applied (S-2.13). The routes are
-//! [`routes`]; the answers' shapes [`answers`]; the list [`list`].
+//! on the same change as `/admin/hf/token` and the endpoint
+//! routes, keys held encrypted once applied. The routes are
+//! `routes`; the answers' shapes `answers`; the list `list`.
 //!
-//! - The secrets are `server.api_key` (shown, never changed here: S-2.11),
-//!   `endpoint.<id>.api_key` for each connection, `tools.web_search.api_key`
-//!   and `hf.token` (decision 468).
-//! - Each shows `status` and `hint` as they will be once the staged edit
-//!   is applied (S-2.2's order: the file's value, `${NAME}` resolved, then
-//!   `HF_TOKEN` for the token, then the saved key), `variable` (the name a
-//!   lone `${NAME}` in the file gives, else null), `used_by` (a
-//!   connection's models, those whose first connection it is, of every
-//!   kind; `["server"]`, `["web_search"]`, `["hf"]` for the others),
-//!   `changeable` and `pending` (E-1.6). A connection the staged edit
-//!   removes is still listed, `removed` and not changeable.
+//! - The secrets are `server.api_key` (shown, never changed here),
+//!   `endpoint.<id>.api_key` for each connection, `tools.web_search.api_key`,
+//!   and `hf.token`.
+//! - Each shows `status` and `hint` as they will be once the staged edit is
+//!   applied (file value, `${NAME}` resolved, `HF_TOKEN` for the token, then
+//!   the saved key), `variable` (the name a lone `${NAME}` in the file gives,
+//!   else null), `used_by` (a connection's models, or `["server"]`,
+//!   `["web_search"]`, `["hf"]` for the others), `changeable`, and `pending`.
+//!   A connection the staged edit removes is still listed, `removed` and not
+//!   changeable.
 //! - A `PUT` takes `{"value"}` (exactly as typed, a line break anywhere
 //!   refused; `"***"` keeps the key; the token as S-17.8 trims it) or
 //!   `{"variable"}`, which writes `${NAME}`: refused
 //!   as every new reference is, unless the settings already hold that
 //!   same reference there (decisions 406, 477, 485). Typed text is saved
-//!   exactly as typed, `$$` included (decision 486).
+//!   exactly as typed, `$$` included.
 
-use std::path::Path;
-
-use axum::http::StatusCode;
-use serde_json::{Map, Value};
-use toml::{Table, Value as Toml};
-
-use super::endpoints::pointer;
-use super::set_at;
-use crate::http::error::{ApiError, ErrorItem, ErrorType};
+use crate::http::error::ApiError;
+use crate::http::error::ErrorItem;
+use crate::http::error::ErrorType;
+use crate::settings::resources::endpoints::pointer;
+use crate::settings::resources::set_at;
 use crate::settings::stage::files;
-use crate::settings::store::{HF_TOKEN, OWN_KEY, Saved, Status as Stored, Store};
-use crate::settings::view::secrets::{Status, hint, is_reference};
+use crate::settings::view::Status;
+use crate::settings::view::is_reference;
+use axum::http::StatusCode;
+use gateway_secrets::HF_TOKEN;
+use gateway_secrets::OWN_KEY;
+use gateway_secrets::Saved;
+use gateway_secrets::SecretStore as Store;
+use gateway_secrets::Status as Stored;
+use gateway_secrets::secret_hint as hint;
+use serde_json::Map;
+use serde_json::Value;
+use std::path::Path;
+use toml::Table;
+use toml::Value as Toml;
 
-pub(crate) mod answers;
-mod list;
-mod routes;
+/// The web search's key.
+pub(in crate::settings) const SEARCH_KEY: &str = "tools.web_search.api_key";
 
-pub(crate) use answers::SecretView;
-pub(crate) use list::{Sides, listed};
+/// The longest Hugging Face token, in characters, once trimmed.
+pub(in crate::settings) const MAX_TOKEN_CHARS: usize = 512;
 
-/// The web search's key (S-23.8).
-const SEARCH_KEY: &str = "tools.web_search.api_key";
-
-/// The longest Hugging Face token, in characters, once trimmed (S-17.8).
-const MAX_TOKEN_CHARS: usize = 512;
-
-/// One secret setting (E-1.14).
+/// One secret setting.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Name {
+pub(in crate::settings) enum Name {
     /// `server.api_key`, the Gateway's own key: shown, never changed here.
     Own,
     /// `endpoint.<id>.api_key`.
@@ -64,7 +64,7 @@ pub(crate) enum Name {
 
 impl Name {
     /// The secret's name.
-    pub(crate) fn text(&self) -> String {
+    pub(in crate::settings) fn text(&self) -> String {
         match self {
             Self::Own => OWN_KEY.to_owned(),
             Self::Endpoint(id) => format!("endpoint.{id}.api_key"),
@@ -78,8 +78,8 @@ impl Name {
 ///
 /// # Errors
 ///
-/// 404 `secret_not_found` for any other name (E-1.14).
-pub(crate) fn name_of(text: &str) -> Result<Name, ApiError> {
+/// 404 `secret_not_found` for any other name.
+pub(in crate::settings) fn name_of(text: &str) -> Result<Name, ApiError> {
     let id = text
         .strip_prefix("endpoint.")
         .and_then(|rest| rest.strip_suffix(".api_key"));
@@ -93,12 +93,12 @@ pub(crate) fn name_of(text: &str) -> Result<Name, ApiError> {
     }
 }
 
-/// The 404 for the secret `text` (E-1.14).
-pub(crate) fn not_found(text: &str) -> ApiError {
+/// The 404 for the secret `text`.
+pub(in crate::settings) fn not_found(text: &str) -> ApiError {
     ApiError::new(
         StatusCode::NOT_FOUND,
         ErrorType::InvalidRequest,
-        "secret_not_found",
+        crate::http::error::ErrorCode::SecretNotFound,
         format!(
             "there is no secret {text:?}: the secrets are server.api_key, endpoint.<id>.api_key \
              for each connection, tools.web_search.api_key and hf.token"
@@ -108,12 +108,12 @@ pub(crate) fn not_found(text: &str) -> ApiError {
 }
 
 /// S-2.11's refusal of a change to the Gateway's own key.
-pub(crate) fn own_rejected() -> ApiError {
+pub(in crate::settings) fn own_rejected() -> ApiError {
     let message = format!("these settings can only be changed by editing gateway.toml: {OWN_KEY}");
     ApiError::new(
         StatusCode::UNPROCESSABLE_ENTITY,
         ErrorType::InvalidRequest,
-        "config_write_rejected",
+        crate::http::error::ErrorCode::ConfigWriteRejected,
         message,
     )
     .structured()
@@ -122,13 +122,13 @@ pub(crate) fn own_rejected() -> ApiError {
 /// Whether the settings `doc` have a `[tools.web_search]` table: the only
 /// place the web search's key has (S-2.6 shows a saved one only there, so
 /// a key staged without it would be dropped by the next write).
-pub(crate) fn search_placed(doc: &Map<String, Value>) -> bool {
-    super::at(doc, &["tools", "web_search"]).is_some_and(Value::is_object)
+pub(in crate::settings) fn search_placed(doc: &Map<String, Value>) -> bool {
+    crate::settings::resources::at(doc, &["tools", "web_search"]).is_some_and(Value::is_object)
 }
 
 /// The refusal of a web search key with no `[tools.web_search]` table,
-/// pointing at `field` in the body (E-1.5).
-pub(crate) fn search_unplaced(field: &str) -> ApiError {
+/// pointing at `field` in the body.
+pub(in crate::settings) fn search_unplaced(field: &str) -> ApiError {
     let message = format!(
         "{SEARCH_KEY}: gateway.toml has no [tools.web_search] section, which the key needs: \
          set up the web search first"
@@ -136,15 +136,15 @@ pub(crate) fn search_unplaced(field: &str) -> ApiError {
     ApiError::new(
         StatusCode::UNPROCESSABLE_ENTITY,
         ErrorType::InvalidRequest,
-        "config_write_rejected",
+        crate::http::error::ErrorCode::ConfigWriteRejected,
         message.clone(),
     )
     .with_errors(vec![ErrorItem::new(field.to_owned(), message, None)])
 }
 
-/// What a `PUT` sends (E-1.14).
+/// What a `PUT` sends.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Sent {
+pub(in crate::settings) enum Sent {
     /// Key text as typed: a new key, or `"***"` to keep the current one.
     Value(String),
     /// The name of an environment variable, written as `${NAME}`.
@@ -153,15 +153,15 @@ pub(crate) enum Sent {
 
 impl Sent {
     /// The text written at the secret's place.
-    pub(crate) fn written(&self) -> String {
+    pub(in crate::settings) fn written(&self) -> String {
         match self {
             Self::Value(text) => text.clone(),
             Self::Variable(name) => format!("${{{name}}}"),
         }
     }
 
-    /// The body's field it came from (E-1.5).
-    pub(crate) const fn field(&self) -> &'static str {
+    /// The body's field it came from.
+    pub(in crate::settings) const fn field(&self) -> &'static str {
         match self {
             Self::Value(_) => "value",
             Self::Variable(_) => "variable",
@@ -173,12 +173,12 @@ impl Sent {
 ///
 /// # Errors
 ///
-/// 400 `malformed_request` (E-1.14): not a JSON object, a field other
+/// 400 `malformed_request`: not a JSON object, a field other
 /// than `value` and `variable`, both or neither, a field that is not
 /// text, a value empty or holding a line break once trimmed, a token
 /// beyond S-17.8's limits, a variable that is no name. The text sent is
 /// never part of a message.
-pub(crate) fn sent_of(bytes: &[u8], name: &Name) -> Result<Sent, ApiError> {
+pub(in crate::settings) fn sent_of(bytes: &[u8], name: &Name) -> Result<Sent, ApiError> {
     let Ok(Value::Object(object)) = serde_json::from_slice::<Value>(bytes) else {
         return Err(bad(
             &[],
@@ -202,7 +202,7 @@ pub(crate) fn sent_of(bytes: &[u8], name: &Name) -> Result<Sent, ApiError> {
 }
 
 /// 400 `malformed_request` with `message`, about `at` in the body.
-fn bad(at: &[&str], message: &str) -> ApiError {
+pub(in crate::settings) fn bad(at: &[&str], message: &str) -> ApiError {
     ApiError::malformed(message).with_errors(vec![ErrorItem::new(
         pointer(at),
         message.to_owned(),
@@ -212,9 +212,9 @@ fn bad(at: &[&str], message: &str) -> ApiError {
 
 /// A `PUT`'s `value` for the secret `name`: exactly as typed (decision
 /// 486), except the token, trimmed as S-17.8 says (surrounding spaces,
-/// then quotes, then spaces). A line break anywhere is refused (E-1.14),
+/// then quotes, then spaces). A line break anywhere is refused,
 /// and so is text of spaces only, which no key is.
-fn value_of(value: &Value, name: &Name) -> Result<String, ApiError> {
+pub(in crate::settings) fn value_of(value: &Value, name: &Name) -> Result<String, ApiError> {
     let Value::String(text) = value else {
         return Err(bad(&["value"], "value must be text"));
     };
@@ -242,7 +242,7 @@ fn value_of(value: &Value, name: &Name) -> Result<String, ApiError> {
 }
 
 /// A `PUT`'s `variable`: a name a `${NAME}` reference can hold.
-fn variable_of(variable: &Value) -> Result<String, ApiError> {
+pub(in crate::settings) fn variable_of(variable: &Value) -> Result<String, ApiError> {
     let Value::String(text) = variable else {
         return Err(bad(&["variable"], "variable must be text"));
     };
@@ -256,24 +256,24 @@ fn variable_of(variable: &Value) -> Result<String, ApiError> {
     Ok(name.to_owned())
 }
 
-/// A secret's state (S-2.12): its `status`, `hint` and the variable a
+/// A secret's state: its `status`, `hint` and the variable a
 /// lone `${NAME}` names.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct State {
+pub(in crate::settings) struct State {
     /// Set, missing or reenter.
-    pub(crate) status: Status,
+    pub(in crate::settings) status: Status,
     /// The hint, never the value.
-    pub(crate) hint: Option<String>,
+    pub(in crate::settings) hint: Option<String>,
     /// The variable a lone `${NAME}` in the file names.
-    pub(crate) variable: Option<String>,
+    pub(in crate::settings) variable: Option<String>,
 }
 
 /// The state of the secret `name` in the settings file `table` with the
-/// saved keys `saved` (S-2.2's order; the environment through `var`): a
+/// saved keys `saved`: a
 /// blank or unresolved value in the file falls through, as a request
-/// finds it (decision 448). The Gateway's own key falls back to nothing
+/// finds it. The Gateway's own key falls back to nothing
 /// here: [`listed`] gives it.
-pub(crate) fn state_in(
+pub(in crate::settings) fn state_in(
     table: &Table,
     saved: &Saved,
     name: &Name,
@@ -286,7 +286,7 @@ pub(crate) fn state_in(
         .and_then(|text| text.strip_suffix('}'))
         .map(str::to_owned);
     let resolved = written
-        .and_then(|text| crate::settings::expand::resolve(text, var).ok())
+        .and_then(|text| crate::settings::dot_env::resolve(text, var).ok())
         .filter(|text| !text.trim().is_empty());
     let from_variable = (*name == Name::HfToken)
         .then(|| var("HF_TOKEN"))
@@ -310,8 +310,8 @@ pub(crate) fn state_in(
 /// # Errors
 ///
 /// 404 `secret_not_found` for a connection `doc` does not have; 422
-/// `config_write_rejected` for the Gateway's own key (S-2.11).
-pub(crate) fn put_in(
+/// `config_write_rejected` for the Gateway's own key.
+pub(in crate::settings) fn put_in(
     doc: &mut Map<String, Value>,
     name: &Name,
     value: Option<String>,
@@ -366,7 +366,10 @@ pub(crate) fn put_in(
 /// # Errors
 ///
 /// Why, when a file cannot be read.
-pub(crate) fn will_be(settings_file: &Path, store: &Store) -> Result<(Table, Saved), String> {
+pub(in crate::settings) fn will_be(
+    settings_file: &Path,
+    store: &Store,
+) -> Result<(Table, Saved), String> {
     let (text, saved) = match files::staged_edit(settings_file, store)? {
         Some((text, Some(_))) => (text, store.read_next()),
         Some((text, None)) => (text, store.read()),
@@ -383,7 +386,7 @@ pub(crate) fn will_be(settings_file: &Path, store: &Store) -> Result<(Table, Sav
 }
 
 /// The text the settings file `table` holds for the secret `name`.
-fn written_at<'a>(table: &'a Table, name: &Name) -> Option<&'a str> {
+pub(in crate::settings) fn written_at<'a>(table: &'a Table, name: &Name) -> Option<&'a str> {
     match name {
         Name::Own => text_at(table, &["server", "api_key"]),
         Name::WebSearch => text_at(table, &["tools", "web_search", "api_key"]),
@@ -397,7 +400,7 @@ fn written_at<'a>(table: &'a Table, name: &Name) -> Option<&'a str> {
 }
 
 /// The value written at `path` in `table`, as text.
-fn text_at<'a>(table: &'a Table, path: &[&str]) -> Option<&'a str> {
+pub(in crate::settings) fn text_at<'a>(table: &'a Table, path: &[&str]) -> Option<&'a str> {
     let (last, parents) = path.split_last()?;
     let mut inner = table;
     for part in parents {
@@ -407,7 +410,7 @@ fn text_at<'a>(table: &'a Table, path: &[&str]) -> Option<&'a str> {
 }
 
 /// The `[[endpoint]]` entries of `table`.
-fn endpoints(table: &Table) -> Vec<&Table> {
+pub(in crate::settings) fn endpoints(table: &Table) -> Vec<&Table> {
     table
         .get("endpoint")
         .and_then(Toml::as_array)
@@ -417,12 +420,199 @@ fn endpoints(table: &Table) -> Vec<&Table> {
         .collect()
 }
 
-/// The saved key's state (S-2.14).
-fn saved_state(saved: &Saved, setting: &str) -> (Status, Option<String>) {
+/// The saved key's state.
+pub(in crate::settings) fn saved_state(saved: &Saved, setting: &str) -> (Status, Option<String>) {
     match saved.status(setting) {
         Some(Stored::Set(key)) => (Status::Set, hint(Some(key.as_str()))),
         Some(Stored::Reenter(_)) => (Status::Reenter, None),
         None => (Status::Missing, None),
+    }
+}
+
+use crate::settings::resources::named::Pending;
+use crate::settings::resources::resource_dtos;
+use schemars::JsonSchema;
+use serde::Deserialize;
+use serde::Serialize;
+
+/// One secret as `GET /admin/secrets` shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+#[schemars(rename = "Secret")]
+pub(in crate::settings) struct SecretView {
+    /// `server.api_key`, `endpoint.<id>.api_key`,
+    /// `tools.web_search.api_key` or `hf.token`.
+    pub(in crate::settings) name: String,
+    /// Set, missing or reenter, as it will be once the staged edit is
+    /// applied.
+    pub(in crate::settings) status: Status,
+    /// The hint (`sk-…6789`), never the value; null when there is none.
+    pub(in crate::settings) hint: Option<String>,
+    /// The environment variable a `${NAME}` reference names, or null.
+    pub(in crate::settings) variable: Option<String>,
+    /// The models or the feature that use it.
+    pub(in crate::settings) used_by: Vec<String>,
+    /// Whether it can be set or cleared here.
+    pub(in crate::settings) changeable: bool,
+    /// How it differs from what runs now: added, changed, removed or null.
+    pub(in crate::settings) pending: Option<Pending>,
+}
+
+/// `PUT /admin/secrets/{name}`'s body, for the OpenAPI document only: the
+/// route reads the body itself.
+#[derive(Deserialize, JsonSchema)]
+#[schemars(rename = "SecretRequest")]
+#[expect(
+    dead_code,
+    reason = "only described in the OpenAPI document; the route reads the body itself"
+)]
+pub(in crate::settings) struct SecretRequest {
+    /// A new key, saved encrypted at the apply exactly as typed (one line;
+    /// the token trimmed of surrounding spaces and quotes); `"***"` keeps
+    /// the current one.
+    /// Write-only: never sent back. Send this or `variable`.
+    #[schemars(schema_with = "crate::http::registry::operation::secret")]
+    value: Option<String>,
+    /// The name of an environment variable, written as `${NAME}`: refused
+    /// unless the settings already hold that reference there.
+    variable: Option<String>,
+}
+
+resource_dtos! {
+    /// `GET /admin/secrets`' answer.
+    list pub(in crate::settings) ListAnswer("SecretList") {
+        /// Every secret.
+        pub(in crate::settings) secrets: Vec<SecretView>,
+    }
+    /// A write's answer.
+    staged pub(in crate::settings) StagedAnswer("SecretStaged") {
+        /// The secret as it will be once applied.
+        pub(in crate::settings) secret: SecretView,
+    }
+    /// A write's answers, for the OpenAPI document only.
+    result pub(in crate::settings) SecretResult("SecretResult", /// Staged.
+        Staged(StagedAnswer));
+}
+
+use crate::settings::stage::review::Change;
+
+/// What the list is worked out from.
+pub(in crate::settings) struct Sides<'a> {
+    /// The settings as they will be once applied: the file and its keys.
+    pub(in crate::settings) staged: (&'a Table, &'a Saved),
+    /// The settings that run: the file as written and the saved keys.
+    pub(in crate::settings) running: (&'a Table, &'a Saved),
+    /// The Gateway's own key in effect.
+    pub(in crate::settings) own_key: &'a str,
+    /// Whether `HF_TOKEN` decides the token.
+    pub(in crate::settings) hf_decided: bool,
+    /// The environment.
+    pub(in crate::settings) var: &'a dyn Fn(&str) -> Option<String>,
+}
+
+/// Every secret, in the spec's order, the connections in the
+/// staged file's order and then those it removes; `rows` the review's
+/// rows, which say what changes.
+pub(in crate::settings) fn listed(sides: &Sides<'_>, rows: &[Change]) -> Vec<SecretView> {
+    let (staged, staged_keys) = sides.staged;
+    let (running, running_keys) = sides.running;
+    let about = |path: &str| rows.iter().any(|row| row.path == path);
+    let view = |name: &Name, used_by: Vec<String>, changeable: bool, removed: bool| {
+        let after = state_in(staged, staged_keys, name, sides.var);
+        let before = state_in(running, running_keys, name, sides.var);
+        let mut changed = about(&name.text());
+        if let Name::Endpoint(id) = name {
+            changed |= about(&format!("endpoint.{id}"));
+        }
+        let pending = if removed {
+            Some(Pending::Removed)
+        } else {
+            pending_of(changed, before.status, after.status)
+        };
+        SecretView {
+            name: name.text(),
+            status: after.status,
+            hint: after.hint,
+            variable: after.variable,
+            used_by,
+            changeable,
+            pending,
+        }
+    };
+    // The Gateway's own key as in effect: the file's value, else the one
+    // the Gateway made; it changes only at the next start.
+    let own = state_in(running, &Saved::default(), &Name::Own, sides.var);
+    let mut list = vec![SecretView {
+        name: OWN_KEY.to_owned(),
+        status: Status::Set,
+        hint: match own.status {
+            Status::Missing => hint(Some(sides.own_key)),
+            _ => own.hint,
+        },
+        variable: own.variable,
+        used_by: vec!["server".to_owned()],
+        changeable: false,
+        pending: None,
+    }];
+    let staged_ids = endpoint_ids(staged);
+    for id in &staged_ids {
+        let name = Name::Endpoint(id.clone());
+        list.push(view(&name, models_of(staged, id), true, false));
+    }
+    for id in endpoint_ids(running) {
+        if !staged_ids.contains(&id) {
+            let used_by = models_of(running, &id);
+            list.push(view(&Name::Endpoint(id), used_by, false, true));
+        }
+    }
+    let search = vec!["web_search".to_owned()];
+    list.push(view(&Name::WebSearch, search, true, false));
+    let hf = vec!["hf".to_owned()];
+    list.push(view(&Name::HfToken, hf, !sides.hf_decided, false));
+    list
+}
+
+/// The ids of the `[[endpoint]]` entries of `table`, in order.
+fn endpoint_ids(table: &Table) -> Vec<String> {
+    endpoints(table)
+        .into_iter()
+        .filter_map(|entry| entry.get("id").and_then(Toml::as_str))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The models of `table` whose first connection is `id` (S-16.2: the
+/// first serves every request), of every kind.
+fn models_of(table: &Table, id: &str) -> Vec<String> {
+    table
+        .get("model")
+        .and_then(Toml::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Toml::as_table)
+        .filter(|model| {
+            model
+                .get("endpoints")
+                .and_then(Toml::as_array)
+                .and_then(|list| list.first())
+                .and_then(Toml::as_str)
+                == Some(id)
+        })
+        .filter_map(|model| model.get("name").and_then(Toml::as_str))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// How a secret differs from what runs: only when a review row is
+/// about it (`changed`), by whether it has a value before and after.
+fn pending_of(changed: bool, running: Status, staged: Status) -> Option<Pending> {
+    if !changed {
+        return None;
+    }
+    match (running != Status::Missing, staged != Status::Missing) {
+        (false, true) => Some(Pending::Added),
+        (true, false) => Some(Pending::Removed),
+        (true, true) => Some(Pending::Changed),
+        (false, false) => None,
     }
 }
 

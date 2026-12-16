@@ -84,7 +84,7 @@ fn s6_21_c5_2_an_embedding_entry_is_listed_with_thinking_never() {
         &Control::default(),
         &[
             ("embed", "kind = \"embedding\"\n"),
-            // Its own key says otherwise (OVERNIGHT-DECISIONS.md 333).
+            // Its own key says otherwise.
             (
                 "embed-told",
                 "kind = \"embedding\"\nthinking = \"switchable\"\n",

@@ -1,46 +1,10 @@
-//! Start-up, serving and the clean stop.
-//!
-//! The order (S-1.1, DECISIONS.md D-105): the test safeguard in test builds;
-//! the command line, where `--version` and `--help` answer before any file is
-//! touched; the run folder and the instance lock (C-3.3), before the log is
-//! touched; the log, started and rotated only by the lock holder (C-12.5,
-//! [`start_logging`]); the settings, written on first run; the profile
-//! (C-12.2, S-1.2); the listener; the discovery file (C-1.2). A failure before
-//! the discovery file is written goes to the log with its causes (to standard
-//! error only, before logging starts), and the process exits with a non-zero
-//! status; but a listener that cannot be bound keeps a Gateway showing a tray
-//! in it until Quit, having let go of `gateway.json` and the instance lock,
-//! until another Gateway starts ([`stopped`], S-1.28), as does serving that
-//! stops by itself later. A launch that loses the lock never touches the
-//! running Gateway's log. Once the discovery file is written, the Settings URL
-//! is printed or opened as the command line asks ([`hand_off`], C-3.6; S-1.1
-//! step 5) and the tray appears unless the launch serves headless ([`tray`],
-//! C-3.9). A launch that finds the lock held waits for the holder instead of
-//! serving, then hands over its Settings page ([`second`], C-3.5).
-//!
-//! Once serving, a background thread does the llama.cpp start-up work
-//! (S-1.1 steps 6 and 7, [`crate::llama`]): it repairs an interrupted
-//! install, looks for the model server program and, when none is found,
-//! installs llama.cpp. Then, on the same thread, the profile's Hugging Face
-//! models are downloaded and their model servers started (S-1.1 step 8,
-//! [`crate::download`], [`crate::llama::load`]).
-//!
-//! Ctrl+C, closing the console window, `POST /shutdown` and the tray's Quit run
-//! the same stop sequence (S-1.24, [`stop`]): `shutting down` is logged, event
-//! streams end, no new connections are accepted, open ones get up to 10
-//! seconds, every model server is stopped (S-1.20), the discovery file is
-//! removed if it is still this process's (C-1.3), and the process exits with 0.
-//! The public address (S-3.21), when on in the file, starts once serving, and
-//! stops with the listeners.
-//! The log first says which way the stop was asked for. Every wait in it has a
-//! time limit, the async runtime's end included ([`RUNTIME_END_LIMIT`]), so the
-//! process always exits. The tray icon stays meanwhile, as it was, and goes
-//! last, as the process exits (milestone 12.10).
+//! Process startup, single-instance lock & `gateway.json` discovery lifecycle,
+//! listener binding, background `llama.cpp`/profile warmup, tray handoff, and
+//! bounded graceful shutdown.
 
 pub(crate) mod cli;
 pub(crate) mod config_file;
 pub(crate) mod connections;
-pub(crate) mod detached;
 pub(crate) mod diagnostics;
 pub(crate) mod hand_off;
 mod home_network;
@@ -54,28 +18,29 @@ pub(crate) mod stop;
 mod stopped;
 pub(crate) mod tray;
 
-use std::error::Error;
-use std::fs::{self, File};
+use self::cli::Launch;
+use self::places::Places;
+use self::services as svc;
+use self::services::hf_area;
+use self::services::start_up;
+use self::stop::Stop;
+use crate::http;
+use crate::progress::Progress;
+use crate::settings::SettingsError;
+use gateway_platform::{
+    InstanceGuard, InstanceLock, Level, PlatformError, Published, Secrets, Sink, causes, publish,
+    sweep_orphans, take_instance_lock, withdraw,
+};
+use std::fs;
 use std::io;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
-use std::time::{Duration, SystemTime};
-
+use std::time::Duration;
+use std::time::SystemTime;
 use tokio::net::TcpListener;
-
-use crate::discovery::{self, DiscoveryError, InstanceLock, Published};
-use crate::http;
-use crate::log::{Level, Secrets, Sink};
-use crate::progress::Progress;
-use crate::settings::SettingsError;
-use cli::Launch;
-use places::Places;
-use services::{hf_area, services, start_up};
-use stop::Stop;
-
-/// How long open connections get to finish after the stop begins (S-1.24).
+/// How long open connections get to finish after the stop begins.
 const STOP_GRACE: Duration = Duration::from_secs(10);
 
 /// This program's version, as the start-up line names it.
@@ -102,7 +67,8 @@ pub(crate) enum StartError {
         /// The lock file.
         path: PathBuf,
         /// Why.
-        source: io::Error,
+        #[source]
+        source: PlatformError,
     },
     /// The async runtime could not start.
     #[error("cannot start the async runtime")]
@@ -123,16 +89,15 @@ pub(crate) enum StartError {
     LocalAddress(#[source] io::Error),
     /// The discovery file could not be written.
     #[error(transparent)]
-    Discovery(#[from] DiscoveryError),
-    /// The route table could not be built (R-25): two routes one request
+    Discovery(#[from] PlatformError),
+    /// The route table could not be built: two routes one request
     /// could reach, or a pattern that is not valid.
     #[error(transparent)]
     Routes(#[from] http::registry::TableError),
-    /// The sign-in secret could not be chosen (S-3.3).
+    /// The sign-in secret could not be chosen.
     #[error("cannot choose the sign-in secret: {0}")]
     Session(String),
-    /// The secret location codes are made with could not be chosen
-    /// (S-3.11).
+    /// The secret location codes are made with could not be chosen.
     #[error("cannot choose the location-code secret: {0}")]
     Codes(String),
     /// The chat relay could not be made.
@@ -142,11 +107,11 @@ pub(crate) enum StartError {
     #[error("cannot set up the Hugging Face client: {0}")]
     Hf(String),
     /// `--profile` or `RUNVIL_PROFILE` names a profile the settings do not
-    /// define (S-1.2).
+    /// define.
     #[error("{0}")]
     Profile(String),
     /// Test builds: a folder the settings place is outside the temporary
-    /// folder (R-41).
+    /// folder.
     #[cfg(debug_assertions)]
     #[error("{0}")]
     Safeguard(String),
@@ -155,20 +120,8 @@ pub(crate) enum StartError {
     ServerEnded(String),
 }
 
-/// `error` and each of its causes, joined by `: `.
-pub(crate) fn causes(error: &dyn Error) -> String {
-    let mut text = error.to_string();
-    let mut source = error.source();
-    while let Some(cause) = source {
-        text.push_str(": ");
-        text.push_str(&cause.to_string());
-        source = cause.source();
-    }
-    text
-}
-
 /// Makes the run folder and takes the instance lock (S-1.1 step 2), before
-/// the log is touched (D-105): logging starts ([`Sink::start`]) only once
+/// the log is touched: logging starts ([`Sink::start`]) only once
 /// the lock is held.
 pub(crate) fn claim(places: &Places) -> Result<InstanceLock, StartError> {
     fs::create_dir_all(&places.run_dir)
@@ -177,36 +130,53 @@ pub(crate) fn claim(places: &Places) -> Result<InstanceLock, StartError> {
             source,
         })
         .and_then(|()| {
-            discovery::take_instance_lock(&places.instance_lock).map_err(|source| {
-                StartError::Lock {
-                    path: places.instance_lock.clone(),
-                    source,
-                }
+            take_instance_lock(&places.instance_lock).map_err(|source| StartError::Lock {
+                path: places.instance_lock.clone(),
+                source,
             })
         })
 }
 
 /// Starts logging into `sink` for this launch, which holds the instance
-/// lock (S-1.1 step 3), and logs `notes` (problems met before) after the
-/// problems met starting it.
+/// lock (S-1.1 step 3), sweeps orphaned temporary files in the Gateway's
+/// state and run folders, and logs `notes` after any startup log problems.
 pub(crate) fn start_logging(sink: &Sink, places: &Places, notes: &[String]) {
-    for problem in sink.start(places).iter().chain(notes) {
+    for problem in sink
+        .start(&places.logs_dir, &places.log_file)
+        .iter()
+        .chain(notes)
+    {
         tracing::warn!("{problem}");
+    }
+    sweep_startup_orphans(places);
+}
+
+fn sweep_startup_orphans(places: &Places) {
+    let mut swept = sweep_orphans(&places.state_dir, false)
+        + sweep_orphans(&places.run_dir, true)
+        + sweep_orphans(&places.cloudflared_dir(), false);
+    if let Some(parent) = places.settings_file.parent()
+        && parent != places.state_dir
+    {
+        swept += sweep_orphans(parent, false);
+    }
+    if swept > 0 {
+        tracing::info!("removed {swept} leftover temporary file(s) from an interrupted run");
     }
 }
 
 /// Serves until stopped, holding `lock` until the end, or until serving
-/// stopped on an error with the tray shown lets go of it (S-1.28). Logging
+/// stopped on an error with the tray shown lets go of it. Logging
 /// must be on.
 pub(crate) fn serve(
     places: &Places,
-    lock: File,
+    lock: InstanceGuard,
     (secrets, level): (&Secrets, &Level),
     (launch, profile): (Launch, Option<String>),
 ) -> ExitCode {
     // The tray icon, once shown; it goes last, as the process exits.
     let mut shown = None;
-    // Let go of early when serving stopped with the tray shown (S-1.28).
+    // Let go of early when serving stopped with the tray shown.
     let mut lock = Some(lock);
     let result = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -239,7 +209,7 @@ pub(crate) fn serve(
 }
 
 /// Runs `work` on `runtime` to its end, then ends the runtime, waiting up
-/// to `limit` for work still running off its thread (S-1.24): what has not
+/// to `limit` for work still running off its thread: what has not
 /// ended by then is left to end with the process, so the exit never waits
 /// on it.
 fn run_then_end<T>(
@@ -255,48 +225,48 @@ fn run_then_end<T>(
 /// S-1.1 step 5 once serving on `port` with `key`: the Settings URL printed
 /// or opened, as `launch` asks, off the runtime's one thread on a thread
 /// left to run by itself, so opening a browser never holds up serving or
-/// the stop; and the tray (C-3.9), unless the launch serves headless. Gives
+/// the stop; and the tray, unless the launch serves headless. Gives
 /// the tray's status feed and the tray, when shown; the tray keeps the
-/// login entry in `registry` (C-3.10).
+/// login entry in `registry`.
 fn hand_over(
     launch: Launch,
     port: u16,
     key: &str,
     places: &Places,
     (progress, stop): (&Progress, &Stop),
-    registry: Arc<dyn registry::Registry>,
-) -> (tray::Feed, Option<tray::Tray>) {
+    registry: Arc<dyn self::registry::Registry>,
+) -> (self::tray::Feed, Option<self::tray::Tray>) {
     let (hand_key, hand_places) = (key.to_owned(), places.clone());
     drop(std::thread::spawn(move || {
-        hand_off::hand_off(
+        self::hand_off::hand_off(
             launch,
-            hand_off::When::Serving,
+            self::hand_off::When::Serving,
             port,
             &hand_key,
             &hand_places,
         );
     }));
-    let feed = tray::Feed::new(progress);
-    let settings_url = crate::auth::settings_url(port, key);
+    let feed = self::tray::Feed::new(progress);
+    let settings_url = gateway_secrets::settings_url(port, key);
     let gateway = tray_gateway(stop, settings_url, places, registry);
-    let tray = tray::show(launch, &feed, gateway);
+    let tray = self::tray::show(launch, &feed, gateway);
     (feed, tray)
 }
 
-/// The tray's actions (C-3.9): `stop` for Quit, `settings_url` for
+/// The tray's actions: `stop` for Quit, `settings_url` for
 /// Settings, Workshop beside the Gateway, and the login entry in
-/// `registry` (C-3.10).
+/// `registry`.
 fn tray_gateway(
     stop: &Stop,
     settings_url: String,
     places: &Places,
-    registry: Arc<dyn registry::Registry>,
-) -> tray::Gateway {
-    tray::Gateway {
+    registry: Arc<dyn self::registry::Registry>,
+) -> self::tray::Gateway {
+    self::tray::Gateway {
         stop: stop.clone(),
         settings_url,
         places: places.clone(),
-        workshop: tray::workshop_beside_gateway(),
+        workshop: self::tray::workshop_beside_gateway(),
         registry,
         program: std::env::current_exe().ok(),
     }
@@ -307,20 +277,20 @@ fn tray_gateway(
 async fn stop_asked(stop: &Stop) {
     tokio::select! {
         () = stop.requested() => {}
-        () = stop::from_console() => {}
+        () = self::stop::from_console() => {}
     }
 }
 
-/// The stop's last step here (S-1.24): `gateway.json` is removed. The icon
+/// The stop's last step here: `gateway.json` is removed. The icon
 /// goes after, as the process exits ([`serve`]; 12.10).
 fn finish(places: &Places) {
-    if let Err(error) = discovery::withdraw(places, std::process::id()) {
+    if let Err(error) = withdraw(&places.discovery_file, std::process::id()) {
         tracing::warn!("{}", causes(&error));
     }
 }
 
 /// The cloud model sheet, kept in the state folder, its address from
-/// `RUNVIL_MODELS_SHEET_URL`, else the settings (E-1.23).
+/// `RUNVIL_MODELS_SHEET_URL`, else the settings.
 fn sheets(
     places: &Places,
     settings: &crate::settings::Settings,
@@ -336,7 +306,7 @@ fn sheets(
 }
 
 /// The chat relay, keeping to the settings' limits, with their connections
-/// and online models (S-16) and the web search (S-23.8).
+/// and online models and the web search.
 fn relay(settings: &crate::settings::Settings) -> Result<crate::chat::Relay, String> {
     let relay = crate::chat::Relay::new(crate::chat::Limits::from_seconds(
         settings.keepalive_seconds,
@@ -350,7 +320,7 @@ fn relay(settings: &crate::settings::Settings) -> Result<crate::chat::Relay, Str
 
 /// Reads the settings, binds, publishes the discovery file and serves until
 /// the stop is asked for (Ctrl+C or `POST /shutdown`), then runs the stop
-/// sequence (S-1.24). If the listener cannot be bound, or serving stops by
+/// sequence. If the listener cannot be bound, or serving stops by
 /// itself, with the tray shown, the stop's work runs, then the exit waits
 /// for Quit ([`stopped`], S-1.28).
 /// The tray, once shown, is put in `shown`, for the exit to remove.
@@ -358,38 +328,35 @@ async fn serving(
     places: &Places,
     (secrets, level): (&Secrets, &Level),
     (launch, profile): (Launch, Option<&str>),
-    (shown, lock): (&mut Option<tray::Tray>, &mut Option<File>),
+    (shown, lock): (&mut Option<self::tray::Tray>, &mut Option<InstanceGuard>),
 ) -> Result<(), StartError> {
-    let (pid, registry) = (std::process::id(), registry::for_this_run());
-    let (settings, places) = &config_file::read_settings(places, secrets, registry.as_ref(), pid)?;
-    // S-1.1 step 4: the profile is chosen (C-12.2).
-    let (profiles, start_up_models) = config_file::selection(settings, places, profile)?;
+    let (pid, registry) = (std::process::id(), self::registry::for_this_run());
+    let (settings, places) =
+        &self::config_file::read_settings(places, secrets, registry.as_ref(), pid)?;
+    // S-1.1 step 4: the profile is chosen.
+    let (profiles, start_up_models) = self::config_file::selection(settings, places, profile)?;
     let listener = match TcpListener::bind(settings.bind).await {
         Ok(listener) => listener,
         Err(source) => {
-            let address = settings.bind;
-            let error = StartError::Bind { address, source };
-            return stopped::bind_failed(error, launch, places, registry, (shown, lock)).await;
+            let error = StartError::Bind {
+                address: settings.bind,
+                source,
+            };
+            return self::stopped::bind_failed(error, launch, places, registry, (shown, lock))
+                .await;
         }
     };
     let address = listener.local_addr().map_err(StartError::LocalAddress)?;
-    let published = Published::new(
-        address.port(),
-        settings.api_key.as_str(),
-        pid,
-        SystemTime::now(),
-    )?;
+    let key_text = settings.api_key.as_str();
+    let published = Published::new(address.port(), key_text, pid, SystemTime::now(), VERSION)?;
     let (stop, progress) = (Stop::new(), Progress::new());
     let (models, system, library, loader, loads, token, downloads, manage) =
-        services(places, settings, secrets, &progress, &start_up_models)?;
-    let view = config_file::view(settings, places, &library.scan_dirs(), secrets);
-    let gate = Arc::new(http::Gate {
-        port: address.port(),
-        key: settings.api_key.clone(),
-        named_keys: services::named_keys(places),
-        session: services::session(&settings.api_key, secrets)?,
-        check_host: address.ip().is_loopback(),
-        trust_loopback: settings.trust_loopback,
+        svc::services(places, settings, secrets, &progress, &start_up_models)?;
+    let view = self::config_file::view(settings, places, &library.scan_dirs(), secrets);
+    let tunnel = svc::tunnel(places);
+    let policy = svc::http_policy(address, places, settings, secrets, &tunnel)?;
+    let state = Arc::new(http::AppState {
+        policy,
         progress: progress.clone(),
         models: models.clone(),
         stop: stop.clone(),
@@ -397,8 +364,6 @@ async fn serving(
         system: Arc::clone(&system),
         library,
         hf: hf_area(places, settings, token.clone())?,
-        request_limit: std::sync::atomic::AtomicUsize::new(settings.request_limit),
-        allowed_sites: http::sites::AllowList::new(&settings.cors_origins),
         loads: Arc::clone(&loads),
         llama: Arc::clone(&manage),
         downloads: Arc::clone(&downloads),
@@ -406,27 +371,23 @@ async fn serving(
         view: Arc::new(view),
         log_level: level.started(settings.log_level),
         sheets: sheets(places, settings)?,
-        logs: services::logs(places, secrets, &models),
-        monitor: services::monitor(settings, secrets),
-        speed: services::speed(settings, &models, &stop),
-        tunnel: services::tunnel(places),
-        speech: services::speech((settings, places), &profiles, &token),
+        logs: svc::logs(places, secrets, &models),
+        monitor: svc::monitor(settings, secrets),
+        speed: svc::speed(settings, &models, &stop),
+        tunnel,
+        speech: svc::speech((settings, places), &profiles, &token),
     });
-    let app = http::router(Arc::clone(&gate), http::Listener::Main)?;
-    // S-2.28: home-network access, when it is on.
-    let home = home_network::listen(settings.home_network, address, home_network::address).await;
-    let (close, mut server) = home_network::spawn((listener, app), home, &gate)?;
-    discovery::publish(places, &published)?;
-    services::serving_started(&gate, settings);
+    let app = http::router(Arc::clone(&state), http::Listener::Main)?;
+    let home =
+        self::home_network::listen(settings.home_network, address, self::home_network::address)
+            .await;
+    let (close, mut server) = self::home_network::spawn((listener, app), home, &state)?;
+    publish(&places.discovery_file, &published)?;
+    svc::serving_started(&state, settings);
     tracing::info!("runvil-gateway {VERSION} serving on http://{address}");
-    let (feed, tray) = hand_over(
-        launch,
-        address.port(),
-        settings.api_key.as_str(),
-        places,
-        (&progress, &stop),
-        registry,
-    );
+    let port = address.port();
+    let key = settings.api_key.as_str();
+    let (feed, tray) = hand_over(launch, port, key, places, (&progress, &stop), registry);
     start_up(
         places,
         settings,
@@ -437,25 +398,26 @@ async fn serving(
     let outcome = tokio::select! {
         ended = &mut server => Err(StartError::ServerEnded(format!("{ended:?}"))),
         () = stop.requested() => Ok(()),
-        () = stop::from_console() => Ok(()),
+        () = self::stop::from_console() => Ok(()),
     };
     match (&outcome, &tray) {
         (Ok(()), _) => {
             tracing::info!("shutting down");
-            // Ends the event streams, which never end by themselves (C-7.4).
+            // Ends the event streams, which never end by themselves.
             stop.request();
-            stop::stop_work(&gate, close, Some(&mut server), STOP_GRACE).await;
+            self::stop::stop_work(&state, close, Some(&mut server), STOP_GRACE).await;
         }
         // The stop's work is done with the error and its reason shown,
         // `gateway.json` and the lock are let go, and the tray keeps them
-        // until Quit or another Gateway starts (S-1.28, D-135); then event
+        // until Quit or another Gateway starts; then event
         // streams end and the icon goes as the process exits. Without a
         // tray the Gateway ends at once.
         (Err(error), Some(tray)) => {
-            let work = stop::stop_work(&gate, close, None, STOP_GRACE);
-            let gone = stopped::let_go(places, lock, Some(&gate.llama.job));
-            let another = stopped::taken_elsewhere(&places.instance_lock, tray::LOOK_EVERY);
-            stopped::hold(tray, error, (work, gone), (stop_asked(&stop), another)).await;
+            let work = self::stop::stop_work(&state, close, None, STOP_GRACE);
+            let gone = self::stopped::let_go(places, lock, Some(&state.llama.job));
+            let another =
+                self::stopped::taken_elsewhere(&places.instance_lock, self::tray::LOOK_EVERY);
+            self::stopped::hold(tray, error, (work, gone), (stop_asked(&stop), another)).await;
             stop.request();
         }
         (Err(_), None) => {}

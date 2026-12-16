@@ -1,10 +1,13 @@
-use serde_json::{Value, json};
-
-use super::super::{FileFacts, Listing, Models, State, Upstream};
+use super::super::FileFacts;
+use super::super::Listing;
+use super::super::Models;
+use super::super::State;
+use super::super::Upstream;
 use crate::llama::models::Fields;
-use crate::llama::template::Thinking;
+use crate::llama::template_check::Thinking;
 use crate::settings::online::OnlineModel;
-
+use serde_json::Value;
+use serde_json::json;
 /// A file found on disk, named by its location (S-9.8).
 const FILE_A: &str = "C:\\Users\\me\\.runvil\\models\\Qwen3-8B-Q4_K_M.gguf";
 /// Another file with the same public name, elsewhere.
@@ -227,7 +230,11 @@ fn s9_2_s6_21_a_model_found_to_be_an_embedding_model_by_its_file_is_listed_so() 
         native_context: None,
     };
     let fields = Fields::of(&crate::settings::LocalModel::default(), file.embedding);
-    let thinking = Thinking::of(fields.kind, None, Some("{{ enable_thinking }}"));
+    let thinking = Thinking::of(
+        fields.kind.never_thinks(),
+        None,
+        Some("{{ enable_thinking }}"),
+    );
     models.ready(
         "vectors",
         Listing {
@@ -249,7 +256,7 @@ fn s9_2_s6_21_a_model_found_to_be_an_embedding_model_by_its_file_is_listed_so() 
         "told",
         Listing {
             context: Some(2048),
-            thinking: Thinking::of(fields.kind, None, None),
+            thinking: Thinking::of(fields.kind.never_thinks(), None, None),
             own_limit: None,
             fields,
             file,
@@ -273,8 +280,8 @@ fn s9_2_s6_21_a_model_found_to_be_an_embedding_model_by_its_file_is_listed_so() 
     );
 }
 
-fn alias(name: &str, model: &str) -> crate::settings::alias::Alias {
-    crate::settings::alias::Alias {
+fn alias(name: &str, model: &str) -> crate::settings::Alias {
+    crate::settings::Alias {
         name: name.to_owned(),
         model: model.to_owned(),
     }

@@ -1,5 +1,6 @@
-use super::{Kind, Place, Queue};
-
+use super::Kind;
+use super::Place;
+use super::Queue;
 fn names(listed: &super::Listing) -> Vec<&str> {
     listed
         .pending

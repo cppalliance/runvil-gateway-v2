@@ -1,13 +1,18 @@
+use super::INCOMPLETE;
+use super::StagePoint;
+use super::base_file;
+use super::next_file;
+use super::read_next;
+use super::revert;
+use super::revert_stopping;
+use super::staged_edit;
+use super::staged_from;
+use super::write;
+use super::write_stopping;
+use crate::llama::scratch::Scratch;
+use gateway_secrets::SecretStore as Store;
 use std::fs;
 use std::path::PathBuf;
-
-use super::{
-    INCOMPLETE, StagePoint, base_file, next_file, read_next, revert, revert_stopping, staged_edit,
-    staged_from, write, write_stopping,
-};
-use crate::llama::scratch::Scratch;
-use crate::settings::store::Store;
-
 /// A temporary folder with a settings file holding `DISK`.
 struct Folder {
     _scratch: Scratch,
@@ -112,7 +117,7 @@ fn s2_10_with_the_staged_file_gone_the_record_goes_too() {
 }
 
 /// The staged keys of `folder` with the token `value`.
-fn token(folder: &Folder, value: &str) -> Vec<crate::settings::store::Raw> {
+fn token(folder: &Folder, value: &str) -> Vec<gateway_secrets::RawSecret> {
     vec![folder.store.seal("hf.token", value).unwrap()]
 }
 
@@ -124,7 +129,7 @@ fn used(folder: &Folder) -> Result<Option<Used>, String> {
     staged_edit(&folder.settings_file, &folder.store).map(|edit| {
         edit.map(|(text, keys)| {
             let marks =
-                keys.map(|keys| keys.iter().map(crate::settings::store::Raw::mark).collect());
+                keys.map(|keys| keys.iter().map(gateway_secrets::RawSecret::mark).collect());
             (text, marks)
         })
     })

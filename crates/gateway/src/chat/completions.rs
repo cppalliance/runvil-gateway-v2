@@ -1,6 +1,6 @@
-//! `POST /v1/completions`, old-style completions (S-4.4).
+//! `POST /v1/completions`, old-style completions.
 //!
-//! The model is chosen as a chat's is (S-4.1). An online model's request
+//! The model is chosen as a chat's is. An online model's request
 //! goes to its provider ([`super::online`], S-16.4 to S-16.6). For a local
 //! model, before it is loaded or anything is sent, the request is checked
 //! ([`check`]): `prompt`, the options the model server would ignore, and
@@ -9,32 +9,34 @@
 //! ([`body`]). The reply's chat ids become `cmpl-` ids, and a stream loses
 //! its usage unless the request asked for it ([`super::stream::Shape`]).
 
-mod routes;
-
-use axum::http::StatusCode;
-use axum::response::Response;
-use serde_json::{Map, Value};
-
-use super::choose::Chosen;
-use super::online::{self, Route};
-use super::stream::Shape;
-use super::{Ask, chosen, held, relayed};
-use crate::http::Gate;
-use crate::http::error::{ApiError, ErrorType};
+use crate::chat::Ask;
+use crate::chat::ChatServices;
+use crate::chat::Chosen;
+use crate::chat::chosen;
+use crate::chat::held;
+use crate::chat::online;
+use crate::chat::online::Route;
+use crate::chat::relayed;
+use crate::chat::stream::Shape;
+use crate::http::error::ApiError;
+use crate::http::error::ErrorType;
 use crate::library::names::Forms;
 use crate::log::monitor::Recording;
-
+use axum::http::StatusCode;
+use axum::response::Response;
+use serde_json::Map;
+use serde_json::Value;
 /// The route's path.
-pub(super) const PATH: &str = "/v1/completions";
+pub(crate) const PATH: &str = "/v1/completions";
 
-/// The reply length when the model's context is not known (S-4.4).
+/// The reply length when the model's context is not known.
 const DEFAULT_LENGTH: u64 = 32_768;
 
 /// The answer to an old-style completion `request`, `keyless` when the
 /// caller came in by loopback trust alone, `forgiving` when it may use
 /// forgiving names; `recording` learns the local model chosen.
-pub(super) async fn answer(
-    gate: &Gate,
+pub(crate) async fn answer(
+    gate: &impl ChatServices,
     (keyless, forgiving): (bool, bool),
     request: Map<String, Value>,
     recording: Option<&Recording>,
@@ -43,24 +45,24 @@ pub(super) async fn answer(
         Chosen::Local(name) => name,
         Chosen::Online(name) => {
             let started = tokio::time::Instant::now();
-            // Passed on as it comes (S-16.7).
+            // Passed on as it comes.
             let route = Route::Passed(PATH, Shape::Chat);
-            return online::answer(&gate.chat, &name, request, keyless, started, route).await;
+            return online::answer(gate.relay(), &name, request, keyless, started, route).await;
         }
     };
     if let Some(recording) = recording {
         recording.chose_local(&name);
     }
-    super::checks::kind(gate, &name)?;
+    crate::chat::checks::kind(gate, &name)?;
     check(&request)?;
-    // In progress from the moment its model is chosen (S-10.10).
-    let in_progress = gate.models.request(&name);
+    // In progress from the moment its model is chosen.
+    let in_progress = gate.models().request(&name);
     let response = relayed(gate, &name, Ask::Completions(&request)).await?;
     Ok(held(response, in_progress))
 }
 
 /// S-4.4's checks, in order; the first problem is the answer.
-pub(super) fn check(request: &Map<String, Value>) -> Result<(), ApiError> {
+pub(crate) fn check(request: &Map<String, Value>) -> Result<(), ApiError> {
     match request.get("prompt") {
         None | Some(Value::Null) => return Err(no_prompt()),
         Some(Value::String(text)) if text.is_empty() => return Err(no_prompt()),
@@ -128,13 +130,13 @@ fn same_number(a: &Value, b: &Value) -> bool {
 }
 
 /// The body sent for `request` to the model started as `started_as`,
-/// whose model server runs with `context` (S-4.2, S-4.4).
-pub(super) fn body(
+/// whose model server runs with `context`.
+pub(crate) fn body(
     request: &Map<String, Value>,
     started_as: &str,
     context: Option<u32>,
 ) -> Map<String, Value> {
-    let mut body = super::llama_routes::passed(request, started_as);
+    let mut body = crate::chat::llama_routes::passed(request, started_as);
     let length = context.map_or(DEFAULT_LENGTH, u64::from);
     match body.get_mut("max_tokens") {
         Some(slot) if slot.is_null() => *slot = Value::from(length),
@@ -147,7 +149,7 @@ pub(super) fn body(
 }
 
 /// Whether `request` asked for its stream's usage.
-pub(super) fn wants_usage(request: &Map<String, Value>) -> bool {
+pub(crate) fn wants_usage(request: &Map<String, Value>) -> bool {
     request
         .get("stream_options")
         .and_then(|options| options.get("include_usage"))
@@ -169,7 +171,7 @@ fn ignored(option: &str) -> ApiError {
     ApiError::new(
         StatusCode::BAD_REQUEST,
         ErrorType::InvalidRequest,
-        "unsupported_parameter",
+        crate::http::error::ErrorCode::UnsupportedParameter,
         format!("{option} is not supported for completions."),
     )
 }

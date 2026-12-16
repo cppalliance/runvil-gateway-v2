@@ -172,7 +172,7 @@ fn s1_5_a_refused_scan_dir_is_skipped_with_a_warning() {
     let kept = write(&good, "Kept.gguf", b"k");
     let file = write(home.root(), "file.txt", b"x");
     let missing = home.root().join("missing");
-    // Named only, never made (PLAN-22.md question 3).
+    // Named only, never made.
     let private = home.root().join(".unsloth").join("models");
     let command = GatewayCommand::new(&home)
         .arg("--scan-dir")

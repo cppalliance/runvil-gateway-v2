@@ -1,6 +1,6 @@
-//! The swap installer program (PLAN-SWAP-INSTALLER.md). Double-clicked, it
+//! The swap installer program. Double-clicked, it
 //! asks in Windows message boxes and shows how it ended in one; it opens no
-//! console window (OVERNIGHT-DECISIONS.md 512 item 5). With `--yes` it puts
+//! console window. With `--yes` it puts
 //! the new Gateway in without asking (never switching back, never copying
 //! `.runvil`) and writes how it ended to its output.
 //!

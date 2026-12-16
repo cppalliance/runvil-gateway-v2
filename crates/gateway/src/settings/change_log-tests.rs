@@ -1,17 +1,22 @@
 //! E-1.19: the change log's file, its entries, the hand edits it notices
 //! and `?limit=`.
 
+use super::Action;
+use super::Author;
+use super::ChangeLog;
+use super::Entry;
+use super::KEPT;
+use super::KeyFacts;
+use super::limit;
+use crate::llama::scratch::Scratch;
+use crate::settings::stage::review::By;
+use crate::settings::stage::review::Change;
+use crate::settings::stage::review::Kind;
+use crate::settings::view::entries::Applies;
+use serde_json::Value;
+use serde_json::json;
 use std::fs;
 use std::path::PathBuf;
-
-use serde_json::{Value, json};
-
-use super::{Action, Author, ChangeLog, Entry, KEPT, KeyFacts, limit};
-use crate::llama::scratch::Scratch;
-use crate::settings::stage::review::by::{By, Kind};
-use crate::settings::stage::review::rows::Change;
-use crate::settings::view::entries::Applies;
-
 /// A home with a settings file and the change log beside it.
 struct Home {
     _scratch: Scratch,
@@ -292,8 +297,8 @@ fn e1_19_a_named_key_made_or_revoked_is_an_entry_naming_the_key() {
     // Read once: the file as it is now is what the log knows.
     assert!(!log.notice(&home.settings_file, &|| "rev-0".to_owned()));
     let mut extensions = axum::http::Extensions::new();
-    let id = crate::http::key::KeyId(*b"0123456789abcdef");
-    let scope = crate::http::registry::Scope::Admin;
+    let id = gateway_secrets::KeyId::parse("0123456789abcdef").unwrap();
+    let scope = gateway_secrets::Scope::Admin;
     extensions.insert(crate::http::registry::Credential::NamedKey(id, scope));
     extensions.insert(crate::http::key::KeyName("helper".to_owned()));
     for action in [Action::ApiKeyCreate, Action::ApiKeyRevoke] {

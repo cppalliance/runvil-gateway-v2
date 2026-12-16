@@ -1,14 +1,17 @@
-use std::fs;
-use std::sync::{Arc, Mutex};
-
-use sha2::{Digest as _, Sha256};
-
-use super::{
-    asset_name, chosen_api, ensure, fetch, program_name, published_sha256, record_name,
-    trusted_file_address,
-};
+use super::asset_name;
+use super::chosen_api;
+use super::ensure;
+use super::fetch;
+use super::program_name;
+use super::published_sha256;
+use super::record_name;
+use super::trusted_file_address;
 use crate::llama::scratch::Scratch;
-
+use sha2::Digest as _;
+use sha2::Sha256;
+use std::fs;
+use std::sync::Arc;
+use std::sync::Mutex;
 const SUM: &str = "555b46c85582461d189cac30d14ad05480d612613801be9f110b8ce08c5b2113";
 
 #[test]
@@ -146,10 +149,11 @@ async fn s3_21_cloudflared_is_downloaded_checked_and_put_in_its_folder() {
     assert_eq!(fs::read(&placed).unwrap(), file);
     // Only the program and its record are left: the download folder is
     // gone.
-    let left: Vec<_> = fs::read_dir(&folder)
+    let mut left: Vec<_> = fs::read_dir(&folder)
         .unwrap()
         .map(|entry| entry.unwrap().file_name())
         .collect();
+    left.sort();
     assert_eq!(
         left,
         [

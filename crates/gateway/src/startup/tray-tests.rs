@@ -1,19 +1,33 @@
+use super::Actions;
+use super::Choice;
+use super::Entry;
+use super::Feed;
+use super::Gateway;
+use super::Phase;
+use super::Tray;
+use super::WORKSHOP_PROGRAM;
+use super::layout;
+use super::react;
+use super::show;
+use super::shows_tray;
+use super::status_line;
+use super::workshop_beside;
+use crate::llama::scratch::Scratch;
+use crate::progress::Progress;
+use crate::startup::cli::Launch;
+use crate::startup::places::HOME_VARIABLE;
+use crate::startup::places::Places;
+use crate::startup::registry;
+use crate::startup::registry::Registry as _;
+use crate::startup::registry::StandIn;
+use crate::startup::stop::Stop;
+use gateway_platform::Summary;
 use std::cell::RefCell;
 use std::fs;
-use std::sync::{Arc, mpsc};
-use std::time::{Duration, Instant};
-
-use super::{
-    Actions, Choice, Entry, Feed, Gateway, Phase, Tray, WORKSHOP_PROGRAM, layout, react, show,
-    shows_tray, status_line, workshop_beside,
-};
-use crate::llama::scratch::Scratch;
-use crate::progress::{Progress, Summary};
-use crate::startup::cli::Launch;
-use crate::startup::places::{HOME_VARIABLE, Places};
-use crate::startup::registry::{self, Registry as _, StandIn};
-use crate::startup::stop::Stop;
-
+use std::sync::Arc;
+use std::sync::mpsc;
+use std::time::Duration;
+use std::time::Instant;
 fn busy(text: &str) -> Summary {
     Summary {
         busy: true,
@@ -391,10 +405,11 @@ fn s1_26_c3_7_the_trays_quit_asks_for_the_same_stop_as_shutdown() {
 }
 
 #[test]
+#[cfg(windows)]
 fn c8_3_s3_3_the_trays_settings_item_opens_the_settings_url() {
     let folder = Scratch::new("c8_3_tray_settings");
     let places = places_in(&folder);
-    let url = crate::auth::settings_url(4321, "the-key");
+    let url = gateway_secrets::settings_url(4321, "the-key");
     let gateway = Gateway {
         stop: Stop::new(),
         settings_url: url.clone(),
@@ -411,7 +426,7 @@ fn c8_3_s3_3_the_trays_settings_item_opens_the_settings_url() {
     // The same opener as `--browser` and a second launch (the owner's bug
     // of 2026-11-21: not Explorer).
     let command = fs::read_to_string(places.opened_commands()).unwrap();
-    let (program, args) = crate::startup::detached::browser(&url).unwrap();
+    let (program, args) = gateway_platform::browser_command(&url).unwrap();
     assert!(program.ends_with("rundll32.exe"), "{}", program.display());
     let expected = format!(
         "{}\turl.dll,FileProtocolHandler\t{url}\n",

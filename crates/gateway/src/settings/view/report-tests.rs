@@ -1,15 +1,16 @@
-use std::collections::BTreeMap;
-use std::fs;
-use std::path::{Path, PathBuf};
-
-use serde_json::{Value, json};
-
-use super::{Report, Start};
+use super::Report;
+use super::Start;
 use crate::library::disk::scan::ScanDir;
 use crate::llama::scratch::Scratch;
-use crate::settings::store::{Saved, Store};
 use crate::settings::view::entries::Entry;
-
+use gateway_secrets::Saved;
+use gateway_secrets::SecretStore as Store;
+use serde_json::Value;
+use serde_json::json;
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::Path;
+use std::path::PathBuf;
 const KEY: &str = "gateway-key-0123456789abcdef";
 const TOKEN: &str = "hf_token_from_somewhere_wxyz";
 
@@ -51,7 +52,12 @@ fn report(
     let var_os = |name: &str| var(name).map(std::ffi::OsString::from);
     let scan: Vec<ScanDir> = scan
         .iter()
-        .map(|(path, subfolders)| ScanDir::in_file(&PathBuf::from(path), *subfolders))
+        .map(|(path, subfolders)| ScanDir {
+            path: PathBuf::from(path),
+            subfolders: *subfolders,
+            written: (*path).to_owned(),
+            source: crate::library::disk::scan::FolderSource::File,
+        })
         .collect();
     let home = Path::new("/home/me");
     let report = Report::at_start(&Start {
@@ -323,7 +329,7 @@ log_level = \"debug\"
     let none = Saved::default();
     // Read as text it is missing; read as it is, it is there.
     let var = |_: &str| None;
-    let var_os = |name: &str| (name == "RUST_LOG").then(crate::log::tests::not_text);
+    let var_os = |name: &str| (name == "RUST_LOG").then(crate::llama::scratch::not_text);
     let report = Report::at_start(&Start {
         written: &written,
         api_key: KEY,
