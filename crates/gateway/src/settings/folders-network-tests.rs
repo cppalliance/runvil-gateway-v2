@@ -33,6 +33,7 @@ impl Scratch {
     }
 
     /// Whether nothing was made in the folder.
+    #[cfg(windows)]
     fn is_empty(&self) -> bool {
         fs::read_dir(&self.0).unwrap().next().is_none()
     }

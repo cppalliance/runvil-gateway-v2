@@ -48,10 +48,19 @@ fn row<'a>(sizes: &'a Value, key: &str) -> &'a Value {
 fn s19_36_rows_and_sizes_in_the_temp_home() {
     let home = TestHome::new("s19_36_rows_and_sizes_in_the_temp_home").unwrap();
     let h = home.home();
-    let uv = h.join(r"AppData\Local\uv\Cache");
-    let hf = h.join(r".cache\huggingface");
-    write(&uv.join(r"wheels\a"), 10);
-    write(&hf.join(r"hub\models--a--b\blobs\x"), 20);
+    let uv = if cfg!(windows) {
+        h.join("AppData").join("Local").join("uv").join("Cache")
+    } else if cfg!(target_os = "macos") {
+        h.join("Library").join("Caches").join("uv")
+    } else {
+        h.join(".cache").join("uv")
+    };
+    let hf = h.join(".cache").join("huggingface");
+    write(&uv.join("wheels").join("a"), 10);
+    write(
+        &hf.join("hub").join("models--a--b").join("blobs").join("x"),
+        20,
+    );
     let hf_before = Untouched::record(&hf).unwrap();
     let (gateway, found) = start_live(&home, command(&home)).unwrap();
     let answer = get(&found, "/admin/caches");
@@ -119,8 +128,14 @@ fn s19_36_rows_and_sizes_in_the_temp_home() {
         row(&sizes, "gateway_logs")["blocked_reason"],
         "The Gateway never clears its logs."
     );
-    assert!(sizes["free_bytes"].is_u64(), "{sizes}");
-    assert!(sizes["total_disk_bytes"].is_u64(), "{sizes}");
+    for field in ["free_bytes", "total_disk_bytes"] {
+        if cfg!(windows) {
+            assert!(sizes[field].is_u64(), "{sizes}");
+        } else {
+            // Drive-space reporting is unavailable on non-Windows platforms.
+            assert_eq!(sizes[field], Value::Null, "{sizes}");
+        }
+    }
     assert_eq!(sizes["refreshing"], false);
     // Kept a minute; `refresh` measures again.
     write(&uv.join("b"), 5);
@@ -156,10 +171,10 @@ fn s19_36_bad_refresh_word_is_400() {
 #[test]
 fn s19_37_hf_hub_entries_largest_first_and_other_keys_400() {
     let home = TestHome::new("s19_37_hf_hub_entries_largest_first").unwrap();
-    let hub = home.home().join(r".cache\huggingface\hub");
-    write(&hub.join(r"models--a--small\blobs\x"), 7);
-    write(&hub.join(r"models--b--big\blobs\x"), 20);
-    write(&hub.join(r"models--b--big\refs\main"), 3);
+    let hub = home.home().join(".cache").join("huggingface").join("hub");
+    write(&hub.join("models--a--small").join("blobs").join("x"), 7);
+    write(&hub.join("models--b--big").join("blobs").join("x"), 20);
+    write(&hub.join("models--b--big").join("refs").join("main"), 3);
     write(&hub.join("version.txt"), 1);
     let before = Untouched::record(&hub).unwrap();
     let (gateway, found) = start_live(&home, command(&home)).unwrap();

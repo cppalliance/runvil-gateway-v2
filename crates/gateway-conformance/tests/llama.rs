@@ -31,9 +31,9 @@ mod tests {
     /// The builds the fake serves, both holding the fake llama-server.
     pub(super) const SERVED: [&str; 2] = ["vulkan", "cpu"];
 
-    /// The Windows x64 build file of release `TAG` for `backend`.
+    /// The current platform's build file of release `TAG` for `backend`.
     pub(super) fn asset_name(backend: &str) -> String {
-        format!("llama-{TAG}-bin-win-{backend}-x64.zip")
+        llama::asset_name(TAG, backend)
     }
 
     /// The backend the install chose, from its log line (one of [`SERVED`]).

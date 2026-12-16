@@ -159,7 +159,7 @@ async fn s19_38_runtime_cleared_except_in_use_links_and_copies() {
     write(&runtime.join("work").join("a.bin"), 5);
     write(&runtime.join("llama-slots").join("resume-1-slot0.bin"), 3);
     // A copy whose owner runs (this test), and a leftover whose owner
-    // does not.
+    // does not. Unix conservatively treats an uninspectable PID as running.
     let used_copy = runtime.join("llama-cpu-0123456789abcdef");
     write(&used_copy.join("llama-server.exe"), 4);
     fs::write(
@@ -200,24 +200,29 @@ async fn s19_38_runtime_cleared_except_in_use_links_and_copies() {
     let library = made(&scratch, &own, Vec::new(), &models, move |library| {
         library.with_other_apps(apps)
     });
-    // What a clear would remove now (S-19.34): the work file, the saved
-    // conversation, the leftover copy; links free nothing.
+    // The work file and saved conversation go; links free nothing.
+    // The leftover copy goes only when its owner's exit can be established.
     let before = row(&library, "gateway_runtime").await;
-    assert_eq!(before["clear_size_bytes"], 5 + 3 + 6 + 10, "{before}");
-    assert_eq!(before["clear_entry_count"], 2, "{before}");
+    let freed = if cfg!(windows) { 5 + 3 + 6 + 10 } else { 5 + 3 };
+    let removed = if cfg!(windows) { 2 } else { 1 };
+    assert_eq!(before["clear_size_bytes"], freed, "{before}");
+    assert_eq!(before["clear_entry_count"], removed, "{before}");
     let results = clear(&library, &["gateway_runtime"]);
     assert_eq!(results.len(), 1);
     let result = &results[0];
     assert_eq!(result["key"], "gateway_runtime");
-    assert_eq!(result["freed_bytes"], 5 + 3 + 6 + 10, "{result}");
-    assert_eq!(result["removed_entries"], 2, "{result}");
+    assert_eq!(result["freed_bytes"], freed, "{result}");
+    assert_eq!(result["removed_entries"], removed, "{result}");
     let mut errors: Vec<Value> = result["errors"].as_array().unwrap().clone();
     errors.sort_by_key(ToString::to_string);
     let mut expected = vec![in_use(&used_copy), in_use(&tag_folders[loading])];
+    if !cfg!(windows) {
+        expected.push(in_use(&old_copy));
+    }
     expected.sort_by_key(ToString::to_string);
     assert_eq!(errors, expected);
     assert!(!runtime.join("work").exists());
-    assert!(!old_copy.exists());
+    assert_eq!(old_copy.exists(), !cfg!(windows));
     // The save folder stays while a model starts, emptied.
     assert_eq!(
         fs::read_dir(runtime.join("llama-slots")).unwrap().count(),

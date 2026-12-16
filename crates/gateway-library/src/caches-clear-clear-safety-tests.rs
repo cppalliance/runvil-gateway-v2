@@ -187,6 +187,7 @@ pub(super) fn short_form(path: &Path) -> Option<PathBuf> {
     (short.file_name() != path.file_name() && short.exists()).then_some(short)
 }
 
+/// Other platforms do not provide Windows 8.3 short names.
 #[cfg(not(windows))]
 pub(super) fn short_form(_path: &Path) -> Option<PathBuf> {
     None

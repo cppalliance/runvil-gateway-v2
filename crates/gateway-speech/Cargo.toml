@@ -24,6 +24,7 @@ tokio.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+loom.workspace = true
 gateway-platform = { path = "../gateway-platform", features = ["test-support"] }
 tracing-subscriber.workspace = true
 

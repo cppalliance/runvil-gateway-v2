@@ -1,7 +1,7 @@
 //! The questions the installer asks (PLAN-SWAP-INSTALLER.md, "Exactly what
 //! it does"): what each is about, the buttons its message box offers, and
 //! the answers. Release builds show them in Windows message boxes
-//! ([`crate::window`]); `--yes` answers
+//! (`crate::window`); `--yes` answers
 //! them with [`put_in_answer`]; tests answer them with stand-ins and never
 //! open a window.
 //!

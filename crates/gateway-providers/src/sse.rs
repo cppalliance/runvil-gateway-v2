@@ -26,6 +26,7 @@ const CHUNK_STEP: usize = 64 * 1024;
 #[derive(Debug)]
 pub struct SseSplitter {
     pending: Vec<u8>,
+    delimiter: Delimiter,
     max_event_bytes: usize,
 }
 
@@ -33,6 +34,7 @@ impl Default for SseSplitter {
     fn default() -> Self {
         Self {
             pending: Vec::new(),
+            delimiter: Delimiter::default(),
             max_event_bytes: DEFAULT_MAX_EVENT_BYTES,
         }
     }
@@ -66,24 +68,29 @@ impl SseSplitter {
     /// completed or in-progress event exceeds `max_event_bytes`.
     pub fn push(&mut self, bytes: &[u8]) -> Result<Vec<Vec<u8>>, ProviderError> {
         let mut events = Vec::new();
-        let step = self.max_event_bytes.clamp(1, CHUNK_STEP);
-        for piece in bytes.chunks(step) {
-            self.pending.extend_from_slice(piece);
-            while let Some(end) = next_boundary(&self.pending, false) {
-                if end > self.max_event_bytes {
-                    let limit = self.max_event_bytes;
-                    let _ = std::mem::take(&mut self.pending);
-                    return Err(ProviderError::EventTooLarge { limit });
-                }
-                events.push(self.pending.drain(..end).collect());
+        for &byte in bytes {
+            let boundary = self.delimiter.push(byte);
+            if boundary == Boundary::Before {
+                // The builder can lower the cap while bytes are pending.
+                self.check_size()?;
+                events.push(std::mem::take(&mut self.pending));
             }
-            if self.pending.len() > self.max_event_bytes {
-                let limit = self.max_event_bytes;
-                let _ = std::mem::take(&mut self.pending);
-                return Err(ProviderError::EventTooLarge { limit });
+            self.pending.push(byte);
+            self.check_size()?;
+            if boundary == Boundary::After {
+                events.push(std::mem::take(&mut self.pending));
             }
         }
         Ok(events)
+    }
+
+    fn check_size(&mut self) -> Result<(), ProviderError> {
+        if self.pending.len() > self.max_event_bytes {
+            let limit = self.max_event_bytes;
+            let _ = self.take();
+            return Err(ProviderError::EventTooLarge { limit });
+        }
+        Ok(())
     }
 
     /// Whether nothing is currently buffered between events.
@@ -94,40 +101,44 @@ impl SseSplitter {
 
     /// Takes any remaining buffered bytes at stream end.
     pub fn take(&mut self) -> Vec<u8> {
+        self.delimiter = Delimiter::default();
         std::mem::take(&mut self.pending)
     }
 }
 
-/// Length of the line break starting at `bytes[at]`, if `bytes[at]` starts one.
-fn line_break_at(bytes: &[u8], at: usize) -> Option<usize> {
-    match bytes.get(at)? {
-        b'\r' if bytes.get(at + 1) == Some(&b'\n') => Some(2),
-        b'\r' | b'\n' => Some(1),
-        _ => None,
-    }
+/// A trailing CR stays undecided until the next byte determines whether
+/// it belongs to a CRLF. Each byte makes exactly one transition; a boundary
+/// before that byte leaves the byte in the next frame.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+enum Delimiter {
+    #[default]
+    Text,
+    FirstCr,
+    FirstBreak,
+    SecondCr,
 }
 
-/// Finds the end index of the first SSE blank line (two consecutive line
-/// breaks) in `bytes`. When `!at_eof` and the second line break is a bare `\r`
-/// at the very end of `bytes`, waits for the next chunk so `\r\n\r\n` split
-/// between its final `\r` and `\n` stays intact in a single frame.
-fn next_boundary(bytes: &[u8], at_eof: bool) -> Option<usize> {
-    let mut index = 0;
-    while index < bytes.len() {
-        if let Some(first) = line_break_at(bytes, index) {
-            if let Some(second) = line_break_at(bytes, index + first) {
-                let end = index + first + second;
-                if !at_eof && end == bytes.len() && bytes.last() == Some(&b'\r') {
-                    return None;
-                }
-                return Some(end);
-            }
-            index += first;
-        } else {
-            index += 1;
-        }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Boundary {
+    None,
+    Before,
+    After,
+}
+
+impl Delimiter {
+    fn push(&mut self, byte: u8) -> Boundary {
+        let (next, boundary) = match (*self, byte) {
+            (Self::SecondCr | Self::FirstBreak, b'\n') => (Self::Text, Boundary::After),
+            (Self::SecondCr, b'\r') => (Self::FirstCr, Boundary::Before),
+            (Self::SecondCr, _) => (Self::Text, Boundary::Before),
+            (Self::FirstCr | Self::FirstBreak, b'\r') => (Self::SecondCr, Boundary::None),
+            (_, b'\r') => (Self::FirstCr, Boundary::None),
+            (_, b'\n') => (Self::FirstBreak, Boundary::None),
+            _ => (Self::Text, Boundary::None),
+        };
+        *self = next;
+        boundary
     }
-    None
 }
 
 fn strip_trailing_line_break(bytes: &[u8]) -> Option<&[u8]> {
@@ -385,3 +396,11 @@ pub(crate) fn written(json: &serde_json::Value) -> String {
 #[cfg(test)]
 #[path = "sse-tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "sse-tests-property.rs"]
+mod property_tests;
+
+#[cfg(test)]
+#[path = "sse-tests-formal.rs"]
+mod formal_tests;

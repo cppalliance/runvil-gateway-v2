@@ -15,7 +15,6 @@ path = "src/main.rs"
 [dependencies]
 axum.workspace = true
 clap.workspace = true
-dirs.workspace = true
 dotenvy.workspace = true
 futures-util.workspace = true
 gateway-hf = { path = "../gateway-hf" }

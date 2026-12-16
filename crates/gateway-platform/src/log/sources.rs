@@ -822,3 +822,7 @@ mod export_tests;
 #[cfg(test)]
 #[path = "sources-read-tests.rs"]
 mod read_tests;
+
+#[cfg(test)]
+#[path = "sources-worker-property-tests.rs"]
+mod sources_worker_property_tests;

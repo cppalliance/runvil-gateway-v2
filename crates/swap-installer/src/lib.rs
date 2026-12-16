@@ -6,7 +6,7 @@
 //!
 //! [`run`] goes through the plan's steps in order: the file checks itself,
 //! finds Runvil ([`find`]), looks at what is in place ([`swap`]), asks
-//! ([`ask`]; Windows message boxes in release builds, [`window`]), makes
+//! ([`ask`]; Windows message boxes in release builds, `window`), makes
 //! sure nothing runs from that folder ([`running`]; "Retry" while something
 //! does), offers to copy the `.runvil` folder ([`runvil_copy`]), then puts
 //! the new Gateway in, or Workshop's own back, putting everything back on a

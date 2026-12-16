@@ -97,14 +97,20 @@ fn s19_21_s19_23_allowed_places_and_suggestions() {
     let system_real = real(&system);
     let var = |name: &str| (name == "SystemRoot").then(|| OsString::from(&system_real));
     let found = places(&setup, &var);
-    let expected: Vec<PathBuf> = [&home, &hub, &scan, &lm, &ollama, &models]
+    let mut expected: Vec<PathBuf> = [&home, &hub, &scan, &lm, &ollama, &models]
         .into_iter()
         .map(|path| real(path))
         .collect();
+    // SystemRoot identifies a system folder only on Windows.
+    if !cfg!(windows) {
+        expected.insert(3, real(&system));
+    }
     // Each once, as the disk names it; a system folder is not suggested.
     assert_eq!(found.suggestions, expected);
     let mut allowed = expected;
-    allowed.insert(3, real(&system));
+    if cfg!(windows) {
+        allowed.insert(3, real(&system));
+    }
     allowed.push(real(&cache));
     assert_eq!(found.allowed, allowed);
     assert!(inside(&real(&home).join("a").join("b"), &found.allowed));

@@ -51,16 +51,20 @@ fn row<'a>(sizes: &'a Value, key: &str) -> &'a Value {
 fn s19_38_clear_runtime_frees_and_reports_sizes() {
     let home = TestHome::new("s19_38_clear_runtime_frees_and_reports_sizes").unwrap();
     let h = home.home();
-    let runtime = h.join(r".runvil\runtime");
-    write(&runtime.join(r"work\a.bin"), 10);
+    let runtime = h.join(".runvil").join("runtime");
+    write(&runtime.join("work").join("a.bin"), 10);
     // A link the Gateway made to a stand-in Ollama blob: only the link goes.
-    let ollama = Ollama::new(&h.join(r".ollama\models")).unwrap();
+    let ollama = Ollama::new(&h.join(".ollama").join("models")).unwrap();
     let (_, blob) = ollama.blob(b"ollama weights").unwrap();
-    let link = runtime.join(r"ollama-links\0123456789abcdef\fedcba9876543210\tiny-latest.gguf");
+    let link = runtime
+        .join("ollama-links")
+        .join("0123456789abcdef")
+        .join("fedcba9876543210")
+        .join("tiny-latest.gguf");
     fs::create_dir_all(link.parent().unwrap()).unwrap();
     fs::hard_link(&blob, &link).unwrap();
     let ollama_before = Untouched::record(ollama.root()).unwrap();
-    let models_before = write(&h.join(r".runvil\models\hand.gguf"), 4);
+    let models_before = write(&h.join(".runvil").join("models").join("hand.gguf"), 4);
     let (gateway, found) = start_live(&home, command(&home)).unwrap();
     let answer = clear(
         &found,
@@ -95,14 +99,23 @@ fn s19_38_clear_runtime_frees_and_reports_sizes() {
 fn s19_38_hf_hub_named_is_refused_cache_untouched() {
     let home = TestHome::new("s19_38_hf_hub_named_is_refused_cache_untouched").unwrap();
     let h = home.home();
-    let hf = h.join(r".cache\huggingface");
-    write(&hf.join(r"hub\models--a--b\blobs\x"), 20);
-    let uv = h.join(r"AppData\Local\uv\Cache");
+    let hf = h.join(".cache").join("huggingface");
+    write(
+        &hf.join("hub").join("models--a--b").join("blobs").join("x"),
+        20,
+    );
+    let uv = if cfg!(windows) {
+        h.join("AppData").join("Local").join("uv").join("Cache")
+    } else if cfg!(target_os = "macos") {
+        h.join("Library").join("Caches").join("uv")
+    } else {
+        h.join(".cache").join("uv")
+    };
     write(&uv.join("wheel"), 5);
     let hf_before = Untouched::record(&hf).unwrap();
     let uv_before = Untouched::record(&uv).unwrap();
     let (gateway, found) = start_live(&home, command(&home)).unwrap();
-    let logs = h.join(r".runvil\logs");
+    let logs = h.join(".runvil").join("logs");
     let logs_count = fs::read_dir(&logs).unwrap().count();
     let answer = clear(
         &found,
@@ -175,9 +188,9 @@ fn s19_38_bad_key_lists_are_400() {
 fn s19_26_s19_38_models_named_clears_but_keeps_scan_folders_and_entry_files() {
     let home = TestHome::new("s19_26_s19_38_models_named_clears_but_keeps").unwrap();
     let h = home.home();
-    let models = h.join(r".runvil\models");
+    let models = h.join(".runvil").join("models");
     write(&models.join("hand.gguf"), 6);
-    let mine = write(&models.join(r"mine\Mine.gguf"), 7);
+    let mine = write(&models.join("mine").join("Mine.gguf"), 7);
     let scan = models.join("scan");
     write(&scan.join("s.gguf"), 8);
     let settings = settings_path(&home);
@@ -212,7 +225,7 @@ fn s19_26_s19_38_models_named_clears_but_keeps_scan_folders_and_entry_files() {
 fn s19_26_s19_38_an_ollama_folder_that_is_the_models_folder_is_not_cleared() {
     let home = TestHome::new("s19_26_s19_38_an_ollama_folder_that_is_the_models").unwrap();
     let h = home.home();
-    let models = h.join(r".runvil\models");
+    let models = h.join(".runvil").join("models");
     let ollama = Ollama::new(&models).unwrap();
     ollama.blob(b"ollama weights").unwrap();
     write(&models.join("hand.gguf"), 6);

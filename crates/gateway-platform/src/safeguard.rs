@@ -23,7 +23,7 @@ pub struct SafeguardPlace {
 pub struct SafeguardSystem {
     /// System temporary directory.
     pub temp_dir: PathBuf,
-    /// User's real OS profile directory, ignoring env overrides when possible.
+    /// User's real OS profile directory, independent of environment overrides.
     pub real_home: Option<PathBuf>,
     /// Current working directory for resolving relative paths.
     pub cwd: PathBuf,
@@ -47,11 +47,14 @@ impl SafeguardSystem {
     }
 }
 
+#[cfg(unix)]
 fn os_real_home() -> Option<PathBuf> {
-    #[cfg(unix)]
-    if let Some(home) = unix_real_home() {
-        return Some(home);
-    }
+    // Failure must refuse the run: HOME may be redirected by the test.
+    unix_real_home().filter(|home| home.is_absolute())
+}
+
+#[cfg(not(unix))]
+fn os_real_home() -> Option<PathBuf> {
     dirs::home_dir()
 }
 

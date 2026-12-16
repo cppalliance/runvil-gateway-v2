@@ -405,6 +405,7 @@ fn s1_26_c3_7_the_trays_quit_asks_for_the_same_stop_as_shutdown() {
 }
 
 #[test]
+#[cfg(windows)]
 fn c8_3_s3_3_the_trays_settings_item_opens_the_settings_url() {
     let folder = Scratch::new("c8_3_tray_settings");
     let places = places_in(&folder);

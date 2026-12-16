@@ -21,9 +21,16 @@ use serde_json::Value;
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
-/// `path` in capital letters (Windows does not tell them apart).
-fn shouted(path: &Path) -> PathBuf {
-    PathBuf::from(path.to_string_lossy().to_uppercase())
+/// Use an equivalent spelling on the filesystem running the test.
+fn alternate_spelling(path: &Path) -> PathBuf {
+    #[cfg(windows)]
+    {
+        PathBuf::from(path.to_string_lossy().to_uppercase())
+    }
+    #[cfg(not(windows))]
+    {
+        path.join(".")
+    }
 }
 
 /// Asserts `result` refused the clear (one error starting `start`) and
@@ -45,7 +52,7 @@ async fn s19_35_s19_38_a_link_on_the_way_is_found_however_the_folders_are_spelle
     fs::create_dir_all(base.state.parent().unwrap()).unwrap();
     link_folder(&real_state, &base.state);
     let before = snapshot(&real_state);
-    let mut spellings = vec![shouted(&base.state.join("models"))];
+    let mut spellings = vec![alternate_spelling(&base.state.join("models"))];
     spellings.extend(short_form(&base.state).map(|short| short.join("models")));
     for models in spellings {
         let mut own = own(&scratch);
@@ -154,8 +161,11 @@ async fn s19_26_s19_38_kept_places_spelled_another_way_still_count() {
     let own = own(&scratch);
     write(&own.models.join("scan").join("s.gguf"), 4);
     write(&own.models.join("hand.gguf"), 2);
-    // A scan folder in capitals with a trailing separator.
-    let scan = PathBuf::from(format!("{}\\", shouted(&own.models.join("scan")).display()));
+    let scan = PathBuf::from(format!(
+        "{}{}",
+        alternate_spelling(&own.models.join("scan")).display(),
+        std::path::MAIN_SEPARATOR
+    ));
     let dirs = vec![ScanDir::in_file(&scan, false)];
     let library = made(&scratch, &own, Vec::new(), &nobody(), move |library| {
         library.with_scan_dirs(dirs)
@@ -163,10 +173,13 @@ async fn s19_26_s19_38_kept_places_spelled_another_way_still_count() {
     let results = clear(&library, &["gateway_models"]);
     assert_eq!(results[0]["freed_bytes"], 2, "{}", results[0]);
     assert!(own.models.join("scan").join("s.gguf").is_file());
-    // An Ollama folder written with `\\?\` that is the models folder.
+    // Windows' extended prefix and Unix's dot component must not hide a kept folder.
     write(&own.models.join("hand.gguf"), 2);
     let before = snapshot(&own.models);
+    #[cfg(windows)]
     let ollama = PathBuf::from(format!(r"\\?\{}", own.models.display()));
+    #[cfg(not(windows))]
+    let ollama = own.models.join(".");
     let others = apps(vec![ollama], Vec::new(), crate::links::folder(&own.runtime));
     let library = made(&scratch, &own, Vec::new(), &nobody(), move |library| {
         library.with_other_apps(others)

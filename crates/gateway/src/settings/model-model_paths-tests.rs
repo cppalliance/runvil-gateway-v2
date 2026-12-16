@@ -155,7 +155,10 @@ fn s2_19_s11_19_a_template_file_in_a_private_folder_is_refused() {
     // Named only: no such folder is made.
     for path in [
         "C:/Users/someone/.unsloth/t.jinja",
+        #[cfg(windows)]
         r"C:\Users\someone\.UNSLOTH\studio\t.jinja",
+        #[cfg(not(windows))]
+        "/home/someone/.unsloth/studio/t.jinja",
         "~/.unsloth/t.jinja",
         "C:/a/b/../../.unsloth/./t.jinja",
     ] {

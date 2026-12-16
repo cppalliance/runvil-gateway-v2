@@ -12,6 +12,7 @@ mod engine;
 mod error;
 mod prompt;
 mod realtime;
+mod realtime_registry;
 mod runtime;
 mod segment;
 #[cfg(any(test, feature = "test-support", debug_assertions))]
@@ -25,8 +26,11 @@ pub(crate) mod scratch;
 
 pub use self::error::SpeechError;
 pub use self::realtime::{
-    CloseReason, RealtimeSession, Registration as SessionRegistration, Registry as SessionRegistry,
-    accepted as realtime_query_accepted, wire::OutgoingEvent as ServerEvent,
+    CloseReason, RealtimeSession, accepted as realtime_query_accepted,
+    wire::OutgoingEvent as ServerEvent,
+};
+pub use self::realtime_registry::{
+    Registration as SessionRegistration, Registry as SessionRegistry,
 };
 pub use self::runtime::{Lease, Runtime, RuntimeConfig, SpeechRuntime as StartedRuntime};
 

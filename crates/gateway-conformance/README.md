@@ -17,8 +17,13 @@ settings file) and a refusal to start a Gateway whose settings
 file names a Hugging Face address off this computer, or none
 (`GatewayCommand::first_run` lets the Gateway write its own first-run file
 only when it can find no model server program, so nothing is downloaded), and stopping only the
-processes it started, by handle. `fake_exe` builds the fake programs of
-`gateway-fakes` (a dev-dependency) for the tests that need them. A Gateway can be started with its output
+processes it started, by handle. The executable lookup uses absolute paths supplied by Cargo or nextest when
+available, then probes the Gateway's test safeguard before using it. When
+nextest does not supply a binary, the fallback build uses the same workspace
+and feature selection as the full test run, avoiding per-test rebuilds with
+conflicting dependency features. Other callers build the requested program
+and read its path from Cargo's artifact report. `fake_exe` uses the same
+lookup for the fake programs of `gateway-fakes` (a dev-dependency). A Gateway can be started with its output
 collected, or as Workshop starts it (`GatewayCommand::like_workshop`: no
 arguments, standard streams sent to null, detached in a new process group,
 but kept in the test runner's job; `with_workshops_exact_flags` also breaks

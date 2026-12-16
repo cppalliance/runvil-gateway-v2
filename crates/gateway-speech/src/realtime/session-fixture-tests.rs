@@ -9,7 +9,7 @@ use crate::engine::ScriptedDetector;
 use crate::engine::ScriptedModelFactory;
 use crate::engine::SpeechDetector;
 use crate::engine::SpeechError;
-use crate::realtime::Registry;
+use crate::realtime_registry::Registry;
 use crate::runtime::Runtime;
 use crate::runtime::Silero;
 use crate::runtime::SileroSource;

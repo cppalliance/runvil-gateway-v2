@@ -5,14 +5,17 @@
 use crate::settings::Speech;
 use std::collections::BTreeMap;
 use std::io;
+#[cfg(any(windows, test))]
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::PoisonError;
 /// The key holding the login entries, under the current user.
+#[cfg(any(windows, test))]
 pub(in crate::startup) const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 
 /// The Gateway's login entry's value name.
+#[cfg(any(windows, test))]
 pub(in crate::startup) const RUN_VALUE: &str = "RunvilGateway";
 
 /// The key the Windows installer records its choices in, under the
@@ -24,6 +27,13 @@ pub(in crate::startup) const INSTALL_STT: &str = "InstallSTT";
 
 /// A registry value, as far as the Gateway cares.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(
+    all(not(windows), not(test)),
+    expect(
+        dead_code,
+        reason = "registry values are constructed only by Windows or test stand-ins"
+    )
+)]
 pub(in crate::startup) enum Value {
     /// Text (`REG_SZ` or `REG_EXPAND_SZ`).
     Text(String),
@@ -39,8 +49,10 @@ pub(in crate::startup) trait Registry: Send + Sync {
     /// not there.
     fn get(&self, key: &str, name: &str) -> io::Result<Option<Value>>;
     /// Writes the text value `name` under `key`, making the key if needed.
+    #[cfg(any(windows, test))]
     fn set_text(&self, key: &str, name: &str, text: &str) -> io::Result<()>;
     /// Removes the value `name` under `key`; one not there is fine.
+    #[cfg(any(windows, test))]
     fn remove(&self, key: &str, name: &str) -> io::Result<()>;
 }
 
@@ -75,6 +87,7 @@ impl Registry for StandIn {
             .cloned())
     }
 
+    #[cfg(any(windows, test))]
     fn set_text(&self, key: &str, name: &str, text: &str) -> io::Result<()> {
         self.values().insert(
             (key.to_owned(), name.to_owned()),
@@ -83,6 +96,7 @@ impl Registry for StandIn {
         Ok(())
     }
 
+    #[cfg(any(windows, test))]
     fn remove(&self, key: &str, name: &str) -> io::Result<()> {
         self.values().remove(&(key.to_owned(), name.to_owned()));
         Ok(())
@@ -112,12 +126,14 @@ fn system() -> Arc<dyn Registry> {
 }
 
 /// The login entry's text for the Gateway at `program`.
+#[cfg(any(windows, test))]
 pub(in crate::startup) fn login_entry(program: &Path) -> String {
     format!("\"{}\" --login", program.display())
 }
 
 /// Whether the Gateway's login entry is there. One that cannot be
 /// read counts as not there, with a warning.
+#[cfg(any(windows, test))]
 pub(in crate::startup) fn launches_at_login(registry: &dyn Registry) -> bool {
     match registry.get(RUN_KEY, RUN_VALUE) {
         Ok(value) => value.is_some(),
@@ -129,6 +145,7 @@ pub(in crate::startup) fn launches_at_login(registry: &dyn Registry) -> bool {
 }
 
 /// Writes (`on`) or removes the login entry for the Gateway at `program`.
+#[cfg(any(windows, test))]
 pub(in crate::startup) fn set_launch_at_login(
     registry: &dyn Registry,
     program: &Path,

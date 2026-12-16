@@ -1,21 +1,13 @@
-use super::CDROM;
-use super::DriveKind;
-use super::FIXED;
-use super::Fake;
-use super::NO_ROOT_DIR;
-use super::REMOTE;
-use super::REMOVABLE;
-use super::classify;
 use super::local_device;
 #[cfg(windows)]
 use super::{
-    DrivePlace, StandIn, has_no_device, names_another_computer, on_another_computer, place_of,
-    without_device,
+    CDROM, DriveKind, DrivePlace, FIXED, Fake, NO_ROOT_DIR, REMOTE, REMOVABLE, StandIn, classify,
+    has_no_device, names_another_computer, on_another_computer, place_of, without_device,
 };
 #[cfg(windows)]
-use std::path::Path;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 /// A made-up drive: its letter, device text and type.
+#[cfg(windows)]
 fn drive(letter: char, target: Option<&str>, kind: u32) -> (char, Option<String>, u32, PathBuf) {
     (
         letter,
@@ -26,6 +18,7 @@ fn drive(letter: char, target: Option<&str>, kind: u32) -> (char, Option<String>
 }
 
 /// Drives of every kind; no real drive is asked about.
+#[cfg(windows)]
 fn mixed() -> Fake {
     Fake {
         drives: vec![
@@ -145,6 +138,7 @@ fn s2_18_the_stand_in_table_is_used_while_put_in_place() {
 }
 
 #[test]
+#[cfg(windows)]
 fn s19_21_a_drive_s_type_is_asked_only_once_its_device_is_known_local() {
     let fake = mixed();
     let kinds: Vec<(char, DriveKind)> = ['V', 'W', 'X', 'Y', 'Z', 'M', 'S', 'T', 'U', 'N', 'Q']

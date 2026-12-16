@@ -169,9 +169,27 @@ fn s19_26_a_junction_at_the_end_of_a_path_is_never_followed() {
     fs::write(outside.join("keep.gguf"), b"not yours").unwrap();
     let junction = models.join("looks-like.gguf");
     link_folder(&outside, &junction);
-    assert!(delete_inside(&models, &nothing, &junction).is_err());
-    assert!(measure_inside(&models, &nothing, &junction).is_err());
-    assert!(fs::symlink_metadata(&junction).is_ok(), "left as it is");
+    #[cfg(windows)]
+    {
+        assert!(delete_inside(&models, &nothing, &junction).is_err());
+        assert!(measure_inside(&models, &nothing, &junction).is_err());
+        assert!(fs::symlink_metadata(&junction).is_ok(), "left as it is");
+    }
+    #[cfg(unix)]
+    {
+        assert_eq!(
+            measure_inside(&models, &nothing, &junction).unwrap(),
+            Some(0)
+        );
+        assert_eq!(
+            delete_inside(&models, &nothing, &junction).unwrap(),
+            Some(0)
+        );
+        assert!(
+            fs::symlink_metadata(&junction).is_err(),
+            "only the link is removed"
+        );
+    }
     assert_eq!(fs::read(outside.join("keep.gguf")).unwrap(), b"not yours");
 }
 

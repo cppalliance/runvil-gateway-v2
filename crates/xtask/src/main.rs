@@ -19,6 +19,7 @@
 mod checks;
 mod coverage;
 mod dag;
+mod enhanced;
 #[cfg(test)]
 mod fixture;
 mod get_file;
@@ -183,6 +184,7 @@ fn main() -> ExitCode {
     let root = root();
     match std::env::args().nth(1).as_deref() {
         None | Some("tidy") => finish(&all_checks(&root)),
+        Some("test-enhanced") => enhanced::run(&root, std::env::args_os().skip(2)),
         Some("web-check") => finish(&web_checks(&root)),
         Some("init-not-yet-built") => match coverage::init(&root) {
             Ok(done) => {
@@ -261,7 +263,7 @@ fn main() -> ExitCode {
         }
         Some(other) => {
             eprintln!(
-                "unknown command {other:?}; use `tidy`, `web-check`, `docs`, `init-not-yet-built`, `harness-tests`, `swap-installer`, `share-kit` or `get-file`"
+                "unknown command {other:?}; use `tidy`, `web-check`, `docs`, `init-not-yet-built`, `harness-tests`, `test-enhanced`, `swap-installer`, `share-kit` or `get-file`"
             );
             ExitCode::FAILURE
         }

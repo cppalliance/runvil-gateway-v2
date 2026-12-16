@@ -54,6 +54,87 @@ fn s21_25_metrics_lines_are_read_with_labels_ignored() {
     assert_eq!(read_metrics("llamacpp:tokens_predicted_total lots\n"), None);
 }
 
+/// A fixed stream keeps failures reproducible without another test dependency.
+fn metrics_sample(state: &mut u32) -> u16 {
+    *state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+    let bytes = state.to_le_bytes();
+    u16::from_le_bytes([bytes[2], bytes[3]])
+}
+
+#[test]
+fn s21_25_metrics_survive_generated_order_and_noise() {
+    const SEED: u32 = 0x2125_CAFE;
+    const NAMES: [&str; 5] = [
+        "tokens_predicted_total",
+        "prompt_tokens_total",
+        "n_decode_total",
+        "requests_processing",
+        "requests_deferred",
+    ];
+    let mut state = SEED;
+    // Every nonempty subset is covered; a counter occurs at most once with
+    // a valid value, so shuffled lines cannot change the expected reading.
+    for mask in 1_u8..32 {
+        for case in 0..64 {
+            let mut values = [0.0; 5];
+            let mut lines = Vec::new();
+            for (index, name) in NAMES.iter().enumerate() {
+                if mask & (1 << index) != 0 {
+                    // Quarters are exactly representable, including zero and
+                    // fractions; their decimal and scientific forms agree.
+                    let value = if case == 0 {
+                        0.0
+                    } else {
+                        f64::from(metrics_sample(&mut state)) / 4.0
+                    };
+                    values[index] = value;
+                    let number = if metrics_sample(&mut state).is_multiple_of(2) {
+                        format!("{value}")
+                    } else {
+                        format!("{value:e}")
+                    };
+                    let labels = if metrics_sample(&mut state).is_multiple_of(2) {
+                        "{slot=\"all\",kind=\"counter\"}"
+                    } else {
+                        ""
+                    };
+                    let separator = if metrics_sample(&mut state).is_multiple_of(2) {
+                        " "
+                    } else {
+                        "\t"
+                    };
+                    lines.push(format!("  llamacpp:{name}{labels}{separator}{number}  "));
+                }
+                // Malformed known counters must neither overwrite a valid
+                // value nor make an absent counter nonzero.
+                lines.push(format!("llamacpp:{name} not-a-number"));
+                lines.push(format!("llamacpp:{name}"));
+                lines.push(format!("llamacpp:{name} 12 trailing-junk"));
+            }
+            lines.extend([
+                "# HELP llamacpp:tokens_predicted_total Generated tokens".to_owned(),
+                "# TYPE llamacpp:prompt_tokens_total counter".to_owned(),
+                format!("llamacpp:unrelated_total {}", metrics_sample(&mut state)),
+                "other:requests_processing 999".to_owned(),
+                "<html>not metrics</html>".to_owned(),
+                String::new(),
+            ]);
+            for index in (1..lines.len()).rev() {
+                let other = usize::from(metrics_sample(&mut state)) % (index + 1);
+                lines.swap(index, other);
+            }
+            let newline = if case % 2 == 0 { "\n" } else { "\r\n" };
+            let text = lines.join(newline);
+            let expected = metrics(values[0], values[1], values[2], values[3], values[4]);
+            assert_eq!(
+                read_metrics(&text),
+                Some(expected),
+                "seed={SEED:#x}, mask={mask:#b}, case={case}, input={text:?}"
+            );
+        }
+    }
+}
+
 #[test]
 fn s21_25_two_readings_write_one_model_speed_line() {
     let start = Instant::now();

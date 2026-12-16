@@ -1,5 +1,11 @@
 # xtask
 
+`cargo xtask test-enhanced` runs the focused runner checks, parser properties,
+exhaustive delimiter verification, session cleanup regressions, generated log-worker faults, and Loom,
+sequentially. It requires Python 3.9 or later. Arguments select focused
+checks, for example `--loom`, `--filter formal_`, or `--list`; see the
+[testing guide](../gateway/TESTING.md). It supplements the workspace checks.
+
 The workspace's architecture checks (R-20), run as ordinary tests with
 `cargo test -p xtask`; `cargo xtask tidy` prints the same report. The checks:
 every crate inherits the workspace lints; only explicit files on an allowlist
@@ -20,6 +26,12 @@ be tested and the line must say what is missing. A partly built line comes
 off only when the ID is fully built (the owner's rule). `cargo xtask init-not-yet-built` wrote the
 first list and refuses to replace it. It checks the code; it does not build or
 run the Gateway.
+
+The specification is available at
+[cppalliance/gateway-spec](https://github.com/cppalliance/gateway-spec).
+Clone it into `../gateway-spec` and check out the commit recorded in
+`not-yet-built.txt` to enable the full spec-ID comparison. The checkout must
+be clean. Without it, only the standalone test-ID and list checks run.
 
 `cargo xtask harness-tests` runs the Harness client's own tests unchanged
 (COMPATIBILITY C-17.1, layer 1): after checking that at least 5 GiB are free

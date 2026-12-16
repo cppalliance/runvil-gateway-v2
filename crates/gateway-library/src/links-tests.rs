@@ -294,7 +294,10 @@ fn s19_12_a_link_or_junction_at_any_level_of_the_gateway_s_folders_is_refused() 
         by_folder,
         own,
     ] {
+        #[cfg(windows)]
         fs::remove_dir(link).unwrap();
+        #[cfg(unix)]
+        fs::remove_file(link).unwrap();
     }
 }
 
@@ -320,7 +323,10 @@ fn s19_12_a_folder_or_junction_at_the_link_s_own_name_is_refused() {
             .file_type()
             .is_symlink()
     );
+    #[cfg(windows)]
     fs::remove_dir(&place).unwrap();
+    #[cfg(unix)]
+    fs::remove_file(&place).unwrap();
     assert_eq!(
         before,
         listing(&ollama),

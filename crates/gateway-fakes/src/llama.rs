@@ -91,6 +91,28 @@ pub fn program_name() -> &'static str {
     }
 }
 
+/// A release zip name for a backend on the current operating system and architecture.
+/// Versioned backends include their version, for example `cuda-12.4`.
+#[must_use]
+pub fn asset_name(tag: &str, backend: &str) -> String {
+    let os = match std::env::consts::OS {
+        "windows" => "win",
+        "linux" => "ubuntu",
+        other => other,
+    };
+    let arch = match std::env::consts::ARCH {
+        "x86_64" => "x64",
+        "aarch64" => "arm64",
+        other => other,
+    };
+    let backend = if os == "macos" || (os == "ubuntu" && backend == "cpu") {
+        String::new()
+    } else {
+        format!("-{backend}")
+    };
+    format!("llama-{tag}-bin-{os}{backend}-{arch}.zip")
+}
+
 /// The pointer file's contents.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -211,6 +233,12 @@ fn zip_with(
             Packing::Deflated => zip::CompressionMethod::Deflated,
             Packing::Stored => zip::CompressionMethod::Stored,
         })
+        // Debug executables are large; the fastest deflate level preserves the
+        // real archive format without making fixture setup dominate each test.
+        .compression_level(match packing {
+            Packing::Deflated => Some(1),
+            Packing::Stored => None,
+        })
         .unix_permissions(0o755);
     let empty = Vec::new();
     let files = [(program_name(), &program), (POINTER_FILE, &pointer)]
@@ -236,7 +264,10 @@ fn zip_with(
 pub fn zip_of(entries: &[(&str, &[u8])]) -> Result<Vec<u8>, FakeError> {
     let zip_error = |error: zip::result::ZipError| FakeError::Process(format!("zip: {error}"));
     let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
-    let options = zip::write::SimpleFileOptions::default();
+    let options = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated)
+        .compression_level(Some(1))
+        .unix_permissions(0o755);
     for (name, bytes) in entries {
         writer.start_file(*name, options).map_err(zip_error)?;
         writer.write_all(bytes).map_err(|source| FakeError::Io {
@@ -246,6 +277,26 @@ pub fn zip_of(entries: &[(&str, &[u8])]) -> Result<Vec<u8>, FakeError> {
         })?;
     }
     Ok(writer.finish().map_err(zip_error)?.into_inner())
+}
+
+/// A gzip-compressed tar holding `entries`, such as a Unix CUDA runtime.
+///
+/// # Errors
+/// Returns an error if an archive entry or the compressed output cannot be written.
+pub fn tar_gz_of(entries: &[(&str, &[u8])]) -> Result<Vec<u8>, FakeError> {
+    let error = |source: std::io::Error| FakeError::Process(format!("tar.gz: {source}"));
+    let encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    let mut archive = tar::Builder::new(encoder);
+    for (name, bytes) in entries {
+        let mut header = tar::Header::new_gnu();
+        header.set_size(bytes.len() as u64);
+        header.set_mode(0o755);
+        header.set_cksum();
+        archive
+            .append_data(&mut header, name, *bytes)
+            .map_err(error)?;
+    }
+    archive.into_inner().map_err(error)?.finish().map_err(error)
 }
 
 /// How the zip's entries are packed.

@@ -75,12 +75,12 @@ fn s19_35_each_check_message() {
     let blocked = |shown: bool, message: String| Root::Blocked(shown, message);
     let p = |path: &Path| path.display().to_string();
 
-    let relative = Path::new(r"relative\cache");
+    let relative = Path::new("relative").join("cache");
     assert_eq!(
-        check(relative, "uv", false),
+        check(&relative, "uv", false),
         blocked(
             false,
-            format!("Cache root is not an absolute path: {}", p(relative))
+            format!("Cache root is not an absolute path: {}", p(&relative))
         )
     );
     let target = scratch.join("target");
@@ -91,9 +91,14 @@ fn s19_35_each_check_message() {
         check(&link, "uv", false),
         blocked(true, format!("Cache root is a symlink: {}", p(&link)))
     );
-    assert!(too_close(Path::new(r"C:\")));
-    assert!(too_close(Path::new(r"C:\one")));
-    assert!(!too_close(Path::new(r"C:\one\two")));
+    let root = if cfg!(windows) {
+        Path::new(r"C:\")
+    } else {
+        Path::new("/")
+    };
+    assert!(too_close(root));
+    assert!(too_close(&root.join("one")));
+    assert!(!too_close(&root.join("one").join("two")));
     let file = scratch.join("file");
     write(&file, 1);
     assert_eq!(
@@ -189,6 +194,7 @@ fn s19_35_s2_18_a_folder_on_another_computer_s_drive_is_never_touched() {
     write(&remote.join("file"), 3);
     let mut table = Fake::here();
     table.push_remote_folder(&remote);
+    #[cfg(windows)]
     let missing = table.no_device_letter();
     let (_stand_in, drives) = table.install_and_drives();
     let local = |place: &Path| drives.is_local(place);
@@ -201,7 +207,9 @@ fn s19_35_s2_18_a_folder_on_another_computer_s_drive_is_never_touched() {
     for folder in [
         remote.clone(),
         remote.join("inner"),
+        #[cfg(windows)]
         PathBuf::from(format!(r"{missing}:\caches\uv")),
+        #[cfg(windows)]
         PathBuf::from(r"\\server\share\cache"),
     ] {
         assert_eq!(

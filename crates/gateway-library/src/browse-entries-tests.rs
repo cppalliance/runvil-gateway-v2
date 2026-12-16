@@ -151,7 +151,12 @@ fn s19_23_name_filters_credential_system_and_own_link_folders() {
         .into_iter()
         .map(|entry| entry.name)
         .collect();
-    assert_eq!(names, ["kept"]);
+    if cfg!(windows) {
+        assert_eq!(names, ["kept"]);
+    } else {
+        // SystemRoot has no special meaning on Unix.
+        assert_eq!(names, ["kept", "sys"]);
+    }
 }
 
 #[test]
@@ -184,24 +189,36 @@ fn s19_45_dot_underscore_files_left_out() {
 
 #[test]
 fn s19_23_s2_18_link_targets_are_judged_from_their_text() {
-    let link = Path::new(r"C:\models\link");
+    let scratch = Scratch::new("browse-link-targets");
+    let link = scratch.join("models").join("link");
     for stored in [
-        r"\\server\share",
-        r"//server/share",
-        r"\??\UNC\server\share",
-        r"\\?\UNC\server\share",
-        r"\\?\GLOBALROOT\Device\Mup\server\share",
-        r"\??\Volume{01234567-89ab-cdef-0123-456789abcdef}\x",
-        r"C:\elsewhere\.unsloth\models",
-        r"..\.unsloth",
+        scratch.join("elsewhere").join(".unsloth").join("models"),
+        Path::new("..").join(".unsloth"),
     ] {
-        assert_eq!(
-            judged_link(link, Path::new(stored), &anywhere),
-            None,
-            "{stored}"
-        );
+        assert_eq!(judged_link(&link, &stored, &anywhere), None);
     }
+    assert_eq!(
+        judged_link(&link, Path::new("sub"), &anywhere),
+        Some(scratch.join("models").join("sub"))
+    );
     if cfg!(windows) {
+        let link = Path::new(r"C:\models\link");
+        for stored in [
+            r"\\server\share",
+            r"//server/share",
+            r"\??\UNC\server\share",
+            r"\\?\UNC\server\share",
+            r"\\?\GLOBALROOT\Device\Mup\server\share",
+            r"\??\Volume{01234567-89ab-cdef-0123-456789abcdef}\x",
+            r"C:\elsewhere\.unsloth\models",
+            r"..\.unsloth",
+        ] {
+            assert_eq!(
+                judged_link(link, Path::new(stored), &anywhere),
+                None,
+                "{stored}"
+            );
+        }
         for (stored, leads) in [
             (r"\??\C:\work", r"C:\work"),
             (r"\\?\D:\work", r"D:\work"),

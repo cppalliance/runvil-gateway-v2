@@ -45,6 +45,21 @@ mod tests {
     /// For a Gateway the safeguard must stop at once.
     pub(super) const REFUSAL_DEADLINE: Duration = Duration::from_secs(5);
 
+    /// Compare native paths, allowing Windows separator and case variants.
+    pub(super) fn same_path(shown: &str, path: &std::path::Path) -> bool {
+        let shown = std::path::Path::new(shown);
+        if cfg!(windows) {
+            shown
+                .components()
+                .map(|part| part.as_os_str().to_ascii_lowercase())
+                .eq(path
+                    .components()
+                    .map(|part| part.as_os_str().to_ascii_lowercase()))
+        } else {
+            shown == path
+        }
+    }
+
     /// `<drive root>/gateway-v2-outside/<name>` on the temporary folder's
     /// drive: outside the temporary folder, worked out as text only, never
     /// made or looked at.

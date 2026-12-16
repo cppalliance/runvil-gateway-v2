@@ -249,9 +249,19 @@ fn r41_3_s1_5_scan_dir_folders_are_places_unless_refused_by_their_text() {
         .filter(|place| place.name == "scan folder named with --scan-dir")
         .map(|place| place.path)
         .collect();
-    assert_eq!(named, [base.join("rel"), home.join("m")]);
+    let mut expected = vec![base.join("rel"), home.join("m")];
+    if !cfg!(windows) {
+        #[expect(
+            clippy::join_absolute_paths,
+            reason = "backslashes are literal filename characters on Unix"
+        )]
+        let literal = base.join(r"\\server\share");
+        expected.push(literal);
+    }
+    assert_eq!(named, expected);
     let all = found.command_line_scan_dirs();
     assert_eq!(all[0].0, "rel");
+    #[cfg(windows)]
     assert!(
         all[2]
             .1

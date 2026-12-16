@@ -29,3 +29,12 @@ dependencies and a single flat root facade (`PlatformError`):
   `Voice`).
 - Structured log sink, secret redaction, log rotation, cursor reads, SHA-256
   digests, and ZIP log export (`Sink`, `Secrets`, `Level`, `Logs`, `mask`).
+
+Generated log-worker fault sequences exercise the actual asynchronous entry
+points and blocking workers. Channel gates control worker completion and panic;
+caller deadlines and cancellation are varied independently. The model requires
+an export to retain its slot until its worker finishes, and the same service to
+accept a later export after every outcome. Proptest shrinks failing sequences;
+a bounded Bolero target reuses the same assertions. These checks cover workers
+that have started; they do not model runtime shutdown or an indefinitely stuck
+operating-system file operation.

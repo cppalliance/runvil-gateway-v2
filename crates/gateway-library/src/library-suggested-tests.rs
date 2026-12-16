@@ -98,11 +98,18 @@ fn s19_20_s2_18_s2_19_refused_places_are_never_suggested() {
             PathBuf::from(r"\\server\models"),
             scratch.join(".unsloth").join("models"),
         ],
+        links: scratch.join("links"),
         ..OtherApps::default()
     };
     let system_real = real(&system);
     let var = |name: &str| (name == "SystemRoot").then(|| OsString::from(&system_real));
-    assert!(suggested(&setup(&home, apps), &var).is_empty());
+    let found = suggested(&setup(&home, apps), &var);
+    if cfg!(windows) {
+        assert!(found.is_empty());
+    } else {
+        // SystemRoot does not mark a Unix folder as a system folder.
+        assert_eq!(found, [system_real]);
+    }
 }
 
 #[test]

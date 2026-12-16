@@ -85,7 +85,7 @@ fn s2_17_exists_writable_and_free_bytes_are_read_each_time() {
     let report = places.report(&no_system);
     assert!(report.exists);
     assert!(report.writable);
-    assert!(report.free_bytes.is_some());
+    assert_eq!(report.free_bytes.is_some(), cfg!(windows));
     // Nothing was made in it.
     assert_eq!(fs::read_dir(&hub).unwrap().count(), 0);
 }

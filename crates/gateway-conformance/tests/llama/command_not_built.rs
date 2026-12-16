@@ -39,14 +39,17 @@ fn s13_18_no_fitting_build_or_a_failed_try_ends_the_install_and_keeps_the_old_on
         no_working_folders(&home);
     };
     // Only another computer's Vulkan build is published.
+    let other_os = if cfg!(windows) { "ubuntu" } else { "win" };
     configure(
         &home,
-        &release(&format!("llama-{tag}-bin-ubuntu-vulkan-x64.zip")),
+        &release(&format!("llama-{tag}-bin-{other_os}-vulkan-x64.zip")),
     );
     let finished = install(&home, Some(&server), &["--backend", "vulkan"]);
     assert!(
         finished.stdout.contains(&format!(
-            "no vulkan build of llama.cpp is published for this computer (windows x86_64) in release {tag}"
+            "no vulkan build of llama.cpp is published for this computer ({} {}) in release {tag}",
+            std::env::consts::OS,
+            std::env::consts::ARCH
         )),
         "{}",
         finished.stdout
@@ -54,7 +57,7 @@ fn s13_18_no_fitting_build_or_a_failed_try_ends_the_install_and_keeps_the_old_on
     kept(&finished);
     assert!(fetched(&home).is_empty());
     // The fitting build fails its try.
-    let asset = format!("llama-{tag}-bin-win-vulkan-x64.zip");
+    let asset = llama::asset_name(tag, "vulkan");
     configure(&home, &release(&asset));
     let control = llama::Control {
         version_exit_code: 4,

@@ -16,7 +16,6 @@ test-support = []
 
 [dependencies]
 base64.workspace = true
-dirs.workspace = true
 flate2.workspace = true
 futures-util.workspace = true
 hyper.workspace = true
@@ -37,6 +36,13 @@ zip.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows-sys.workspace = true
+
+[target.'cfg(not(unix))'.dependencies]
+dirs.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+bolero.workspace = true
 
 [lints]
 workspace = true

@@ -31,11 +31,11 @@ fn release(tag: &str, published: &str, names: &[String]) -> Release {
     }
 }
 
-/// The Vulkan and processor build files of `tag` for Windows x64.
+/// The Vulkan and processor build files of `tag` for this platform.
 fn served(tag: &str) -> Vec<String> {
     SERVED
         .iter()
-        .map(|backend| format!("llama-{tag}-bin-win-{backend}-x64.zip"))
+        .map(|backend| llama::asset_name(tag, backend))
         .collect()
 }
 
@@ -78,10 +78,7 @@ fn s13_41_s13_4_s13_6_automatic_install_takes_newest_build_release_and_records_a
     assert_eq!(record["tag"], "b12600");
     assert_eq!(record["backend"], backend.as_str());
     assert_eq!(record["backend_choice"], "auto");
-    assert_eq!(
-        record["asset"],
-        format!("llama-b12600-bin-win-{backend}-x64.zip")
-    );
+    assert_eq!(record["asset"], llama::asset_name("b12600", &backend));
     let fetched: Vec<String> = downloads(&home)
         .iter()
         .map(|request| request.path().to_owned())
@@ -89,7 +86,8 @@ fn s13_41_s13_4_s13_6_automatic_install_takes_newest_build_release_and_records_a
     assert_eq!(
         fetched,
         [format!(
-            "{DOWNLOADS}b12600/llama-b12600-bin-win-{backend}-x64.zip"
+            "{DOWNLOADS}b12600/{}",
+            llama::asset_name("b12600", &backend)
         )]
     );
     finish(home, server, gateway);
@@ -170,22 +168,26 @@ fn cuda_card(home: &TestHome, delay_ms: u64) -> PathBuf {
 /// builds, the CUDA ones served from `cuda_zip` in the fake's folder, and
 /// their NVIDIA libraries files; the libraries file's bytes.
 fn cuda_release(home: &TestHome, cuda_zip: &str) -> Vec<u8> {
-    let libraries = llama::zip_of(&[
-        ("cudart64_12.dll", b"cuda runtime".as_slice()),
-        ("cublas64_12.dll", b"cublas".as_slice()),
-    ])
+    let entries = [
+        (CUDA_LIBRARY, b"cuda runtime".as_slice()),
+        (BLAS_LIBRARY, b"cublas".as_slice()),
+    ];
+    let libraries = if cfg!(windows) {
+        llama::zip_of(&entries)
+    } else {
+        llama::tar_gz_of(&entries)
+    }
     .unwrap();
     fs::write(github_root(home).join("cudart.zip"), &libraries).unwrap();
     let mut newest = release("b12600", "2026-11-10T00:00:00Z", &served("b12600"));
     for version in ["12.4", "13.1"] {
         newest.assets.push(Asset::new(
-            &format!("llama-b12600-bin-win-cuda-{version}-x64.zip"),
+            &llama::asset_name("b12600", &format!("cuda-{version}")),
             cuda_zip,
         ));
-        newest.assets.push(Asset::new(
-            &format!("cudart-llama-bin-win-cuda-{version}-x64.zip"),
-            "cudart.zip",
-        ));
+        newest
+            .assets
+            .push(Asset::new(&cuda_runtime(version), "cudart.zip"));
     }
     configure(
         home,
@@ -211,8 +213,25 @@ fn at(log: &str, text: &str) -> usize {
         .unwrap_or_else(|| panic!("no {text:?} in:\n{log}"))
 }
 
-const CUDA_BUILD: &str = "llama-b12600-bin-win-cuda-12.4-x64.zip";
-const CUDA_RUNTIME: &str = "cudart-llama-bin-win-cuda-12.4-x64.zip";
+const CUDA_LIBRARY: &str = if cfg!(windows) {
+    "cudart64_12.dll"
+} else {
+    "libcudart.so.12"
+};
+const BLAS_LIBRARY: &str = if cfg!(windows) {
+    "cublas64_12.dll"
+} else {
+    "libcublas.so.12"
+};
+
+fn cuda_runtime(version: &str) -> String {
+    let build = llama::asset_name("b12600", &format!("cuda-{version}"));
+    if cfg!(windows) {
+        build.replacen("llama-b12600-", "cudart-llama-", 1)
+    } else {
+        format!("cudart-{}tar.gz", build.trim_end_matches("zip"))
+    }
+}
 
 #[test]
 fn s13_5_a_failing_nvidia_smi_or_exit_code_6_means_no_nvidia_card() {
@@ -232,7 +251,8 @@ fn s13_5_a_failing_nvidia_smi_or_exit_code_6_means_no_nvidia_card() {
         assert_eq!(
             fetched,
             [format!(
-                "{DOWNLOADS}b12600/llama-b12600-bin-win-{backend}-x64.zip"
+                "{DOWNLOADS}b12600/{}",
+                llama::asset_name("b12600", &backend)
             )],
             "exit code {exit_code}"
         );
@@ -253,7 +273,7 @@ fn s13_5_an_nvidia_smi_that_runs_past_10_s_is_stopped() {
     let gateway = launch_with(&home, &server, &nvidia_smi);
     let log = wait_for_log(&home, "using llama-server at");
     let backend = chosen_for(&log, "b12600");
-    assert!(!log.contains(CUDA_RUNTIME), "{log}");
+    assert!(!log.contains(&cuda_runtime("12.4")), "{log}");
     assert_eq!(record(&home)["backend"], backend.as_str());
     assert_eq!(gpu_tool::runs(&nvidia_smi).unwrap().len(), 1);
     finish(home, server, gateway);
@@ -283,8 +303,11 @@ fn s13_17_cuda_libraries_come_before_unpacking_and_sit_beside_a_packed_program()
     assert!(log.contains("installed llama.cpp b12600 (cuda)"), "{log}");
     // S-13.16's order: both files downloaded and checked, then unpacking,
     // then trying.
-    let build = at(&log, &format!("downloading {CUDA_BUILD} ("));
-    let runtime = at(&log, &format!("downloading {CUDA_RUNTIME} ("));
+    let build = at(
+        &log,
+        &format!("downloading {} (", llama::asset_name("b12600", "cuda-12.4")),
+    );
+    let runtime = at(&log, &format!("downloading {} (", cuda_runtime("12.4")));
     let unpacking = at(&log, "unpacking");
     let trying = at(&log, "trying the new llama-server");
     assert!(
@@ -296,16 +319,11 @@ fn s13_17_cuda_libraries_come_before_unpacking_and_sit_beside_a_packed_program()
     let folder = own(&home).join("llama.cpp").join("build").join("bin");
     assert!(folder.join(llama::program_name()).is_file());
     assert_eq!(
-        fs::read(folder.join("cudart64_12.dll")).unwrap(),
+        fs::read(folder.join(CUDA_LIBRARY)).unwrap(),
         b"cuda runtime"
     );
-    assert!(folder.join("cublas64_12.dll").is_file());
-    assert!(
-        !own(&home)
-            .join("llama.cpp")
-            .join("cudart64_12.dll")
-            .exists()
-    );
+    assert!(folder.join(BLAS_LIBRARY).is_file());
+    assert!(!own(&home).join("llama.cpp").join(CUDA_LIBRARY).exists());
     finish(home, server, gateway);
 }
 
@@ -316,7 +334,10 @@ fn s13_17_s13_5_cuda_install_puts_nvidia_libraries_beside_program() {
     let libraries = cuda_release(&home, "build.zip");
     let gateway = launch_with(&home, &server, &nvidia_smi);
     let log = wait_for_log(&home, "using llama-server at");
-    let (build, runtime) = (CUDA_BUILD, CUDA_RUNTIME);
+    let (build, runtime) = (
+        llama::asset_name("b12600", "cuda-12.4"),
+        cuda_runtime("12.4"),
+    );
     assert!(
         log.contains(&format!("llama.cpp b12600 (cuda build, {build}, ")),
         "{log}"
@@ -327,10 +348,10 @@ fn s13_17_s13_5_cuda_install_puts_nvidia_libraries_beside_program() {
     let install = own(&home).join("llama.cpp");
     assert!(install.join(llama::program_name()).is_file());
     assert_eq!(
-        fs::read(install.join("cudart64_12.dll")).unwrap(),
+        fs::read(install.join(CUDA_LIBRARY)).unwrap(),
         b"cuda runtime"
     );
-    assert!(install.join("cublas64_12.dll").is_file());
+    assert!(install.join(BLAS_LIBRARY).is_file());
     let record = record(&home);
     assert_eq!(record["backend"], "cuda");
     assert_eq!(record["backend_choice"], "auto");

@@ -29,7 +29,7 @@ pub(super) fn with_newer(home: &TestHome, asset: impl Fn(&mut Asset)) {
         SERVED
             .iter()
             .map(|backend| {
-                let name = format!("llama-{tag}-bin-win-{backend}-x64.zip");
+                let name = llama::asset_name(tag, backend);
                 let mut file = Asset::new(&name, "build.zip");
                 if adjust {
                     asset(&mut file);
@@ -129,7 +129,7 @@ fn s13_25_s13_1_s13_19_s13_20_s13_23_update_unloads_installs_and_says_reload() {
     // An old record, without a remembered choice, of the processor build:
     // it counts as a choice of that build (S-13.20).
     let old = json!({
-        "tag": TAG, "backend": "cpu", "asset": format!("llama-{TAG}-bin-win-cpu-x64.zip"),
+        "tag": TAG, "backend": "cpu", "asset": llama::asset_name(TAG, "cpu"),
         "sha256": "0".repeat(64), "size_bytes": 1, "binary": llama::program_name(),
         "installed_at": "2026-11-18T08:28:45Z",
     });

@@ -9,9 +9,11 @@ use gateway_fakes::hf::HfConfig;
 use gateway_fakes::rule::Rule;
 use serde_json::{Value, json};
 
+#[cfg(windows)]
+use super::tests::models_dir;
 use super::tests::{
-    MODEL, OWNER_TOKEN, PLAIN, REPO, finish, models_dir, page, refusal, repo_dir, requests_ending,
-    rows, setup, start, wait_ended,
+    MODEL, OWNER_TOKEN, PLAIN, REPO, finish, page, refusal, repo_dir, requests_ending, rows, setup,
+    start, wait_ended,
 };
 
 #[test]
@@ -198,6 +200,7 @@ fn s18_15_s18_19_s17_3_jobs_that_fail_say_why_and_the_gateway_goes_on() {
 }
 
 #[test]
+#[cfg(windows)]
 fn s18_20_s3_10_too_little_free_space_fails_before_anything_is_fetched() {
     // A listed size far beyond any drive.
     let huge = 900_000_000_000_000_000_u64;

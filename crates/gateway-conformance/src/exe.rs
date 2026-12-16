@@ -1,6 +1,7 @@
 //! Finding an up-to-date `runvil-gateway` executable.
 //!
-//! The first time a test process asks, the harness runs `cargo build` for
+//! Test-runner executable paths are used when supplied. Otherwise, the
+//! first time a test process asks, the test support builds
 //! the executable (the `dev` profile, the one with debug assertions) and
 //! takes its path from Cargo's own report, so the executable is never stale
 //! or missing and no folder layout is guessed, whether the tests run under
@@ -9,6 +10,7 @@
 //! started with a home folder outside the temporary folder, it must refuse
 //! with a `test safeguard` message. An executable without it is never used.
 
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Mutex, OnceLock, PoisonError};
@@ -61,6 +63,7 @@ fn json_string(message: &str, field: &str) -> Option<String> {
 }
 
 /// The path in a Cargo JSON message's `"executable":"..."` field, if any.
+#[cfg(test)]
 fn executable_in(message: &str) -> Option<PathBuf> {
     json_string(message, "executable").map(PathBuf::from)
 }
@@ -80,12 +83,58 @@ fn build_failure(bin: &str, stdout: &str, stderr: &str) -> String {
     )
 }
 
-/// Builds the program `bin` of the package `package` and returns the path
-/// Cargo reports for it.
+/// Accepts only an existing absolute path advertised by the test runner.
+fn runner_executable(path: OsString, bin: &str) -> Result<PathBuf, HarnessError> {
+    let path = PathBuf::from(path);
+    if path.is_absolute() && path.is_file() {
+        Ok(path)
+    } else {
+        Err(HarnessError::Executable(format!(
+            "test runner reported {bin} at {}; required an existing absolute executable path",
+            path.display()
+        )))
+    }
+}
+
+/// Selects only the requested binary from a workspace build's artifacts.
+fn binary_artifact(message: &str, bin: &str) -> Option<PathBuf> {
+    let value: serde_json::Value = serde_json::from_str(message).ok()?;
+    if value["reason"] != "compiler-artifact"
+        || value["target"]["name"] != bin
+        || !value["target"]["kind"]
+            .as_array()?
+            .iter()
+            .any(|kind| kind == "bin")
+        || value["profile"]["test"] != false
+    {
+        return None;
+    }
+    value["executable"].as_str().map(PathBuf::from)
+}
+
+/// Uses the runner's built binary when available. Under nextest, fallback
+/// compilation uses its whole-workspace test feature selection, so parallel
+/// test processes do not alternate incompatible dependency feature sets.
 fn build(package: &str, bin: &str) -> Result<PathBuf, HarnessError> {
-    let output = Command::new(env!("CARGO"))
-        .args(["build", "--locked", "--quiet", "--package", package])
-        .args(["--bin", bin, "--message-format", "json"])
+    for prefix in ["NEXTEST_BIN_EXE_", "CARGO_BIN_EXE_"] {
+        if let Some(path) = std::env::var_os(format!("{prefix}{bin}")) {
+            return runner_executable(path, bin);
+        }
+    }
+    let mut command = Command::new(env!("CARGO"));
+    if std::env::var_os("NEXTEST").is_some() {
+        command.args([
+            "test",
+            "--no-run",
+            "--locked",
+            "--workspace",
+            "--all-features",
+        ]);
+    } else {
+        command.args(["build", "--locked", "--package", package, "--bin", bin]);
+    }
+    let output = command
+        .args(["--quiet", "--message-format", "json"])
         .current_dir(workspace_root())
         .stdin(Stdio::null())
         .output()
@@ -98,13 +147,12 @@ fn build(package: &str, bin: &str) -> Result<PathBuf, HarnessError> {
         )));
     }
     let messages = String::from_utf8_lossy(&output.stdout);
-    let exe = messages.lines().filter_map(executable_in).next_back();
-    match exe {
-        Some(exe) if exe.is_file() => Ok(exe),
-        Some(exe) => Err(HarnessError::Executable(format!(
-            "cargo build reported {}, which is missing",
-            exe.display()
-        ))),
+    match messages
+        .lines()
+        .filter_map(|line| binary_artifact(line, bin))
+        .next_back()
+    {
+        Some(path) => runner_executable(path.into_os_string(), bin),
         None => Err(HarnessError::Executable(format!(
             "cargo build did not report where {bin} is"
         ))),
@@ -185,7 +233,34 @@ pub fn fake_exe(bin: &str) -> Result<PathBuf, HarnessError> {
 mod tests {
     use std::path::PathBuf;
 
-    use super::{build_failure, executable_in};
+    use super::{binary_artifact, build_failure, executable_in, runner_executable};
+
+    #[test]
+    fn workspace_artifacts_select_only_the_requested_non_test_binary() {
+        let mut artifact = serde_json::json!({
+            "reason": "compiler-artifact", "target": {"name": "runvil-gateway", "kind": ["bin"]},
+            "profile": {"test": false}, "executable": "/build/runvil-gateway"
+        });
+        assert_eq!(
+            binary_artifact(&artifact.to_string(), "runvil-gateway"),
+            Some(PathBuf::from("/build/runvil-gateway"))
+        );
+        assert!(binary_artifact(&artifact.to_string(), "fake-hf").is_none());
+        artifact["profile"]["test"] = serde_json::json!(true);
+        assert!(binary_artifact(&artifact.to_string(), "runvil-gateway").is_none());
+        assert!(binary_artifact("not JSON", "runvil-gateway").is_none());
+    }
+
+    #[test]
+    fn runner_paths_must_be_absolute_files() {
+        let executable = std::env::current_exe().unwrap();
+        assert_eq!(
+            runner_executable(executable.clone().into_os_string(), "test").unwrap(),
+            executable
+        );
+        assert!(runner_executable("relative-binary".into(), "test").is_err());
+        assert!(runner_executable(std::env::temp_dir().into_os_string(), "test").is_err());
+    }
 
     #[test]
     fn executable_paths_are_read_from_cargo_messages() {

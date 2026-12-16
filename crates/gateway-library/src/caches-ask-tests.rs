@@ -15,22 +15,23 @@ use std::sync::Arc;
 use std::sync::Mutex;
 #[test]
 fn s19_48_pip_and_npm_asked_with_a_stand_in() {
+    let scratch = Scratch::new("cache-program-answers");
+    let pip = scratch.join("pip-cache");
+    let npm = scratch.join("npm-cache");
+    let expected = Asked {
+        pip: Some(pip.clone()),
+        npm: Some(npm.clone()),
+    };
     let questions = Arc::new(Mutex::new(Vec::new()));
     let heard = Arc::clone(&questions);
     let ask: Ask = Arc::new(move |program: Program| {
         heard.lock().unwrap().push((program.name(), program.args()));
         match program {
-            Program::Pip => Some("C:\\Users\\me\\AppData\\Local\\pip\\cache\r\n".to_owned()),
-            Program::Npm => Some("  C:\\npm-cache  \nnpm warn something\n".to_owned()),
+            Program::Pip => Some(format!("{}\r\n", pip.display())),
+            Program::Npm => Some(format!("  {}  \nnpm warn something\n", npm.display())),
         }
     });
-    assert_eq!(
-        both(&ask),
-        Asked {
-            pip: Some(PathBuf::from(r"C:\Users\me\AppData\Local\pip\cache")),
-            npm: Some(PathBuf::from(r"C:\npm-cache")),
-        }
-    );
+    assert_eq!(both(&ask), expected);
     let mut asked = questions.lock().unwrap().clone();
     asked.sort_unstable();
     assert_eq!(

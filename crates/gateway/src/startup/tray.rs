@@ -8,6 +8,7 @@
 use crate::progress::Progress;
 use crate::startup::cli::Launch;
 use crate::startup::places::Places;
+#[cfg(any(windows, test))]
 use crate::startup::registry;
 use crate::startup::registry::Registry;
 use crate::startup::stop::Stop;
@@ -31,6 +32,7 @@ pub(in crate::startup) const WORKSHOP_PROGRAM: &str = if cfg!(windows) {
 
 /// Where the Gateway stands, for the status line.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg(any(windows, test))]
 pub(in crate::startup) enum Phase {
     /// Serving, with its start-up work still running (S-1.1 steps 6 to 8).
     Starting,
@@ -41,6 +43,7 @@ pub(in crate::startup) enum Phase {
 }
 
 /// The status line's text: the progress text while busy.
+#[cfg(any(windows, test))]
 pub(in crate::startup) fn status_line(phase: Phase, progress: &Summary) -> String {
     let busy = progress.busy && !progress.text.is_empty();
     match phase {
@@ -53,6 +56,7 @@ pub(in crate::startup) fn status_line(phase: Phase, progress: &Summary) -> Strin
 
 /// A menu item the owner can choose.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg(any(windows, test))]
 pub(in crate::startup) enum Choice {
     /// Start Workshop.
     Workshop,
@@ -64,6 +68,7 @@ pub(in crate::startup) enum Choice {
     Quit,
 }
 
+#[cfg(any(windows, test))]
 impl Choice {
     /// Every choice.
     const ALL: [Self; 4] = [
@@ -91,6 +96,7 @@ impl Choice {
 
 /// One line of the menu.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg(any(windows, test))]
 pub(in crate::startup) enum Entry {
     /// The disabled status line.
     Status(String),
@@ -126,6 +132,7 @@ pub(in crate::startup) enum Entry {
 /// while `serving` (its page is not served once serving stopped,
 /// OVERNIGHT-DECISIONS.md 126) and Launch at Login ticked when `login` (the
 /// login entry is there, C-3.10).
+#[cfg(any(windows, test))]
 pub(in crate::startup) fn layout(
     status: String,
     reason: Option<String>,
@@ -175,6 +182,7 @@ pub(in crate::startup) const fn shows_tray(launch: Launch) -> bool {
 }
 
 /// What the menu's items do.
+#[cfg(any(windows, test))]
 pub(in crate::startup) trait Actions {
     /// Starts Workshop.
     fn workshop(&self);
@@ -187,6 +195,7 @@ pub(in crate::startup) trait Actions {
 }
 
 /// Does what `choice` asks with `actions`.
+#[cfg(any(windows, test))]
 pub(in crate::startup) fn react(choice: Choice, actions: &dyn Actions) {
     match choice {
         Choice::Workshop => actions.workshop(),
@@ -197,6 +206,13 @@ pub(in crate::startup) fn react(choice: Choice, actions: &dyn Actions) {
 }
 
 /// The Gateway's own actions.
+#[cfg_attr(
+    all(not(windows), not(test)),
+    expect(
+        dead_code,
+        reason = "headless platforms retain the action context but have no tray menu"
+    )
+)]
 pub(in crate::startup) struct Gateway {
     /// The stop every way of stopping asks.
     pub(in crate::startup) stop: Stop,
@@ -213,6 +229,7 @@ pub(in crate::startup) struct Gateway {
     pub(in crate::startup) program: Option<PathBuf>,
 }
 
+#[cfg(any(windows, test))]
 impl Gateway {
     /// Whether the login entry is there now: the tick.
     pub(in crate::startup) fn launches_at_login(&self) -> bool {
@@ -220,6 +237,7 @@ impl Gateway {
     }
 }
 
+#[cfg(any(windows, test))]
 impl Actions for Gateway {
     fn workshop(&self) {
         let Some(program) = &self.workshop else {
@@ -263,6 +281,10 @@ impl Actions for Gateway {
 /// What the status line reads, shared with the tray's thread.
 #[derive(Debug, Clone)]
 pub(in crate::startup) struct Feed {
+    #[cfg_attr(
+        all(not(windows), not(test)),
+        expect(dead_code, reason = "headless platforms have no tray status line")
+    )]
     progress: watch::Receiver<Summary>,
     starting: Arc<AtomicBool>,
     /// Why serving stopped, once it did.
@@ -288,6 +310,7 @@ impl Feed {
 
     /// Why serving stopped, for the line under the status line;
     /// `None` while it serves.
+    #[cfg(any(windows, test))]
     pub(in crate::startup) fn reason(&self) -> Option<String> {
         self.stopped.get().cloned()
     }
@@ -300,12 +323,14 @@ impl Feed {
 
     /// Whether the Gateway still serves (it has not stopped by itself), so
     /// the Settings page can be opened.
+    #[cfg(any(windows, test))]
     pub(in crate::startup) fn serving(&self) -> bool {
         self.stopped.get().is_none()
     }
 
     /// The status line now. A stop under way leaves it as it was (C-3.9
     /// has no line for it).
+    #[cfg(any(windows, test))]
     pub(in crate::startup) fn line(&self) -> String {
         let phase = if self.stopped.get().is_some() {
             Phase::Stopped
@@ -453,32 +478,20 @@ fn stand_in(feed: &Feed) {
 }
 
 /// How often the loop looks at the menu, the status line and the stop.
-#[cfg_attr(
-    not(windows),
-    expect(dead_code, reason = "the tray is built only for Windows")
-)]
+#[cfg(windows)]
 const TICK: std::time::Duration = std::time::Duration::from_millis(100);
 
 /// The icon's picture: 32 by 32 RGBA pixels.
-#[cfg_attr(
-    not(windows),
-    expect(dead_code, reason = "the tray is built only for Windows")
-)]
+#[cfg(any(windows, test))]
 const PICTURE: &[u8; 32 * 32 * 4] = include_bytes!("runvil-icon-32.rgba");
 
 /// The tooltip shown over the icon.
-#[cfg_attr(
-    not(windows),
-    expect(dead_code, reason = "the tray is built only for Windows")
-)]
+#[cfg(windows)]
 const TOOLTIP: &str = "Runvil Gateway";
 
 /// `text` as a Windows menu shows it as written: `&` marks a shortcut
 /// letter there, so it is doubled, and a tab would start a shortcut column.
-#[cfg_attr(
-    not(windows),
-    expect(dead_code, reason = "the tray is built only for Windows")
-)]
+#[cfg(any(windows, test))]
 fn menu_text(text: &str) -> String {
     text.replace('&', "&&").replace('\t', " ")
 }
