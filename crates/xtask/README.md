@@ -1,5 +1,11 @@
 # xtask
 
+`cargo xtask test-enhanced` runs the focused runner checks, parser properties,
+exhaustive delimiter verification, session cleanup regressions, and Loom,
+sequentially. It requires Python 3.9 or later. Arguments select focused
+checks, for example `--loom`, `--filter formal_`, or `--list`; see the
+[testing guide](../gateway/TESTING.md). It supplements the workspace checks.
+
 The workspace's architecture checks (R-20), run as ordinary tests with
 `cargo test -p xtask`; `cargo xtask tidy` prints the same report. The checks:
 every crate inherits the workspace lints; only crates on an allowlist
