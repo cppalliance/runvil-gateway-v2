@@ -68,7 +68,7 @@ pub(crate) enum StartError {
         path: PathBuf,
         /// Why.
         #[source]
-        source: PlatformError,
+        source: Box<PlatformError>,
     },
     /// The async runtime could not start.
     #[error("cannot start the async runtime")]
@@ -132,7 +132,7 @@ pub(crate) fn claim(places: &Places) -> Result<InstanceLock, StartError> {
         .and_then(|()| {
             take_instance_lock(&places.instance_lock).map_err(|source| StartError::Lock {
                 path: places.instance_lock.clone(),
-                source,
+                source: Box::new(source),
             })
         })
 }

@@ -279,8 +279,10 @@ fn a_network_or_device_llama_server_path_is_a_problem() {
             "{path}: {message}"
         );
     }
-    assert!(!super::is_network_path(r"C:\llama\llama-server.exe"));
-    assert!(!super::is_network_path(r"\llama\x"));
+    assert!(!gateway_platform::PathPolicy::is_network_path(
+        r"C:\llama\llama-server.exe"
+    ));
+    assert!(!gateway_platform::PathPolicy::is_network_path(r"\llama\x"));
 }
 
 #[test]

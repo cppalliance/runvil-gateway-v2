@@ -231,8 +231,12 @@ fn s1_20_s1_24_the_stop_sequence_waits_for_a_model_server_start_under_way() {
     let loading = std::thread::spawn({
         let (models, record, logs) = (models.clone(), record.clone(), scratch.join("logs"));
         move || {
-            let (ports, progress, options) =
-                (Ports::default(), Progress::new(), LoadOptions::default());
+            let (ports, progress, options, secrets) = (
+                Ports::default(),
+                Progress::new(),
+                LoadOptions::default(),
+                gateway_platform::Secrets::default(),
+            );
             let task = progress.begin("Starting m");
             let launch = LaunchSpec::new(
                 Path::new("ping"),
@@ -241,7 +245,7 @@ fn s1_20_s1_24_the_stop_sequence_waits_for_a_model_server_start_under_way() {
                 &options,
                 None,
                 &logs,
-                &gateway_platform::Secrets::default(),
+                &secrets,
                 &ports,
                 Limits {
                     stall: Duration::from_secs(30),
