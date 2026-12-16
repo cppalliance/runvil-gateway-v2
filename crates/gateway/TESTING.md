@@ -238,10 +238,11 @@ create those synthetic folders. Windows path-syntax checks remain explicit.
 This checkpoint is not a green workspace result: remaining conformance and
 swap-installer failures still need work, including Linux child-process
 cleanup after abrupt Gateway termination. Dependency checks pass after the
-Serde patch updates; documentation, structural, and web checks are pending.
+Serde patch updates; documentation and web checks are pending.
 
-The private `gateway-spec` checkout is unavailable. Upstream's existing
-standalone ID checks can run, but validation against the full specification
-at pinned commit `04416499b7f6c456f69795b493c2fc24b1677ab3` remains unverified.
-The draft PR is expected to need review updates once that checkout is
-available. Browser and real-model tests are not part of this verification.
+All 149 structural tests pass with a clean sibling checkout of
+[cppalliance/gateway-spec](https://github.com/cppalliance/gateway-spec) at the
+pinned commit `04416499b7f6c456f69795b493c2fc24b1677ab3`. This includes the
+full spec-ID comparison, rather than only the standalone checks; it verifies
+ID accounting, not complete behavioral conformance. Browser and real-model
+tests are not part of this verification.

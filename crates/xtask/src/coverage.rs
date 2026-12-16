@@ -235,7 +235,7 @@ pub(crate) fn spec_dir(root: &Path) -> Result<std::path::PathBuf, String> {
         Ok(dir)
     } else {
         Err(format!(
-            "the spec checkout is missing: no SPEC.md in {}. The ID check reads the IDs from it; clone cprevatte/gateway-spec there",
+            "the spec checkout is missing: no SPEC.md in {}. The ID check reads the IDs from it; clone cppalliance/gateway-spec there",
             dir.display()
         ))
     }

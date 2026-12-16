@@ -27,6 +27,12 @@ off only when the ID is fully built (the owner's rule). `cargo xtask init-not-ye
 first list and refuses to replace it. It checks the code; it does not build or
 run the Gateway.
 
+The specification is available at
+[cppalliance/gateway-spec](https://github.com/cppalliance/gateway-spec).
+Clone it into `../gateway-spec` and check out the commit recorded in
+`not-yet-built.txt` to enable the full spec-ID comparison. The checkout must
+be clean. Without it, only the standalone test-ID and list checks run.
+
 `cargo xtask harness-tests` runs the Harness client's own tests unchanged
 (COMPATIBILITY C-17.1, layer 1): after checking that at least 5 GiB are free
 in the temporary folder, it makes a folder there, fetches `runvil-harness` at
