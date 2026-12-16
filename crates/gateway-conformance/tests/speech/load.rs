@@ -166,7 +166,7 @@ fn library_name() -> &'static str {
 #[cfg(windows)]
 #[test]
 fn s23_4_auto_asks_for_the_cuda_zip_when_the_card_suits_and_cpu_does_not() {
-    use gateway_conformance::exe::fake_exe;
+    use gateway_conformance::fake_exe;
     use gateway_fakes::gpu_tool::{self, Answer, ToolConfig};
 
     for (backend, build, gpu) in [
