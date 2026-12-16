@@ -174,8 +174,8 @@ fn start_github(home: &TestHome) -> FakeServer {
         releases: vec![Release {
             tag_name: "b12503".to_owned(),
             assets: vec![
-                Asset::new("llama-b12503-bin-win-vulkan-x64.zip", "build.zip"),
-                Asset::new("llama-b12503-bin-win-cpu-x64.zip", "build.zip"),
+                Asset::new(&llama::asset_name("b12503", "vulkan"), "build.zip"),
+                Asset::new(&llama::asset_name("b12503", "cpu"), "build.zip"),
             ],
             ..Release::default()
         }],

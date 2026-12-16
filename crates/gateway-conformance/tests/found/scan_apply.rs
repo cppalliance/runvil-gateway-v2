@@ -148,9 +148,8 @@ fn s19_15_stage_and_apply_a_scan_folder_without_restart() {
     assert_eq!(folders[0]["models"].as_array().unwrap().len(), 1);
     assert_eq!(folders[1]["source"], "command_line");
     // The value in effect: the new folder, then the `--scan-dir` one.
-    let same = |shown: &Value, folder: &Path| {
-        shown.as_str().unwrap().replace('/', "\\").to_lowercase() == text(folder).to_lowercase()
-    };
+    let same =
+        |shown: &Value, folder: &Path| super::tests::same_path(shown.as_str().unwrap(), folder);
     let value = &settings["value"];
     assert_eq!(value.as_array().unwrap().len(), 2, "{settings}");
     assert_eq!(value[0]["subfolders"], true, "{settings}");

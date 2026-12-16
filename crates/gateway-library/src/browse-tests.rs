@@ -62,12 +62,16 @@ fn s19_22_each_check_in_order_with_status_and_code() {
     fake.push_fixed('Z', r"\Device\LanmanRedirector\;Z:01\server\share", r"Z:\");
     let setup = setup(&home, fake);
     let under = |path: &str| text(&home.join(path));
+    #[cfg(windows)]
     let network = Refusal::Network;
     let private = home.join(".unsloth").join("x");
     let cases: Vec<(String, Refusal)> = vec![
+        #[cfg(windows)]
         (r"\\server\share".to_owned(), network.clone()),
         // Step 1 before step 2.
+        #[cfg(windows)]
         ("//server/.unsloth".to_owned(), network.clone()),
+        #[cfg(windows)]
         (r"\??\C:\x".to_owned(), network.clone()),
         #[cfg(windows)]
         (r"Z:\models".to_owned(), network.clone()),
@@ -78,23 +82,16 @@ fn s19_22_each_check_in_order_with_status_and_code() {
         (text(&outside), Refusal::NotAllowed),
         // Step 3 before step 6, step 6 before step 8.
         (
-            under(".aws/missing"),
-            Refusal::Missing(under(".aws/missing")),
+            text(&home.join(".aws").join("missing")),
+            Refusal::Missing(text(&home.join(".aws").join("missing"))),
         ),
         (under(".aws"), Refusal::Credential),
-        (under(".aws/f"), Refusal::Credential),
+        (text(&home.join(".aws").join("f")), Refusal::Credential),
         #[cfg(windows)]
         (under("sys"), Refusal::System),
         (under("file.gguf"), Refusal::NotFolder(under("file.gguf"))),
     ];
     for (asked, expected) in cases {
-        let asked = asked.replace('/', std::path::MAIN_SEPARATOR_STR);
-        let expected = match expected {
-            Refusal::Missing(name) => {
-                Refusal::Missing(name.replace('/', std::path::MAIN_SEPARATOR_STR))
-            }
-            other => other,
-        };
         assert_eq!(look(&setup, &asked, &var).err(), Some(expected), "{asked}");
     }
     #[cfg(not(windows))]

@@ -164,12 +164,7 @@ fn release(tag: &str, published: &str) -> Release {
         published_at: published.to_owned(),
         assets: SERVED
             .iter()
-            .map(|backend| {
-                Asset::new(
-                    &format!("llama-{tag}-bin-win-{backend}-x64.zip"),
-                    "build.zip",
-                )
-            })
+            .map(|backend| Asset::new(&llama::asset_name(tag, backend), "build.zip"))
             .collect(),
         ..Release::default()
     }
@@ -375,7 +370,9 @@ fn s13_19_remembered_choice_kept_unavailable_one_marked() {
     let out = &finished.stdout;
     assert!(
         out.contains(&format!(
-            "no vulkan build of llama.cpp is published for this computer (windows x86_64) in release {TAG}"
+            "no vulkan build of llama.cpp is published for this computer ({} {}) in release {TAG}",
+            std::env::consts::OS,
+            std::env::consts::ARCH
         )),
         "{out}"
     );

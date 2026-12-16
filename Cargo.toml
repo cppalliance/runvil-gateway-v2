@@ -51,9 +51,9 @@ subtle = { version = "2.6.1", default-features = false }
 # MIT OR Apache-2.0. RFC 3339 timestamps.
 time = { version = "0.3.55", default-features = false, features = ["std", "formatting", "parsing"] }
 # MIT OR Apache-2.0. Serialization traits and derives.
-serde = { version = "1.0.229", features = ["derive"] }
+serde = { version = "1.0.230", features = ["derive"] }
 # MIT OR Apache-2.0. JSON parser and serializer.
-serde_json = "1.0.154"
+serde_json = "1.0.157"
 # MIT. JSON Schema 2020-12 generation for OpenAPI and `config.schema.json` (pinned for deterministic schema output).
 schemars = { version = "=1.2.3", default-features = false, features = ["derive", "std"] }
 # MIT OR Apache-2.0. SHA-256 digests.

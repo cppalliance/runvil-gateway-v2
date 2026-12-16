@@ -153,7 +153,15 @@ async fn s9_7_a_settings_model_once_downloaded_is_listed_once() {
     );
     let (library, _) = library(
         &models_dir,
-        vec![entry("Qwen3-4B", "qwen/qwen3-4b-gguf:q4_k_m", None)],
+        vec![entry(
+            "Qwen3-4B",
+            if cfg!(windows) {
+                "qwen/qwen3-4b-gguf:q4_k_m"
+            } else {
+                "Qwen/Qwen3-4B-GGUF:Q4_K_M"
+            },
+            None,
+        )],
     );
     let listed = rows(&library, true).await;
     assert_eq!(listed.len(), 1, "{listed:?}");

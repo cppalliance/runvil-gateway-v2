@@ -7,6 +7,7 @@ use gateway_conformance::http::{RawResponse, request};
 use gateway_conformance::{GatewayCommand, RunningGateway, TestHome};
 use gateway_fakes::FakeServer;
 use gateway_fakes::github::{Asset, GithubConfig, Release};
+use gateway_fakes::llama;
 use gateway_fakes::rule::Rule;
 use serde_json::{Value, json};
 
@@ -32,7 +33,7 @@ fn release(tag: &str, body: &str) -> Release {
 fn build(tag: &str, body: &str, published_at: &str) -> Release {
     Release {
         assets: vec![Asset {
-            name: format!("llama-{tag}-bin-win-cpu-x64.zip"),
+            name: llama::asset_name(tag, "cpu"),
             ..Asset::default()
         }],
         published_at: published_at.to_owned(),

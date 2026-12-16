@@ -181,13 +181,16 @@ fn s19_16_s1_5_each_disk_step_in_order_with_its_message() {
         checked_on_disk(" ", &missing, none).map_err(|error| error.to_string()),
         Err("Path cannot be empty".to_owned())
     );
-    let network = checked_on_disk(r"\\server\share", Path::new(r"\\server\share"), none);
-    assert!(
-        network
-            .unwrap_err()
-            .to_string()
-            .starts_with("A network or device path")
-    );
+    #[cfg(windows)]
+    {
+        let network = checked_on_disk(r"\\server\share", Path::new(r"\\server\share"), none);
+        assert!(
+            network
+                .unwrap_err()
+                .to_string()
+                .starts_with("A network or device path")
+        );
+    }
     let private = scratch.join(".unsloth");
     let refused = checked_on_disk(&text(&private), &private, none)
         .unwrap_err()
@@ -312,13 +315,16 @@ fn unused_drive() -> Option<char> {
 fn s19_16_s2_18_a_link_into_a_private_folder_or_another_computer_is_refused() {
     let scratch = Scratch::new("scan-link-refused");
     let none = |_: &str| None;
-    let network = checked_on_disk(r"\\server\x", Path::new(r"\\server\x"), none);
-    assert!(
-        network
-            .unwrap_err()
-            .to_string()
-            .starts_with("A network or device path")
-    );
+    #[cfg(windows)]
+    {
+        let network = checked_on_disk(r"\\server\x", Path::new(r"\\server\x"), none);
+        assert!(
+            network
+                .unwrap_err()
+                .to_string()
+                .starts_with("A network or device path")
+        );
+    }
     // A link whose stored target leads into another app's private folder:
     // judged from its text; the target is never made.
     let link = scratch.join("link");

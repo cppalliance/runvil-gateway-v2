@@ -98,6 +98,7 @@ fn s19_20_s2_18_s2_19_refused_places_are_never_suggested() {
             PathBuf::from(r"\\server\models"),
             scratch.join(".unsloth").join("models"),
         ],
+        links: scratch.join("links"),
         ..OtherApps::default()
     };
     let system_real = real(&system);

@@ -9,6 +9,7 @@ use gateway_conformance::discovery::{Discovery, settings_path, start_live};
 use gateway_conformance::http::{post, request};
 use gateway_conformance::{GatewayCommand, NO_HF, TestHome};
 use gateway_fakes::github::{Asset, GithubConfig, Release};
+use gateway_fakes::llama;
 use gateway_fakes::rule::Rule;
 use serde_json::{Value, json};
 
@@ -85,12 +86,7 @@ fn s13_26_s13_24_s13_22_s13_23_s13_7_reports_installed_latest_size_and_an_idle_j
                 tag_name: newer.to_owned(),
                 assets: SERVED
                     .iter()
-                    .map(|backend| {
-                        Asset::new(
-                            &format!("llama-{newer}-bin-win-{backend}-x64.zip"),
-                            "build.zip",
-                        )
-                    })
+                    .map(|backend| Asset::new(&llama::asset_name(newer, backend), "build.zip"))
                     .collect(),
                 ..Release::default()
             }],

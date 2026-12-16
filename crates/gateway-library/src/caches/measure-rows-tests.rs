@@ -1,4 +1,4 @@
-//! The rows are worked out from text only: the home folder below is never
+//! The rows are worked out from paths only: the home folder below is never
 //! looked at, and "is it a folder" is a stand-in.
 
 use super::Env;
@@ -13,14 +13,12 @@ use std::path::Path;
 use std::path::PathBuf;
 /// Native absolute fixture paths keep OS-policy cases independent of path syntax.
 /// No files are created or read by this test module.
-fn fixture_path(path: &str) -> PathBuf {
-    std::env::temp_dir()
-        .join("gateway-cache-row-fixtures")
-        .join(path.replace(":/", "/"))
+fn fixture_root() -> PathBuf {
+    std::env::temp_dir().join("gateway-cache-row-fixtures")
 }
 
 fn home() -> PathBuf {
-    fixture_path(r"C:/Users/me")
+    fixture_root().join("home")
 }
 
 fn own(home: &Path) -> Own {
@@ -39,7 +37,7 @@ fn own(home: &Path) -> Own {
 /// `asked`, `existing` the only folders there, `earlier` cache locations.
 fn rows_with(
     os: Os,
-    vars: &[(&str, &str)],
+    vars: &[(&str, OsString)],
     asked: &Asked,
     existing: &[PathBuf],
     earlier: &[PathBuf],
@@ -49,20 +47,14 @@ fn rows_with(
     let var = |name: &str| {
         vars.iter()
             .find(|(key, _)| key.eq_ignore_ascii_case(name))
-            .map(|(_, value)| {
-                if value.get(1..3) == Some(":/") {
-                    fixture_path(value).into_os_string()
-                } else {
-                    OsString::from(value)
-                }
-            })
+            .map(|(_, value)| value.clone())
     };
     let hf_cache = var("HF_HUB_CACHE")
         .map(PathBuf::from)
         .or_else(|| var("HF_HOME").map(|hf_home| PathBuf::from(hf_home).join("hub")))
         .unwrap_or_else(|| home.join(".cache").join("huggingface").join("hub"));
     let is_folder = |path: &Path| existing.iter().any(|folder| folder == path);
-    let temp = fixture_path(r"C:/Temp");
+    let temp = fixture_root().join("temp");
     let env = Env {
         var: &var,
         home: &home,
@@ -88,6 +80,7 @@ fn folders<'a>(rows: &'a [Row], key: &str) -> &'a [PathBuf] {
     reason = "the table lists every row's folders, one entry each"
 )]
 fn s19_33_each_row_from_its_variable_else_usual_folder() {
+    let root = fixture_root();
     let h = home();
     let local = h.join("AppData").join("Local");
     let hf = h.join(".cache").join("huggingface");
@@ -99,14 +92,14 @@ fn s19_33_each_row_from_its_variable_else_usual_folder() {
             "packages",
             false,
             Owner::Other,
-            vec![local.join(r"uv/Cache")],
+            vec![local.join("uv").join("Cache")],
         ),
         (
             "pip",
             "packages",
             false,
             Owner::Other,
-            vec![local.join(r"pip/Cache")],
+            vec![local.join("pip").join("Cache")],
         ),
         (
             "npm",
@@ -114,8 +107,8 @@ fn s19_33_each_row_from_its_variable_else_usual_folder() {
             false,
             Owner::Other,
             vec![
-                local.join(r"npm-cache/_cacache"),
-                local.join(r"npm-cache/_npx"),
+                local.join("npm-cache").join("_cacache"),
+                local.join("npm-cache").join("_npx"),
             ],
         ),
         (
@@ -123,42 +116,52 @@ fn s19_33_each_row_from_its_variable_else_usual_folder() {
             "packages",
             false,
             Owner::Other,
-            vec![h.join(r".bun/install/cache")],
+            vec![h.join(".bun").join("install").join("cache")],
         ),
         (
             "torch_inductor",
             "compile",
             false,
             Owner::Other,
-            vec![fixture_path(r"C:/Temp/torchinductor_unknown_user")],
+            vec![root.join("temp").join("torchinductor_unknown_user")],
         ),
         (
             "torch_extensions",
             "compile",
             false,
             Owner::Other,
-            vec![local.join(r"torch_extensions/torch_extensions/Cache")],
+            vec![
+                local
+                    .join("torch_extensions")
+                    .join("torch_extensions")
+                    .join("Cache"),
+            ],
         ),
         (
             "triton",
             "compile",
             false,
             Owner::Other,
-            vec![h.join(r".triton/cache")],
+            vec![h.join(".triton").join("cache")],
         ),
         (
             "cuda",
             "compile",
             false,
             Owner::Other,
-            vec![h.join(r"AppData/Roaming/NVIDIA/ComputeCache")],
+            vec![
+                h.join("AppData")
+                    .join("Roaming")
+                    .join("NVIDIA")
+                    .join("ComputeCache"),
+            ],
         ),
         (
             "numba",
             "compile",
             false,
             Owner::Other,
-            vec![local.join(r"numba/Cache")],
+            vec![local.join("numba").join("Cache")],
         ),
         (
             "matplotlib",
@@ -172,7 +175,7 @@ fn s19_33_each_row_from_its_variable_else_usual_folder() {
             "compile",
             false,
             Owner::Other,
-            vec![h.join(r".cache/vllm")],
+            vec![h.join(".cache").join("vllm")],
         ),
         (
             "hf_xet",
@@ -246,48 +249,52 @@ fn s19_33_each_row_from_its_variable_else_usual_folder() {
     assert_eq!(found, expected);
 
     // Every variable set (blank ones do not count).
+    let cache = root.join("cache");
     let set = [
-        ("UV_CACHE_DIR", r"D:/c/uv"),
-        ("PIP_CACHE_DIR", r"D:/c/pip"),
-        ("npm_config_cache", r"D:/c/npm"),
-        ("BUN_INSTALL_CACHE_DIR", r"D:/c/bun"),
-        ("TORCHINDUCTOR_CACHE_DIR", r"D:/c/inductor"),
-        ("TORCH_EXTENSIONS_DIR", r"D:/c/ext"),
-        ("TRITON_CACHE_DIR", r"D:/c/triton"),
-        ("CUDA_CACHE_PATH", r"D:/c/cuda"),
-        ("NUMBA_CACHE_DIR", r"D:/c/numba"),
-        ("MPLCONFIGDIR", r"D:/c/mpl"),
-        ("VLLM_CACHE_ROOT", r"D:/c/vllm"),
-        ("HF_XET_CACHE", r"D:/c/xet"),
-        ("HF_ASSETS_CACHE", r"D:/c/assets"),
-        ("HF_DATASETS_CACHE", r"D:/c/datasets"),
-        ("HF_HUB_CACHE", r"D:/c/hub"),
-        ("LOCALAPPDATA", "   "),
+        ("UV_CACHE_DIR", cache.join("uv").into_os_string()),
+        ("PIP_CACHE_DIR", cache.join("pip").into_os_string()),
+        ("npm_config_cache", cache.join("npm").into_os_string()),
+        ("BUN_INSTALL_CACHE_DIR", cache.join("bun").into_os_string()),
+        (
+            "TORCHINDUCTOR_CACHE_DIR",
+            cache.join("inductor").into_os_string(),
+        ),
+        ("TORCH_EXTENSIONS_DIR", cache.join("ext").into_os_string()),
+        ("TRITON_CACHE_DIR", cache.join("triton").into_os_string()),
+        ("CUDA_CACHE_PATH", cache.join("cuda").into_os_string()),
+        ("NUMBA_CACHE_DIR", cache.join("numba").into_os_string()),
+        ("MPLCONFIGDIR", cache.join("mpl").into_os_string()),
+        ("VLLM_CACHE_ROOT", cache.join("vllm").into_os_string()),
+        ("HF_XET_CACHE", cache.join("xet").into_os_string()),
+        ("HF_ASSETS_CACHE", cache.join("assets").into_os_string()),
+        ("HF_DATASETS_CACHE", cache.join("datasets").into_os_string()),
+        ("HF_HUB_CACHE", cache.join("hub").into_os_string()),
+        ("LOCALAPPDATA", OsString::from("   ")),
     ];
     let rows = rows_with(Os::Windows, &set, &Asked::default(), &[], &[]);
     for (key, folder) in [
-        ("uv", r"D:/c/uv"),
-        ("pip", r"D:/c/pip"),
-        ("bun", r"D:/c/bun"),
-        ("torch_inductor", r"D:/c/inductor"),
-        ("torch_extensions", r"D:/c/ext"),
-        ("triton", r"D:/c/triton"),
-        ("cuda", r"D:/c/cuda"),
-        ("numba", r"D:/c/numba"),
-        ("matplotlib", r"D:/c/mpl"),
-        ("vllm", r"D:/c/vllm"),
-        ("hf_xet", r"D:/c/xet"),
-        ("hf_assets", r"D:/c/assets"),
-        ("hf_datasets", r"D:/c/datasets"),
-        ("hf_hub", r"D:/c/hub"),
+        ("uv", cache.join("uv")),
+        ("pip", cache.join("pip")),
+        ("bun", cache.join("bun")),
+        ("torch_inductor", cache.join("inductor")),
+        ("torch_extensions", cache.join("ext")),
+        ("triton", cache.join("triton")),
+        ("cuda", cache.join("cuda")),
+        ("numba", cache.join("numba")),
+        ("matplotlib", cache.join("mpl")),
+        ("vllm", cache.join("vllm")),
+        ("hf_xet", cache.join("xet")),
+        ("hf_assets", cache.join("assets")),
+        ("hf_datasets", cache.join("datasets")),
+        ("hf_hub", cache.join("hub")),
     ] {
-        assert_eq!(folders(&rows, key), [fixture_path(folder)], "{key}");
+        assert_eq!(folders(&rows, key), [folder], "{key}");
     }
     assert_eq!(
         folders(&rows, "npm"),
         [
-            fixture_path(r"D:/c/npm/_cacache"),
-            fixture_path(r"D:/c/npm/_npx")
+            cache.join("npm").join("_cacache"),
+            cache.join("npm").join("_npx")
         ]
     );
 
@@ -295,20 +302,29 @@ fn s19_33_each_row_from_its_variable_else_usual_folder() {
     // safe for a folder name.
     let rows = rows_with(
         Os::Windows,
-        &[("NPM_CONFIG_CACHE", r"D:/npm"), ("USERNAME", r"a:b*c")],
+        &[
+            ("NPM_CONFIG_CACHE", root.join("npm").into_os_string()),
+            ("USERNAME", OsString::from("a:b*c")),
+        ],
         &Asked::default(),
         &[],
         &[],
     );
-    assert_eq!(folders(&rows, "npm")[0], fixture_path(r"D:/npm/_cacache"));
+    assert_eq!(folders(&rows, "npm")[0], root.join("npm").join("_cacache"));
     assert_eq!(
         folders(&rows, "torch_inductor"),
-        [fixture_path(r"C:/Temp/torchinductor_a_b_c")]
+        [root.join("temp").join("torchinductor_a_b_c")]
     );
-    let rows = rows_with(Os::Windows, &[("USER", "u")], &Asked::default(), &[], &[]);
+    let rows = rows_with(
+        Os::Windows,
+        &[("USER", OsString::from("u"))],
+        &Asked::default(),
+        &[],
+        &[],
+    );
     assert_eq!(
         folders(&rows, "torch_inductor"),
-        [fixture_path(r"C:/Temp/torchinductor_u")]
+        [root.join("temp").join("torchinductor_u")]
     );
 
     // macOS and the other systems.
@@ -327,36 +343,34 @@ fn s19_33_each_row_from_its_variable_else_usual_folder() {
     assert_eq!(folders(&rows, "npm")[0], h.join(".npm").join("_cacache"));
     let rows = rows_with(
         Os::Other,
-        &[("XDG_CACHE_HOME", r"D:/xdg")],
+        &[("XDG_CACHE_HOME", root.join("xdg").into_os_string())],
         &Asked::default(),
         &[],
         &[],
     );
-    assert_eq!(
-        folders(&rows, "numba"),
-        [fixture_path(r"D:/xdg").join("numba")]
-    );
-    assert_eq!(
-        folders(&rows, "vllm"),
-        [fixture_path(r"D:/xdg").join("vllm")]
-    );
+    assert_eq!(folders(&rows, "numba"), [root.join("xdg").join("numba")]);
+    assert_eq!(folders(&rows, "vllm"), [root.join("xdg").join("vllm")]);
     assert_eq!(folders(&rows, "cuda"), [h.join(".nv").join("ComputeCache")]);
     assert_eq!(
         folders(&rows, "hf_assets"),
-        [fixture_path(r"D:/xdg").join("huggingface").join("assets")]
+        [root.join("xdg").join("huggingface").join("assets")]
     );
 }
 
 #[test]
 fn s19_35_hugging_face_rows_also_measure_every_known_home() {
+    let root = fixture_root();
     let h = home();
     let default = h.join(".cache").join("huggingface");
     // HF_HUB_CACHE decides: its home is the folder above `hub`; the Xet
     // folder is under HF_HOME, else the default home.
-    let earlier = [fixture_path(r"E:/old/HUB"), fixture_path(r"E:/flat")];
+    let earlier = [
+        root.join("earlier").join("old").join("HUB"),
+        root.join("earlier").join("flat"),
+    ];
     let rows = rows_with(
         Os::Windows,
-        &[("HF_HUB_CACHE", r"D:/hf/hub")],
+        &[("HF_HUB_CACHE", root.join("hf").join("hub").into_os_string())],
         &Asked::default(),
         &[],
         &earlier,
@@ -364,15 +378,18 @@ fn s19_35_hugging_face_rows_also_measure_every_known_home() {
     let row = |key: &str| rows.iter().find(|row| row.key == key).unwrap().clone();
     assert_eq!(row("hf_xet").folders, [default.join("xet")]);
     let homes = [
-        fixture_path(r"D:/hf"),
-        fixture_path(r"E:/old"),
-        fixture_path(r"E:/flat"),
+        root.join("hf"),
+        root.join("earlier").join("old"),
+        root.join("earlier").join("flat"),
         default.clone(),
     ];
     assert_eq!(
         row("hf_hub").also,
         [
-            vec![fixture_path(r"E:/old/HUB"), fixture_path(r"E:/flat")],
+            vec![
+                root.join("earlier").join("old").join("HUB"),
+                root.join("earlier").join("flat")
+            ],
             homes.iter().map(|home| home.join("hub")).collect(),
         ]
         .concat()
@@ -388,21 +405,22 @@ fn s19_35_hugging_face_rows_also_measure_every_known_home() {
     // HF_HOME decides: it is the home; the Xet folder is in it.
     let rows = rows_with(
         Os::Windows,
-        &[("HF_HOME", r"D:/hfhome")],
+        &[("HF_HOME", root.join("hfhome").into_os_string())],
         &Asked::default(),
         &[],
         &[],
     );
-    assert_eq!(folders(&rows, "hf_xet"), [fixture_path(r"D:/hfhome/xet")]);
-    assert_eq!(folders(&rows, "hf_hub"), [fixture_path(r"D:/hfhome/hub")]);
+    assert_eq!(folders(&rows, "hf_xet"), [root.join("hfhome").join("xet")]);
+    assert_eq!(folders(&rows, "hf_hub"), [root.join("hfhome").join("hub")]);
     assert_eq!(
         folders(&rows, "hf_datasets"),
-        [fixture_path(r"D:/hfhome/datasets")]
+        [root.join("hfhome").join("datasets")]
     );
 }
 
 #[test]
 fn s19_33_matplotlib_patterns_only() {
+    let root = fixture_root();
     let h = home();
     let row = |rows: Vec<Row>| {
         rows.into_iter()
@@ -412,19 +430,16 @@ fn s19_33_matplotlib_patterns_only() {
     // A set MPLCONFIGDIR also holds settings.
     let set = row(rows_with(
         Os::Other,
-        &[("MPLCONFIGDIR", r"D:/mpl")],
+        &[("MPLCONFIGDIR", root.join("mpl").into_os_string())],
         &Asked::default(),
         &[],
         &[],
     ));
-    assert_eq!(
-        (set.folders, set.patterns),
-        (vec![fixture_path(r"D:/mpl")], true)
-    );
+    assert_eq!((set.folders, set.patterns), (vec![root.join("mpl")], true));
     // Windows: `<home>\.matplotlib` when it is there, else LOCALAPPDATA's.
     let there = row(rows_with(
         Os::Windows,
-        &[("LOCALAPPDATA", r"D:/local")],
+        &[("LOCALAPPDATA", root.join("local").into_os_string())],
         &Asked::default(),
         &[h.join(".matplotlib")],
         &[],
@@ -435,14 +450,14 @@ fn s19_33_matplotlib_patterns_only() {
     );
     let not_there = row(rows_with(
         Os::Windows,
-        &[("LOCALAPPDATA", r"D:/local")],
+        &[("LOCALAPPDATA", root.join("local").into_os_string())],
         &Asked::default(),
         &[],
         &[],
     ));
     assert_eq!(
         (not_there.folders, not_there.patterns),
-        (vec![fixture_path(r"D:/local/matplotlib")], true)
+        (vec![root.join("local").join("matplotlib")], true)
     );
     let mac = row(rows_with(Os::Mac, &[], &Asked::default(), &[], &[]));
     assert_eq!(
@@ -465,36 +480,37 @@ fn s19_33_matplotlib_patterns_only() {
 
 #[test]
 fn s19_48_pip_s_and_npm_s_answers_place_their_rows() {
+    let root = fixture_root();
     let asked = Asked {
-        pip: Some(fixture_path(r"D:/pip-here")),
-        npm: Some(fixture_path(r"D:/npm-here")),
+        pip: Some(root.join("pip-here")),
+        npm: Some(root.join("npm-here")),
     };
     // Their answers win over the variables.
     let rows = rows_with(
         Os::Windows,
         &[
-            ("PIP_CACHE_DIR", r"D:/pip-var"),
-            ("npm_config_cache", r"D:/npm-var"),
+            ("PIP_CACHE_DIR", root.join("pip-var").into_os_string()),
+            ("npm_config_cache", root.join("npm-var").into_os_string()),
         ],
         &asked,
         &[],
         &[],
     );
-    assert_eq!(folders(&rows, "pip"), [fixture_path(r"D:/pip-here")]);
+    assert_eq!(folders(&rows, "pip"), [root.join("pip-here")]);
     assert_eq!(
         folders(&rows, "npm"),
         [
-            fixture_path(r"D:/npm-here/_cacache"),
-            fixture_path(r"D:/npm-here/_npx")
+            root.join("npm-here").join("_cacache"),
+            root.join("npm-here").join("_npx")
         ]
     );
     // A program that did not answer leaves the row as S-19.33 places it.
     let rows = rows_with(
         Os::Windows,
-        &[("PIP_CACHE_DIR", r"D:/pip-var")],
+        &[("PIP_CACHE_DIR", root.join("pip-var").into_os_string())],
         &Asked::default(),
         &[],
         &[],
     );
-    assert_eq!(folders(&rows, "pip"), [fixture_path(r"D:/pip-var")]);
+    assert_eq!(folders(&rows, "pip"), [root.join("pip-var")]);
 }

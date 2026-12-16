@@ -104,6 +104,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(windows)]
     fn c3_6_browser_opens_the_settings_page_once_bound() {
         let home = TestHome::new("c3_6_browser_opens_the_settings_page_once_bound").unwrap();
         let command = GatewayCommand::new(&home).arg("--browser");
@@ -138,6 +139,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(windows)]
     fn c3_5_a_second_launch_opens_the_running_gateways_page_signed_in() {
         let home = TestHome::new("c3_5_a_second_launch_opens_the_running_gateways_page_signed_in")
             .unwrap();

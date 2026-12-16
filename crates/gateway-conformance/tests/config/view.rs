@@ -200,7 +200,12 @@ fn s2_17_the_hf_cache_report_and_set_by() {
     assert_eq!(cache["xet_dir"], shown(&hf_home.join("xet")));
     assert_eq!(cache["exists"], true);
     assert_eq!(cache["writable"], true);
-    assert!(cache["free_bytes"].is_u64(), "{cache}");
+    if cfg!(windows) {
+        assert!(cache["free_bytes"].is_u64(), "{cache}");
+    } else {
+        // Drive-space reporting is unavailable on non-Windows platforms.
+        assert_eq!(cache["free_bytes"], Value::Null, "{cache}");
+    }
     // Nothing is made in it.
     assert_eq!(fs::read_dir(&hf_home).unwrap().count(), 0);
     gateway.kill().unwrap();
@@ -259,15 +264,22 @@ fn s1_5_s2_6_scan_dirs_show_only_the_folders_in_use() {
     let body: Value = ask(&found).json().unwrap();
     let entry = &body["settings"]["local.scan_dirs"];
     assert_eq!(entry["source"], "file", "{entry}");
-    let shown: Vec<String> = entry["value"]
+    let compared = |path: &std::path::Path| {
+        if cfg!(windows) {
+            std::path::PathBuf::from(path.as_os_str().to_ascii_lowercase())
+        } else {
+            path.to_path_buf()
+        }
+    };
+    let shown: Vec<std::path::PathBuf> = entry["value"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|folder| folder.as_str().unwrap().replace('/', "\\").to_lowercase())
+        .map(|folder| compared(std::path::Path::new(folder.as_str().unwrap())))
         .collect();
-    let expected: Vec<String> = [&first, &second]
+    let expected: Vec<std::path::PathBuf> = [&first, &second]
         .iter()
-        .map(|folder| folder.display().to_string().to_lowercase())
+        .map(|folder| compared(folder))
         .collect();
     // The folder named twice appears once; the skipped one not at all.
     assert_eq!(shown, expected, "{entry}");

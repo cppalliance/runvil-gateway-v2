@@ -15,18 +15,18 @@ use std::io;
 use std::path::Path;
 use std::path::PathBuf;
 /// A stand-in opener over `tree` (folder, its subfolders' names); a folder
-/// named in `fails` fails with that error code; the opened folders are
+/// named in `fails` fails with that error kind; the opened folders are
 /// recorded.
 fn opener<'a>(
     tree: &'a [(&'a str, &'a [&'a str])],
-    fails: &'a [(&'a str, i32)],
+    fails: &'a [(&'a str, io::ErrorKind)],
     opened: &'a RefCell<Vec<String>>,
 ) -> impl FnMut(&Path) -> Opened + 'a {
     move |folder: &Path| {
         let name = folder.to_string_lossy().replace('\\', "/");
         opened.borrow_mut().push(name.clone());
-        if let Some((_, code)) = fails.iter().find(|(failing, _)| *failing == name) {
-            return Err(io::Error::from_raw_os_error(*code));
+        if let Some((_, kind)) = fails.iter().find(|(failing, _)| *failing == name) {
+            return Err(io::Error::new(*kind, "stand-in refusal"));
         }
         let inner = tree
             .iter()
@@ -72,7 +72,7 @@ fn s19_18_status_ok_missing_permission_denied_unreadable_partial() {
     // A refusal inside: partial with models, else the refusal itself.
     let tree: &[(&str, &[&str])] = &[("s", &["a", "b"]), ("s/a", &[]), ("s/b", &[])];
     let opened = RefCell::new(Vec::new());
-    let fails = [("s/b", 5)];
+    let fails = [("s/b", io::ErrorKind::PermissionDenied)];
     let mut open = opener(tree, &fails, &opened);
     assert_eq!(
         status_with(Path::new("s"), true, &mut open),
@@ -83,14 +83,14 @@ fn s19_18_status_ok_missing_permission_denied_unreadable_partial() {
         Status::PermissionDenied
     );
     // The folder itself refused is never partial.
-    let fails = [("s", 5)];
+    let fails = [("s", io::ErrorKind::PermissionDenied)];
     let mut open = opener(tree, &fails, &opened);
     assert_eq!(
         status_with(Path::new("s"), true, &mut open),
         Status::PermissionDenied
     );
     // A folder vanishing during the walk is passed over.
-    let fails = [("s/a", 2)];
+    let fails = [("s/a", io::ErrorKind::NotFound)];
     let mut open = opener(tree, &fails, &opened);
     assert_eq!(status_with(Path::new("s"), true, &mut open), Status::Ok);
 }

@@ -16,16 +16,13 @@ use gateway_conformance::http::request;
 use serde_json::{Value, json};
 
 use super::models_folder::{library, page};
-use super::tests::EXIT_TIMEOUT;
+use super::tests::{EXIT_TIMEOUT, same_path};
 
-/// Writes `bytes` at `path` (with `/`) under `root`; the file.
-fn write(root: &Path, path: &str, bytes: &[u8]) -> PathBuf {
-    let place = path
-        .split('/')
-        .fold(root.to_path_buf(), |place, part| place.join(part));
-    fs::create_dir_all(place.parent().unwrap()).unwrap();
-    fs::write(&place, bytes).unwrap();
-    place
+/// Writes `bytes` at `path`; the file.
+fn write(path: &Path, bytes: &[u8]) -> PathBuf {
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, bytes).unwrap();
+    path.to_path_buf()
 }
 
 fn text(path: &Path) -> String {
@@ -63,11 +60,14 @@ fn scanned(found: &Discovery) -> Vec<String> {
 fn s19_15_scan_dirs_in_gateway_toml_list_their_models() {
     let home = TestHome::new("s19_15_scan_dirs_list_their_models").unwrap();
     let deep = home.root().join("deep");
-    let top = write(&deep, "Top-Q4_K_M.gguf", b"top");
-    let below = write(&deep, "x/y/z/Below.gguf", b"below");
+    let top = write(&deep.join("Top-Q4_K_M.gguf"), b"top");
+    let below = write(
+        &deep.join("x").join("y").join("z").join("Below.gguf"),
+        b"below",
+    );
     let flat = home.root().join("flat");
-    let own = write(&flat, "Own.gguf", b"own");
-    write(&flat, "x/y/z/Not.gguf", b"not");
+    let own = write(&flat.join("Own.gguf"), b"own");
+    write(&flat.join("x").join("y").join("z").join("Not.gguf"), b"not");
     let before_deep = Untouched::record(&deep).unwrap();
     let before_flat = Untouched::record(&flat).unwrap();
     settings_with(
@@ -83,10 +83,7 @@ fn s19_15_scan_dirs_in_gateway_toml_list_their_models() {
     let names = scanned(&found);
     let spelled = |path: &Path| {
         // As the settings file spells the folder, `/` and all.
-        names
-            .iter()
-            .find(|name| name.replace('/', "\\").eq_ignore_ascii_case(&text(path)))
-            .cloned()
+        names.iter().find(|name| same_path(name, path)).cloned()
     };
     assert!(spelled(&top).is_some(), "{names:?}");
     assert!(spelled(&below).is_some(), "{names:?}");
@@ -108,6 +105,7 @@ fn s19_15_scan_dirs_in_gateway_toml_list_their_models() {
 }
 
 #[test]
+#[cfg(windows)]
 fn s19_16_a_network_scan_dir_in_gateway_toml_is_invalid() {
     let home = TestHome::new("s19_16_a_network_scan_dir_is_invalid").unwrap();
     settings_with(&home, r#"["//server/share/models"]"#);
@@ -127,11 +125,11 @@ fn s19_16_a_network_scan_dir_in_gateway_toml_is_invalid() {
 fn s1_5_scan_dir_folders_for_this_run_only() {
     let home = TestHome::new("s1_5_scan_dir_folders_for_this_run_only").unwrap();
     let one = home.root().join("one");
-    let first = write(&one, "First.gguf", b"1");
+    let first = write(&one.join("First.gguf"), b"1");
     let two = home.root().join("two");
-    let second = write(&two, "Second.gguf", b"2");
+    let second = write(&two.join("Second.gguf"), b"2");
     let three = home.root().join("three");
-    let third = write(&three, "Third.gguf", b"3");
+    let third = write(&three.join("Third.gguf"), b"3");
     let befores: Vec<Untouched> = [&one, &two, &three]
         .iter()
         .map(|folder| Untouched::record(folder).unwrap())
@@ -139,7 +137,7 @@ fn s1_5_scan_dir_folders_for_this_run_only() {
     let written = settings_with(&home, &format!("[\"{}\"]", toml_text(&three)));
     // Two folders joined by the path separator, an empty part, and a folder
     // the settings file already has, which is not listed twice.
-    let joined = format!("{};;{}", text(&one), text(&two));
+    let joined = std::env::join_paths([one.as_path(), Path::new(""), two.as_path()]).unwrap();
     let command = GatewayCommand::new(&home)
         .arg("--scan-dir")
         .arg(&joined)
@@ -147,12 +145,7 @@ fn s1_5_scan_dir_folders_for_this_run_only() {
         .arg(&three);
     let (gateway, found) = start_live(&home, command).unwrap();
     let names = scanned(&found);
-    let has = |path: &Path| {
-        names
-            .iter()
-            .filter(|name| name.replace('/', "\\").eq_ignore_ascii_case(&text(path)))
-            .count()
-    };
+    let has = |path: &Path| names.iter().filter(|name| same_path(name, path)).count();
     assert_eq!(has(&first), 1, "{names:?}");
     assert_eq!(has(&second), 1, "{names:?}");
     assert_eq!(has(&third), 1, "{names:?}");
@@ -169,8 +162,8 @@ fn s1_5_scan_dir_folders_for_this_run_only() {
 fn s1_5_a_refused_scan_dir_is_skipped_with_a_warning() {
     let home = TestHome::new("s1_5_a_refused_scan_dir_is_skipped").unwrap();
     let good = home.root().join("good");
-    let kept = write(&good, "Kept.gguf", b"k");
-    let file = write(home.root(), "file.txt", b"x");
+    let kept = write(&good.join("Kept.gguf"), b"k");
+    let file = write(&home.root().join("file.txt"), b"x");
     let missing = home.root().join("missing");
     // Named only, never made.
     let private = home.root().join(".unsloth").join("models");
@@ -186,12 +179,7 @@ fn s1_5_a_refused_scan_dir_is_skipped_with_a_warning() {
     let (gateway, found) = start_live(&home, command).unwrap();
     let names = scanned(&found);
     assert_eq!(names.len(), 1, "{names:?}");
-    assert!(
-        names[0]
-            .replace('/', "\\")
-            .eq_ignore_ascii_case(&text(&kept)),
-        "{names:?}"
-    );
+    assert!(same_path(&names[0], &kept), "{names:?}");
     gateway.kill().unwrap();
     let log = fs::read_to_string(log_path(&home)).unwrap();
     let skipped: Vec<&str> = log
@@ -249,11 +237,11 @@ fn folders(found: &Discovery, headers: &[&str]) -> Vec<Value> {
 fn s19_18_s2_6_folders_report_in_get_admin_config() {
     let home = TestHome::new("s19_18_s2_6_folders_report").unwrap();
     let with = home.root().join("with");
-    let model = write(&with, "Held-Q4_K_M.gguf", b"m");
+    let model = write(&with.join("Held-Q4_K_M.gguf"), b"m");
     // Saved in the settings file, never made: kept and reported missing.
     let missing = home.root().join("missing");
     let run = home.root().join("run-only");
-    let only = write(&run, "Run.gguf", b"r");
+    let only = write(&run.join("Run.gguf"), b"r");
     let before_with = Untouched::record(&with).unwrap();
     let before_run = Untouched::record(&run).unwrap();
     settings_with(
@@ -274,7 +262,7 @@ fn s19_18_s2_6_folders_report_in_get_admin_config() {
     let spelled = |file: &Path| {
         names
             .iter()
-            .find(|name| name.replace('/', "\\").eq_ignore_ascii_case(&text(file)))
+            .find(|name| same_path(name, file))
             .cloned()
             .unwrap()
     };

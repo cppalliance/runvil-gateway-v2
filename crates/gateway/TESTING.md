@@ -227,10 +227,18 @@ reached their 30-second time budget before the iteration budget. These are
 short campaigns, not exhaustive coverage.
 
 Full Linux workspace validation is still in progress at this checkpoint.
-The 4,100-test run has reached conformance without the former rebuild
-stalls, but found remaining Windows-specific path and free-space assertions
-in conformance fixtures. This checkpoint is not a green workspace result.
-The remaining documentation, license, structural, and web checks are pending.
+The last full run completed 4,096 tests: 4,040 passed, 56 failed, and 26 were
+skipped. After correcting native path fixtures and platform-specific
+expectations, all 317 selected library, found-library conformance, and scan
+configuration tests pass. Workspace Clippy and formatting pass. Cache-row
+fixtures now build native paths beneath the machine's temporary directory
+with `PathBuf::join`, pass environment values as `OsString`, and never read or
+create those synthetic folders. Windows path-syntax checks remain explicit.
+
+This checkpoint is not a green workspace result: remaining conformance and
+swap-installer failures still need work, including Linux child-process
+cleanup after abrupt Gateway termination. Dependency checks pass after the
+Serde patch updates; documentation, structural, and web checks are pending.
 
 The private `gateway-spec` checkout is unavailable. Upstream's existing
 standalone ID checks can run, but validation against the full specification
