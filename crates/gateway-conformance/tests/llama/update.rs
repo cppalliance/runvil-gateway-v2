@@ -14,8 +14,8 @@ use serde_json::{Value, json};
 
 use super::job::settings_with_a_model;
 use super::tests::{
-    BACKGROUND, SERVED, TAG, configure, downloads, finish, installed_in, launch, log, own, state,
-    wait_for_log, with_github,
+    BACKGROUND, SERVED, TAG, asset_name, build_asset, build_file, configure, downloads, finish,
+    installed_in, launch, log, own, state, wait_for_log, with_github,
 };
 
 /// The newer release the fake GitHub also serves.
@@ -29,8 +29,7 @@ pub(super) fn with_newer(home: &TestHome, asset: impl Fn(&mut Asset)) {
         SERVED
             .iter()
             .map(|backend| {
-                let name = format!("llama-{tag}-bin-win-{backend}-x64.zip");
-                let mut file = Asset::new(&name, "build.zip");
+                let mut file = Asset::new(&build_asset(tag, backend), build_file());
                 if adjust {
                     asset(&mut file);
                 }
@@ -129,7 +128,7 @@ fn s13_25_s13_1_s13_19_s13_20_s13_23_update_unloads_installs_and_says_reload() {
     // An old record, without a remembered choice, of the processor build:
     // it counts as a choice of that build (S-13.20).
     let old = json!({
-        "tag": TAG, "backend": "cpu", "asset": format!("llama-{TAG}-bin-win-cpu-x64.zip"),
+        "tag": TAG, "backend": "cpu", "asset": asset_name("cpu"),
         "sha256": "0".repeat(64), "size_bytes": 1, "binary": llama::program_name(),
         "installed_at": "2026-11-18T08:28:45Z",
     });

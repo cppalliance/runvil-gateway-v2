@@ -175,13 +175,14 @@ fn s13_1_a_program_on_path_is_used_without_installing() {
 
 #[test]
 fn s13_12_a_download_longer_than_github_lists_is_stopped() {
-    let (home, server, _) = with_github("s13_12_longer_than_listed", |asset, _| {
-        asset.size = Some(1000);
+    let (home, server, archive) = with_github("s13_12_longer_than_listed", |asset, size| {
+        asset.size = Some(size / 2);
     });
+    let listed = archive.len() / 2;
     let (gateway, _) = launch(&home, &server);
     let log = wait_for_log(&home, "the automatic llama.cpp install failed");
     assert!(
-        log.contains("is longer than the 1000 bytes GitHub lists"),
+        log.contains(&format!("is longer than the {listed} bytes GitHub lists")),
         "{log}"
     );
     for folder in ["llama.cpp", "llama.cpp.download", "llama.cpp.staging"] {

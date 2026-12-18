@@ -267,12 +267,39 @@ const FEATURES: [&str; 6] = ["SSE4.2", "AVX", "AVX2", "BMI2", "FMA", "F16C"];
 const WINDOWS_KINDS: [&str; 4] = ["8.6", "8.9", "12.0", "12.1"];
 
 /// Where Linux's C++ runtime library usually is; the first one found
-/// counts.
-const CXX_RUNTIMES: [&str; 4] = [
+/// counts. Only this processor's multiarch folders come before the generic
+/// ones, so a cross architecture runtime is never read.
+#[cfg(target_arch = "x86_64")]
+const CXX_RUNTIMES: [&str; 6] = [
     "/usr/lib/x86_64-linux-gnu/libstdc++.so.6",
     "/lib/x86_64-linux-gnu/libstdc++.so.6",
     "/usr/lib64/libstdc++.so.6",
+    "/lib64/libstdc++.so.6",
     "/usr/lib/libstdc++.so.6",
+    "/lib/libstdc++.so.6",
+];
+
+/// Where Linux's C++ runtime library usually is; the first one found
+/// counts. Only this processor's multiarch folders come before the generic
+/// ones, so a cross architecture runtime is never read.
+#[cfg(target_arch = "aarch64")]
+const CXX_RUNTIMES: [&str; 6] = [
+    "/usr/lib/aarch64-linux-gnu/libstdc++.so.6",
+    "/lib/aarch64-linux-gnu/libstdc++.so.6",
+    "/usr/lib64/libstdc++.so.6",
+    "/lib64/libstdc++.so.6",
+    "/usr/lib/libstdc++.so.6",
+    "/lib/libstdc++.so.6",
+];
+
+/// Where Linux's C++ runtime library usually is; the first one found
+/// counts.
+#[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+const CXX_RUNTIMES: [&str; 4] = [
+    "/usr/lib64/libstdc++.so.6",
+    "/lib64/libstdc++.so.6",
+    "/usr/lib/libstdc++.so.6",
+    "/lib/libstdc++.so.6",
 ];
 
 /// The symbol version GCC 12's C++ runtime brought, which every newer one
@@ -418,17 +445,22 @@ fn look(tools: &HardwareTools) -> Look {
     } else {
         Vec::new()
     };
-    let gcc12 = cfg!(target_os = "linux")
-        && CXX_RUNTIMES
-            .iter()
-            .find_map(|path| std::fs::read(path).ok())
-            .is_some_and(|bytes| gcc12_runtime(&bytes));
+    let gcc12 = cfg!(target_os = "linux") && gcc12_in(&CXX_RUNTIMES);
     Look {
         cards,
         slices,
         visible,
         gcc12,
     }
+}
+
+/// Whether the first readable C++ runtime among `paths` comes from GCC 12
+/// or newer.
+fn gcc12_in<P: AsRef<Path>>(paths: &[P]) -> bool {
+    paths
+        .iter()
+        .find_map(|path| std::fs::read(path.as_ref()).ok())
+        .is_some_and(|bytes| gcc12_runtime(&bytes))
 }
 
 /// Whether a C++ runtime library's `bytes` come from GCC 12 or newer.

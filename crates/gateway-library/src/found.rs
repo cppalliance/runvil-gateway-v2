@@ -127,13 +127,47 @@ fn copy(repo_dir: &Path, cache: Option<Cache<'_>>, file: &RecordFile) -> Option<
 /// The Hugging Face cache with a repo's owner and name.
 type Cache<'a> = (&'a Path, &'a str, &'a str);
 
+/// Whether `path` is a regular file itself, not a link.
+fn regular_file(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|meta| meta.is_file())
+}
+
+/// The name of the record of `quant` in `repo_dir`, exact spelling first
+/// then ignoring letter case; two matching files are ambiguous and find
+/// none. The fallback reads the folder itself without the [`ENTRIES`]
+/// limit.
+fn record_name(repo_dir: &Path, quant: &str) -> Option<String> {
+    let exact = format!(".runvil-{quant}.json");
+    if regular_file(&repo_dir.join(&exact)) {
+        return Some(exact);
+    }
+    let wanted = exact.to_ascii_lowercase();
+    let Ok(read) = fs::read_dir(repo_dir) else {
+        return None;
+    };
+    let mut found: Option<String> = None;
+    for entry in read.flatten() {
+        let Ok(name) = entry.file_name().into_string() else {
+            continue;
+        };
+        if crate::browse::is_metadata(&name)
+            || name.to_ascii_lowercase() != wanted
+            || !regular_file(&repo_dir.join(&name))
+        {
+            continue;
+        }
+        if found.is_some() {
+            return None;
+        }
+        found = Some(name);
+    }
+    found
+}
+
 /// The record of `quant` in `repo_dir` (its name in any letter case), with
 /// the quant as its file name spells it.
 fn record(repo_dir: &Path, quant: &str) -> Option<(String, Record)> {
-    let wanted = format!(".runvil-{quant}.json").to_ascii_lowercase();
-    let name = entries(repo_dir)
-        .into_iter()
-        .find(|name| name.to_ascii_lowercase() == wanted)?;
+    let name = record_name(repo_dir, quant)?;
     let spelled = name
         .get(".runvil-".len()..name.len() - ".json".len())?
         .to_owned();
@@ -152,21 +186,49 @@ pub(crate) fn record_file(
     if !valid_part(org) || !valid_part(repo) {
         return None;
     }
-    let repo_dir = models_dir.join(org).join(repo);
-    let wanted = format!(".runvil-{quant}.json").to_ascii_lowercase();
-    entries(&repo_dir)
-        .into_iter()
-        .find(|name| name.to_ascii_lowercase() == wanted)
-        .map(|name| repo_dir.join(name))
+    let repo_dir = repo_folder(models_dir, org, repo)?;
+    record_name(&repo_dir, quant).map(|name| repo_dir.join(name))
 }
 
 /// The folder of `org/repo` in `models_dir`, when it and its owner's folder
 /// are folders themselves: a link or junction is never entered (it could
-/// lead into another app's folder or to another computer).
+/// lead into another app's folder or to another computer). Owner and repo
+/// are compared ignoring letter case, as on Windows, so a source spelled
+/// differently from the folder on disk still finds it on every platform.
 fn repo_folder(models_dir: &Path, org: &str, repo: &str) -> Option<PathBuf> {
-    let org_dir = models_dir.join(org);
-    let repo_dir = org_dir.join(repo);
-    (is_real_folder(&org_dir) && is_real_folder(&repo_dir)).then_some(repo_dir)
+    let org_dir = subfolder(models_dir, org)?;
+    subfolder(&org_dir, repo)
+}
+
+/// The real subfolder of `parent` named `name`, exact spelling first then
+/// ignoring letter case; two matching folders are ambiguous and find none.
+/// The fallback reads the folder itself without the [`ENTRIES`] limit.
+fn subfolder(parent: &Path, name: &str) -> Option<PathBuf> {
+    let exact = parent.join(name);
+    if is_real_folder(&exact) {
+        return Some(exact);
+    }
+    let Ok(read) = fs::read_dir(parent) else {
+        return None;
+    };
+    let mut found: Option<PathBuf> = None;
+    for entry in read.flatten() {
+        let Ok(entry_name) = entry.file_name().into_string() else {
+            continue;
+        };
+        if crate::browse::is_metadata(&entry_name) || !entry_name.eq_ignore_ascii_case(name) {
+            continue;
+        }
+        let path = parent.join(&entry_name);
+        if !is_real_folder(&path) {
+            continue;
+        }
+        if found.is_some() {
+            return None;
+        }
+        found = Some(path);
+    }
+    found
 }
 
 /// The file at `path` when it is at most 1 MiB, as records are, and not a

@@ -332,9 +332,7 @@ pub(crate) fn has_build_files(release: &Release) -> bool {
     release.assets.iter().any(|asset| {
         asset.name.len() > start.len()
             && asset.name.starts_with(&start)
-            && [".zip", ".tar.gz"]
-                .iter()
-                .any(|suffix| asset.name.strip_suffix(suffix).is_some())
+            && crate::find::archive_stem(&asset.name).is_some()
     })
 }
 

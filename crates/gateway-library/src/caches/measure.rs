@@ -13,6 +13,10 @@
 use crate::disk::followable_where;
 use crate::disk::plain;
 use gateway_platform::PathPolicy;
+#[cfg(unix)]
+use std::collections::HashMap;
+#[cfg(unix)]
+use std::collections::HashSet;
 use std::fs;
 use std::path::Component;
 use std::path::Path;
@@ -267,11 +271,87 @@ pub(crate) fn matplotlib_entry(name: &str) -> bool {
                 .is_some_and(|extension| extension == "json"))
 }
 
+/// Hard-link bookkeeping shared across all folders of one measuring
+/// (S-19.35, S-19.37). On Windows every file counts, so nothing is kept.
+#[derive(Debug, Default)]
+pub(crate) struct Seen {
+    /// Non-Hugging Face rows: `(device, inode) -> (nlink, seen)`.
+    #[cfg(unix)]
+    names: HashMap<(u64, u64), (u64, u64)>,
+    /// Hugging Face rows and breakdowns: hard-linked files already counted.
+    #[cfg(unix)]
+    counted: HashSet<(u64, u64)>,
+    /// Whether a hard-linked file counts on first sight (Hugging Face rows
+    /// and breakdowns) rather than once all its names were seen.
+    #[cfg(unix)]
+    first: bool,
+}
+
+impl Seen {
+    /// For a non-Hugging Face row: a hard-linked file counts once all its
+    /// names were seen, so a link outside the walked folders counts 0.
+    #[must_use]
+    pub(crate) fn all_names() -> Self {
+        Self::default()
+    }
+
+    /// For a Hugging Face row or a breakdown: each file counts once, on its
+    /// first sighting.
+    #[must_use]
+    pub(crate) fn once() -> Self {
+        #[cfg(unix)]
+        {
+            Self {
+                first: true,
+                ..Self::default()
+            }
+        }
+        #[cfg(not(unix))]
+        {
+            Self::default()
+        }
+    }
+
+    /// The bytes `meta` contributes on this sighting.
+    fn count(&mut self, meta: &fs::Metadata) -> u64 {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt as _;
+            let names = meta.nlink();
+            if names <= 1 {
+                return meta.len();
+            }
+            let id = (meta.dev(), meta.ino());
+            if self.first {
+                return if self.counted.insert(id) {
+                    meta.len()
+                } else {
+                    0
+                };
+            }
+            let entry = self.names.entry(id).or_insert((names, 0));
+            entry.1 = entry.1.saturating_add(1);
+            if entry.1 == entry.0 { meta.len() } else { 0 }
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = self;
+            meta.len()
+        }
+    }
+}
+
 /// Walks the folder `root` by `deadline`: with `patterns`, only matplotlib's
 /// entries directly in it count. Links and junctions are counted as
 /// entries but never followed; folders walks never enter (`links` is the
 /// Gateway's own link folder) are left out; at most [`DEPTH`] folders down.
-pub(crate) fn walk(root: &Path, patterns: bool, links: &Path, deadline: Instant) -> Walked {
+pub(crate) fn walk(
+    root: &Path,
+    patterns: bool,
+    links: &Path,
+    deadline: Instant,
+    seen: &mut Seen,
+) -> Walked {
     let mut walked = Walked {
         whole: true,
         ..Walked::default()
@@ -290,7 +370,7 @@ pub(crate) fn walk(root: &Path, patterns: bool, links: &Path, deadline: Instant)
         if patterns && !matplotlib_entry(&entry.file_name().to_string_lossy()) {
             continue;
         }
-        if let Some(size) = counted(&entry, links, &mut pending, 1) {
+        if let Some(size) = counted(&entry, links, &mut pending, 1, seen) {
             walked.entries += 1;
             walked.size = walked.size.saturating_add(size);
         }
@@ -304,7 +384,7 @@ pub(crate) fn walk(root: &Path, patterns: bool, links: &Path, deadline: Instant)
                 walked.whole = false;
                 return walked;
             }
-            if let Some(size) = counted(&entry, links, &mut pending, depth + 1) {
+            if let Some(size) = counted(&entry, links, &mut pending, depth + 1, seen) {
                 walked.size = walked.size.saturating_add(size);
             }
         }
@@ -321,6 +401,7 @@ fn counted(
     links: &Path,
     pending: &mut Vec<(PathBuf, usize)>,
     depth: usize,
+    seen: &mut Seen,
 ) -> Option<u64> {
     let Ok(kind) = entry.file_type() else {
         return Some(0);
@@ -337,19 +418,22 @@ fn counted(
         }
         Some(0)
     } else {
-        Some(entry.metadata().map_or(0, |meta| meta.len()))
+        Some(entry.metadata().map_or(0, |meta| seen.count(&meta)))
     }
 }
 
 /// Every entry directly in the folder `root` but links, junctions and
 /// folders walks never enter: its name, path and size (a folder's being
-/// its walk), by `deadline`.
-pub(crate) fn entries(root: &Path, links: &Path, deadline: Instant) -> Listed {
+/// its walk), by `deadline`. Entries are measured in name order so which
+/// sibling a hard-linked file counts under is deterministic.
+pub(crate) fn entries(root: &Path, links: &Path, deadline: Instant, seen: &mut Seen) -> Listed {
     let Ok(read) = fs::read_dir(root) else {
         return (Vec::new(), true);
     };
+    let mut entries: Vec<fs::DirEntry> = read.flatten().collect();
+    entries.sort_by_cached_key(fs::DirEntry::file_name);
     let mut found = Vec::new();
-    for entry in read.flatten() {
+    for entry in entries {
         if Instant::now() >= deadline {
             return (found, false);
         }
@@ -361,7 +445,7 @@ pub(crate) fn entries(root: &Path, links: &Path, deadline: Instant) -> Listed {
             continue;
         }
         let size = if kind.is_dir() {
-            let walked = walk(&path, false, links, deadline);
+            let walked = walk(&path, false, links, deadline, seen);
             if !walked.whole {
                 found.push((
                     entry.file_name().to_string_lossy().into_owned(),
@@ -372,7 +456,7 @@ pub(crate) fn entries(root: &Path, links: &Path, deadline: Instant) -> Listed {
             }
             walked.size
         } else {
-            entry.metadata().map_or(0, |meta| meta.len())
+            entry.metadata().map_or(0, |meta| seen.count(&meta))
         };
         found.push((entry.file_name().to_string_lossy().into_owned(), path, size));
     }

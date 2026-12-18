@@ -587,6 +587,14 @@ impl RetainedPcmOwner {
         }
     }
 
+    fn split_off(&mut self, capacity: usize) -> Self {
+        self.capacity -= capacity;
+        Self {
+            budget: self.budget.clone(),
+            capacity,
+        }
+    }
+
     fn release(&mut self, capacity: usize) {
         self.capacity -= capacity;
         self.budget
@@ -774,7 +782,8 @@ impl RollingPcm {
     /// allocation and the audio after the range is copied, because a forced
     /// decode returns its overlap into that allocation's spare capacity. When
     /// the cap cannot hold that copy, the range is copied out instead and the
-    /// audio after it stays in place.
+    /// audio after it stays in place (shrinking the resident allocation to
+    /// share its already-reserved budget when no spare headroom remains).
     pub(crate) fn transfer_range(
         &mut self,
         range: Range<u64>,
@@ -784,10 +793,12 @@ impl RollingPcm {
             None
         } else {
             let Some(tail) = self.copy_tail(local.end) else {
-                let copied = self.copy_range(range.clone()).map_err(|_| PcmRangeError)?;
-                self.samples.drain(..local.end);
-                self.origin = range.end;
-                return Ok(copied);
+                if let Ok(copied) = self.copy_range(range.clone()) {
+                    self.samples.drain(..local.end);
+                    self.origin = range.end;
+                    return Ok(copied);
+                }
+                return self.split_in_place(local, range.end);
             };
             self.samples.truncate(local.end);
             Some(tail)
@@ -802,6 +813,50 @@ impl RollingPcm {
         self.origin = range.end;
         Ok(RetainedPcm {
             samples,
+            owner: transferred,
+        })
+    }
+
+    fn split_in_place(
+        &mut self,
+        local: Range<usize>,
+        end: u64,
+    ) -> Result<RetainedPcm, PcmRangeError> {
+        let mut range_samples = Vec::new();
+        range_samples
+            .try_reserve_exact(local.len())
+            .map_err(|_| PcmRangeError)?;
+        range_samples.extend_from_slice(&self.samples[local.clone()]);
+        let tail_len = self.samples.len() - local.end;
+        let extra = self.owner.budget.reserve_remaining();
+        let available = self.owner.capacity.saturating_add(extra.capacity);
+        self.samples.drain(..local.end);
+        self.origin = end;
+        self.samples.shrink_to_fit();
+        if range_samples
+            .capacity()
+            .checked_add(self.samples.capacity())
+            .is_none_or(|total| total > available)
+        {
+            let mut exact_tail = Vec::new();
+            if exact_tail.try_reserve_exact(tail_len).is_err()
+                || range_samples
+                    .capacity()
+                    .checked_add(exact_tail.capacity())
+                    .is_none_or(|total| total > available)
+            {
+                drop(extra);
+                return Err(PcmRangeError);
+            }
+            exact_tail.extend_from_slice(&self.samples);
+            self.samples = exact_tail;
+        }
+        self.owner.absorb(extra);
+        let used = range_samples.capacity() + self.samples.capacity();
+        self.owner.release(self.owner.capacity - used);
+        let transferred = self.owner.split_off(range_samples.capacity());
+        Ok(RetainedPcm {
+            samples: range_samples,
             owner: transferred,
         })
     }
@@ -860,14 +915,42 @@ impl RollingPcm {
         if range.end != self.origin || length != prefix.len() {
             return Err(PcmRangeError);
         }
-        if prefix.samples.capacity() - prefix.samples.len() < self.samples.len() {
+        if prefix.samples.capacity() - prefix.samples.len() >= self.samples.len() {
+            prefix.samples.append(&mut self.samples);
+            let previous_owner = std::mem::replace(&mut self.owner, prefix.owner);
+            self.samples = prefix.samples;
+            self.origin = range.start;
+            drop(previous_owner);
+            return Ok(());
+        }
+        let needed = prefix
+            .samples
+            .len()
+            .checked_add(self.samples.len())
+            .ok_or(PcmRangeError)?;
+        let extra = self.owner.budget.reserve_remaining();
+        let available = prefix
+            .owner
+            .capacity
+            .saturating_add(self.owner.capacity)
+            .saturating_add(extra.capacity);
+        let mut combined = Vec::new();
+        if needed > available
+            || combined.try_reserve_exact(needed).is_err()
+            || combined.capacity() > available
+        {
+            drop(extra);
             return Err(PcmRangeError);
         }
-        prefix.samples.append(&mut self.samples);
-        let previous_owner = std::mem::replace(&mut self.owner, prefix.owner);
-        self.samples = prefix.samples;
+        combined.extend_from_slice(&prefix.samples);
+        combined.extend_from_slice(&self.samples);
+        drop(prefix.samples);
+        self.owner.absorb(prefix.owner);
+        self.owner.absorb(extra);
+        let unused = self.owner.capacity - combined.capacity();
+        self.owner.release(unused);
+        self.samples = combined;
         self.origin = range.start;
-        drop(previous_owner);
         Ok(())
     }
 

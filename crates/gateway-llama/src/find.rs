@@ -492,9 +492,20 @@ fn pick_backend<'a>(
     best.map(|(_, picked)| picked)
 }
 
-fn archive_stem(name: &str) -> Option<&str> {
-    name.strip_suffix(".zip")
-        .or_else(|| name.strip_suffix(".tar.gz"))
+/// The asset name `name` without its archive ending (`.zip`, `.tar.gz`, or
+/// `.tgz`, matched without regard to case).
+pub(crate) fn archive_stem(name: &str) -> Option<&str> {
+    let bytes = name.as_bytes();
+    let strip = |suffix: &str| -> Option<&str> {
+        let start = bytes.len().checked_sub(suffix.len())?;
+        bytes
+            .get(start..)
+            .filter(|tail| tail.eq_ignore_ascii_case(suffix.as_bytes()))
+            .and_then(|_| name.get(..start))
+    };
+    strip(".zip")
+        .or_else(|| strip(".tar.gz"))
+        .or_else(|| strip(".tgz"))
 }
 
 fn version_numbers(version: &str) -> Option<Vec<u32>> {

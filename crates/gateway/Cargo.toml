@@ -60,5 +60,8 @@ tray-icon.workspace = true
 windows-sys.workspace = true
 windows-registry.workspace = true
 
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus.workspace = true
+
 [lints]
 workspace = true

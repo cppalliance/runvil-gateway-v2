@@ -539,7 +539,30 @@ pub(crate) struct Others {
 impl Others {
     /// Works out the folders from `home` and the variables read through
     /// `var`; an empty variable counts as not set.
+    ///
+    /// On non-Windows systems the system Ollama folders are rooted at an
+    /// isolated folder under `home` in debug builds, so the test safeguard
+    /// never checks the host's `/usr/share` or `/var/lib`; release builds
+    /// use `/`.
     pub(crate) fn from_env(home: &Path, var: &dyn Fn(&str) -> Option<OsString>) -> Self {
+        let system_root = if cfg!(debug_assertions) {
+            home.join("system-root")
+        } else {
+            PathBuf::from("/")
+        };
+        Self::from_env_with_system_root(home, var, &system_root)
+    }
+
+    /// Works out the folders from `home`, the variables read through `var`
+    /// and the root `system_root` of the non-Windows system Ollama folders
+    /// (`<system_root>/usr/share/ollama/.ollama/models` and
+    /// `<system_root>/var/lib/ollama/.ollama/models`); an empty variable
+    /// counts as not set.
+    pub(crate) fn from_env_with_system_root(
+        home: &Path,
+        var: &dyn Fn(&str) -> Option<OsString>,
+        system_root: &Path,
+    ) -> Self {
         let set = |name: &str| {
             var(name)
                 .filter(|value| !value.is_empty())
@@ -548,6 +571,24 @@ impl Others {
         let lm_studio_home = home.join(".lmstudio");
         let mut ollama: Vec<PathBuf> = set("OLLAMA_MODELS").into_iter().collect();
         ollama.push(home.join(".ollama").join("models"));
+        if !cfg!(windows) {
+            ollama.push(
+                system_root
+                    .join("usr")
+                    .join("share")
+                    .join("ollama")
+                    .join(".ollama")
+                    .join("models"),
+            );
+            ollama.push(
+                system_root
+                    .join("var")
+                    .join("lib")
+                    .join("ollama")
+                    .join(".ollama")
+                    .join("models"),
+            );
+        }
         let hermes_home = if cfg!(windows) {
             set("LOCALAPPDATA")
                 .unwrap_or_else(|| home.join("AppData").join("Local"))

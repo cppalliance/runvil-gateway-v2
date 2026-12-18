@@ -1,11 +1,15 @@
+use super::CXX_RUNTIMES;
 use super::FEATURES;
 use super::Look;
 use super::choose;
 use super::chosen;
+use super::gcc12_in;
 use super::gcc12_runtime;
 use crate::llama::scratch::Scratch;
 use crate::settings::Backend;
 use gateway_platform::{HardwareTools, NvidiaCard as Card, NvidiaMigSlice};
+use std::fs;
+use std::path::Path;
 fn card(uuid: &str, driver: u32, kind: &str) -> Card {
     Card {
         uuid: uuid.to_owned(),
@@ -155,6 +159,66 @@ fn s23_4_gcc_12s_runtime_is_known_by_its_symbol_version() {
     assert!(gcc12_runtime(b"..GLIBCXX_3.4.29\0GLIBCXX_3.4.30\0.."));
     assert!(!gcc12_runtime(b"..GLIBCXX_3.4.29\0GLIBCXX_3.4.3\0.."));
     assert!(!gcc12_runtime(b""));
+}
+
+#[test]
+fn s23_4_gcc_12s_runtime_is_found_in_the_system_paths() {
+    let dir = Scratch::new("speech-gcc12-paths");
+    let newer = dir.join("newer-libstdc++.so.6");
+    let older = dir.join("older-libstdc++.so.6");
+    let missing = dir.join("missing-libstdc++.so.6");
+    fs::write(&newer, b"..GLIBCXX_3.4.29\0GLIBCXX_3.4.30\0..").unwrap();
+    fs::write(&older, b"..GLIBCXX_3.4.29\0..").unwrap();
+    // The first readable runtime counts, skipping paths that are missing.
+    assert!(gcc12_in(&[missing.as_path(), newer.as_path()]));
+    assert!(gcc12_in(&[newer.as_path(), older.as_path()]));
+    assert!(!gcc12_in(&[older.as_path(), newer.as_path()]));
+    assert!(!gcc12_in(&[missing.as_path(), older.as_path()]));
+    assert!(!gcc12_in(&[missing.as_path()]));
+    let none: &[&Path] = &[];
+    assert!(!gcc12_in(none));
+}
+
+#[test]
+fn s23_4_linux_cpp_runtime_paths_cover_the_common_distributions() {
+    for path in [
+        "/usr/lib64/libstdc++.so.6",
+        "/lib64/libstdc++.so.6",
+        "/usr/lib/libstdc++.so.6",
+        "/lib/libstdc++.so.6",
+    ] {
+        assert!(CXX_RUNTIMES.contains(&path), "{path}");
+    }
+    #[cfg(target_arch = "x86_64")]
+    {
+        for path in [
+            "/usr/lib/x86_64-linux-gnu/libstdc++.so.6",
+            "/lib/x86_64-linux-gnu/libstdc++.so.6",
+        ] {
+            assert!(CXX_RUNTIMES.contains(&path), "{path}");
+        }
+        for path in [
+            "/usr/lib/aarch64-linux-gnu/libstdc++.so.6",
+            "/lib/aarch64-linux-gnu/libstdc++.so.6",
+        ] {
+            assert!(!CXX_RUNTIMES.contains(&path), "{path}");
+        }
+    }
+    #[cfg(target_arch = "aarch64")]
+    {
+        for path in [
+            "/usr/lib/aarch64-linux-gnu/libstdc++.so.6",
+            "/lib/aarch64-linux-gnu/libstdc++.so.6",
+        ] {
+            assert!(CXX_RUNTIMES.contains(&path), "{path}");
+        }
+        for path in [
+            "/usr/lib/x86_64-linux-gnu/libstdc++.so.6",
+            "/lib/x86_64-linux-gnu/libstdc++.so.6",
+        ] {
+            assert!(!CXX_RUNTIMES.contains(&path), "{path}");
+        }
+    }
 }
 
 #[test]

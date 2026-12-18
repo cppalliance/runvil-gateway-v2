@@ -55,6 +55,24 @@ fn s3_16_a_key_is_rvgw_and_48_hex_and_only_its_hash_is_in_the_file() {
 }
 
 #[test]
+fn s3_16_api_keys_file_is_readable_by_its_owner_only() {
+    let scratch = Scratch::new("s3_16_owner_only");
+    let keys = NamedKeys::load(file(&scratch));
+    let created = keys.create("owner", KeyScope::Admin, None).unwrap();
+    assert!(
+        gateway_platform::test_support::only_owner(&file(&scratch)).unwrap(),
+        "api-keys.toml is readable by its owner only"
+    );
+    // A file made the ordinary way is not, so the check means something.
+    let ordinary = scratch.join("ordinary.txt");
+    fs::write(&ordinary, "x").unwrap();
+    assert!(!gateway_platform::test_support::only_owner(&ordinary).unwrap());
+    // Rewriting it (revoking a key) keeps the owner-only permissions.
+    keys.revoke(&created.row.id).unwrap();
+    assert!(gateway_platform::test_support::only_owner(&file(&scratch)).unwrap());
+}
+
+#[test]
 fn s3_16_s3_1_a_key_is_judged_by_its_hash_against_every_stored_one() {
     let scratch = Scratch::new("s3_16_judged_by_hash");
     let keys = NamedKeys::load(file(&scratch));

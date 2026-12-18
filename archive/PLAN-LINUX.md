@@ -25,7 +25,7 @@ Eliminate the existing Linux warning debt first so every subsequent milestone ru
 
 ---
 
-### L2. Process Supervision, Orphans, Resident Memory & `SIGTERM`
+### L2. Process Supervision, Orphans, Resident Memory & `SIGTERM` *(Done: `6f8e5f7`)*
 Implement the Linux backend inside the `gateway_platform::process` module and wire Unix shutdown signals, keeping one uniform `process` module interface with no platform details leaking to callers.
 
 - **Spec IDs:** `S-1.11`, `S-1.14`, `S-1.15`, `S-1.16`, `S-1.21`, `S-1.23`, `S-1.24`, `S-10.22`.
@@ -47,27 +47,27 @@ Implement the Linux backend inside the `gateway_platform::process` module and wi
 
 ---
 
-### L3. System Telemetry, Mounts, Network-FS Safety & Cache Sizing
+### L3. System Telemetry, Mounts, Network-FS Safety & Cache Sizing *(Done: `492bada`)*
 Fill in the Linux hardware/filesystem readings used by `/admin/system`, `/admin/caches`, the folder browser, and upcoming Sprint 25 memory fitting.
 
-- **Spec IDs:** `S-2.18`, `S-12.10`, `S-19.35`, `S-19.45`, `S-19.47`.
+- **Spec IDs:** `S-2.17`, `S-2.18`, `S-12.10`, `S-18.20`, `S-19.35`, `S-19.36`, `S-19.37`, `S-19.45`.
 - **Work:**
-  - **CPU, RAM & disk space (`crates/gateway-platform/src/system/machine.rs:77`):** Keep `machine.rs` as the single `machine` module boundary (with private submodules `machine/windows.rs` — moving `machine_windows.rs` — and `machine/linux.rs` if split):
-    - `cpu()`: parse unique `(physical id, core id)` pairs from `/proc/cpuinfo` (with `/sys/devices/system/cpu/cpu*/topology` fallback) for `physical_cores`.
+  - **CPU, RAM & disk space (`crates/gateway-platform/src/system/machine.rs`):** Keep `machine.rs` as the single `machine` module boundary (with private submodules `machine/windows.rs` — moving `machine_windows.rs` — `machine/linux.rs`, and pure cross-platform `machine/procfs.rs`):
+    - `cpu()`: parse unique `(physical id, core id)` pairs from `/proc/cpuinfo` (with `/sys/devices/system/cpu/cpu*/topology` fallback, skipping offline CPUs and rejecting negative/non-digit IDs) for `physical_cores`.
     - `ram()`: parse `MemTotal` and `MemAvailable` from `/proc/meminfo` (needed before Sprint 25's `reserve_ram` and integrated-GPU shared-memory budgeting).
-    - `SystemDrives` (`mount_point`, `space`): resolve mount points from `/proc/self/mountinfo` (decoding `\040` octal escapes, matching device/longest prefix) and query total/available user bytes via `libc::statvfs` (`f_blocks * f_frsize`, `f_bavail * f_frsize`).
-  - **Network-FS refusal & external-drive roots (`S-2.18`, `S-19.45`, `S-19.47`):**
-    - In `crates/gateway-platform/src/path_safety.rs:786`, classify Linux remote filesystem types in `/proc/self/mountinfo` (`nfs`, `nfs4`, `cifs`, `smb3`, `fuse.sshfs`, `9p`, `afs`, `ceph`, `glusterfs`) as `DrivePlace::Remote` without statting hung remote subpaths.
-    - Expose Linux removable/external mount roots (`/run/media/$USER/*`, `/media/$USER/*`, `/mnt/*` backed by local non-system mounts within the probe timeout) to `crates/gateway-library/src/browse.rs:444`.
-  - **Cache hard-link deduplication & root-device `system_disk_bytes` (`S-19.35`):**
-    - In `crates/gateway-library/src/caches/measure.rs:319`, track seen `(st_dev, st_ino)` pairs when `st_nlink > 1` so hard-linked blobs are counted once per walk.
-    - In `crates/gateway-library/src/caches.rs:277`, compute `system_disk_bytes` on Unix by comparing each measured root's `st_dev` against `/` instead of Windows drive letters.
-- **Files:** `crates/gateway-platform/src/system/machine.rs`, `crates/gateway-platform/src/system/machine/{windows.rs,linux.rs}` (moving `machine_windows.rs`), `crates/gateway-platform/src/path_safety.rs`, `crates/gateway-library/src/{browse.rs,caches.rs,caches/measure.rs}`, `crates/xtask/src/checks.rs`.
-- **Verify:** Unit tests on canned `/proc/meminfo`, `/proc/cpuinfo`, and `/proc/self/mountinfo` tables (including escaped spaces, bind mounts, NFS/SMB mounts); Unix hard-link cache-walk test (`s19_35_...`); conformance check that `GET /admin/system` and `GET /admin/caches` return non-null RAM and disk figures on Linux.
+    - `SystemDrives` (`mount_point`, `space`): resolve mount points from `/proc/self/mountinfo` (decoding `\ooo` octal escapes, matching longest path-component prefix with last-entry-wins on overmounts) and query total/available user bytes via `libc::statvfs` (`f_blocks * f_frsize`, `f_bavail * f_frsize`).
+  - **Network-FS refusal & external-drive roots (`S-2.18`, `S-19.45`):**
+    - Classify Linux remote filesystem types in `/proc/self/mountinfo` (`nfs`, `nfs4`, `cifs`, `smb3`, `fuse.sshfs`, `9p`, `afs`, `ceph`, `glusterfs`, etc.) as `DrivePlace::Remote` without statting hung remote subpaths, and distinguish remote vs private symlink targets in folder browsing (`LinkRefusal`).
+    - Expose Linux removable/external mount roots (`/media/*` and `/mnt/*` backed by local non-pseudo, non-remote, non-system mounts within the 2-second probe timeout; `/run/media/$USER/*` is refused as a `/run` system folder under `S-2.19`) to `crates/gateway-library/src/browse.rs`.
+  - **Cache hard-link deduplication & root-device `system_disk_bytes` (`S-19.35`, `S-19.37`):**
+    - In `crates/gateway-library/src/caches/measure.rs`, track `(st_dev, st_ino)` on Unix so non-HF rows count a multi-link file once all `st_nlink` names are seen across the row's roots, while Hugging Face rows and `GET /admin/caches/{key}` breakdowns count each file once on first sight (with deterministic name-sorted entries).
+    - In `crates/gateway-library/src/caches.rs`, compute `system_disk_bytes` on Unix by comparing each measured root's `st_dev` against `/` instead of Windows drive letters.
+- **Files:** `crates/gateway-platform/src/system.rs`, `crates/gateway-platform/src/system/machine.rs`, `crates/gateway-platform/src/system/machine/{windows.rs,linux.rs,procfs.rs,procfs-tests.rs}` (moving `machine_windows.rs`), `crates/gateway-platform/src/path_safety.rs`, `crates/gateway-library/src/{browse.rs,caches.rs,caches/measure.rs}`, `crates/xtask/src/checks.rs`, `not-yet-built.txt`.
+- **Verify:** Unit tests on canned `/proc/meminfo`, `/proc/cpuinfo`, `/sys` topology, and `/proc/self/mountinfo` tables (escaped spaces, overmounts, longest-prefix, NFS/SMB mounts, `/media` & `/mnt` external roots); Unix hard-link cache-walk & breakdown tests (`s19_35_...`, `s19_37_...`); Linux conformance checks on `GET /admin/system`, `GET /admin/caches`, `GET /admin/config`, and download free-space refusal.
 
 ---
 
-### L4. Linux Model Discovery, Archive Polish & Native Shared Libraries
+### L4. Linux Model Discovery, Archive Polish & Native Shared Libraries *(Done: `365ff33`)*
 Complete model-path discovery, `.tgz` handling, and shared-library loading for `whisper.cpp` and `cloudflared`.
 
 - **Spec IDs:** `S-3.21`, `S-13.12`, `S-19.11`, `S-23.4`.
@@ -83,47 +83,52 @@ Complete model-path discovery, `.tgz` handling, and shared-library loading for `
 
 ---
 
-### L5. Browser Launch, XDG Autostart, System Tray & Desktop Packaging
+### L5. Browser Launch, XDG Autostart, System Tray & Desktop Packaging *(Done: `ef0e54f`)*
 Bring user-facing desktop behavior on Linux up to Windows parity.
 
 - **Spec IDs:** `C-3.1`, `C-3.5`, `C-3.9`, `C-3.10`, `C-3.11`, `S-1.26`.
 - **Work:**
-  - **Default browser hand-off (`C-3.5`, `crates/gateway-platform/src/process.rs:546`):** Implement `browser_command(url)` on Linux by resolving `xdg-open` from safe local system `PATH` entries (reusing the path-safety rule from `reveal.rs`), keeping strict `http://` single-argument validation and detached process-group spawning. Un-gate `crates/gateway-conformance/tests/hand_off.rs`.
-  - **XDG Launch at Login (`C-3.10`, `S-1.26`, `crates/gateway/src/startup/registry.rs:109`):** Add a Linux login-entry adapter reading/writing `$XDG_CONFIG_HOME/autostart/runvil-gateway.desktop` (default `~/.config/autostart/runvil-gateway.desktop`) via `gateway_platform::atomic_save`, with `Exec="<escaped-program>" --login` and `Hidden=false`. Keep `StandIn` active in debug builds (`R-41`), and test the `.desktop` reader/writer directly against temporary directories. Confirm whether Workshop's Linux installer writes an `InstallSTT` equivalent file; default to `Speech::Included` when absent.
-  - **Linux System Tray (`C-3.9`, `S-1.26`, `crates/gateway/src/startup/tray.rs:494`):**
-    - Use a pure-Rust D-Bus `StatusNotifierItem` + `com.canonical.dbusmenu` implementation (e.g., `ksni` / `zbus`, Apache-2.0 / MIT — avoiding `libappindicator` and GTK C libraries, which carry LGPL dependencies prohibited by `deny.toml`).
-    - Reuse `tray.rs`'s existing platform-neutral `layout()`, `Entry`, `Choice`, and `react()` state machine.
-    - Degrade cleanly (log once and keep serving headless) when `$DISPLAY` / `$WAYLAND_DISPLAY` / session D-Bus or a `StatusNotifierWatcher` is absent (SSH, containers, headless servers).
-  - **Binary layout, desktop entry & swap helpers (`C-3.1`, `C-3.11`):**
-    - Ensure `runvil-gateway` carries mode `0755` (`C-3.1`) and package `runvil-gateway.desktop` + `runvil-gateway.png` alongside the binary (`C-3.11`).
-    - Optionally add POSIX `swap-in-new-gateway.sh` / `switch-back-gateway.sh` helpers mirroring the `.cmd` scripts for local Workshop testing on Linux.
-- **Files:** `crates/gateway-platform/src/process.rs`, `crates/gateway/src/startup/{registry.rs,tray.rs}`, `Cargo.toml`, `deny.toml` (verify licenses), `crates/gateway-conformance/tests/hand_off.rs`.
-- **Verify:** `cargo deny check`; unit tests for `.desktop` autostart escaping/round-trip and headless tray fallback; `hand_off` conformance tests passing on Linux; manual check on a Linux desktop session (tray menu status, Settings browser launch, Launch at Login toggle, Quit).
+  - **Default browser hand-off (`C-3.5`, `crates/gateway-platform/src/process.rs`):** Implement `browser_command(url)` on Linux by resolving non-group/world-writable (`mode & 0o022 == 0`) executable `xdg-open` from fixed trusted system paths (`/usr/bin/xdg-open`, `/bin/xdg-open`, `/run/current-system/sw/bin/xdg-open`), keeping strict `http://` single-argument validation, detached process-group spawning, and background detached-child reaping. Un-gate `crates/gateway-conformance/tests/hand_off.rs`.
+  - **XDG Launch at Login (`C-3.10`, `S-1.26`, `crates/gateway/src/startup/registry/{linux.rs,windows.rs}`):** Encapsulate private Linux and Windows adapters behind `registry.rs`, reading/writing `$XDG_CONFIG_HOME/autostart/runvil-gateway.desktop` (default `~/.config/autostart/runvil-gateway.desktop`) via `gateway_platform::atomic_save` with two-layer freedesktop Desktop Entry `Exec=` escaping and `Hidden=false`. Keep `StandIn` active in debug builds (`R-41`) and `Unavailable` fallback in release builds, defaulting speech to `Speech::Included` when unconfigured.
+  - **Linux System Tray (`C-3.9`, `S-1.26`, `crates/gateway/src/startup/tray/{linux.rs,windows.rs}`):**
+    - Encapsulate a pure-Rust D-Bus `org.kde.StatusNotifierItem` + `com.canonical.dbusmenu` implementation over `zbus 6.6.0` (MIT — avoiding `libappindicator`/GTK LGPL dependencies and `ksni`'s unmaintained `zbus 5` advisory).
+    - Reuse `tray.rs`'s platform-neutral `layout()`, `Entry`, `Choice`, and `react()` state machine with stable semantic item IDs and panel-restart recovery.
+    - Degrade cleanly (log once and keep serving headless) when `$DISPLAY` / `$WAYLAND_DISPLAY` / session D-Bus or a `StatusNotifierWatcher` is absent, verified with an isolated private `dbus-daemon` round-trip test.
+  - **Binary layout & desktop assets (`C-3.1`, `C-3.11`):**
+    - Verify `runvil-gateway` carries its execute bit (`C-3.1`), commit `crates/gateway/assets/runvil-gateway.png`, and provide `settings_desktop_entry` (`C-3.11`; release/installer staging tracked below).
+- **Files:** `crates/gateway-platform/src/process.rs`, `crates/gateway/src/startup/registry.rs`, `crates/gateway/src/startup/registry/{linux.rs,windows.rs}`, `crates/gateway/src/startup/tray.rs`, `crates/gateway/src/startup/tray/{linux.rs,linux/menu.rs,linux/watcher.rs,windows.rs}`, `crates/gateway/assets/runvil-gateway.png`, `Cargo.toml`, `crates/xtask/src/checks.rs`, `crates/gateway-conformance/tests/hand_off.rs`, `not-yet-built.txt`.
+- **Verify:** `cargo deny check`; unit tests for `.desktop` autostart escaping (`desktop-file-validate`), headless tray fallback, and private `dbus-daemon` SNI + `dbusmenu` round-trip; `hand_off` and `C-3.1` conformance tests passing on Linux.
 
 ---
 
-### L6. Test Audit, `not-yet-built.txt` Updates & Required Linux CI
+### L6. Test Audit, `not-yet-built.txt` Updates & Required Linux CI *(Done: `63e8a4c`)*
 Lock in parity so Linux and Windows stay permanently in sync.
 
 - **Work:**
-  - **Audit all remaining `#[cfg(windows)]` tests:** Enable every behavioral and conformance test on Linux (`C-1.3` `0600` permissions on `gateway.json`, `S-3.16` `0600` permissions on `api-keys.toml`, `secret.key`, `downloads/remove.rs`, `models/validate.rs`), leaving `#[cfg(windows)]` strictly on Win32-only mechanics (UNC/drive-letter syntax, 8.3 short names, DACL SDDLs, `HKCU` registry).
-  - **Update `not-yet-built.txt`:** Narrow dual `"Linux and macOS"` partly-built notes (`S-1.11`, `S-1.14`–`S-1.16`, `S-1.24`, `S-3.16`, `S-3.21`, `S-13.12`, `S-19.11`, `S-19.35`, `S-19.45`, `S-23.4`, `C-1.3`, `C-3.1`, `C-3.10`, `C-3.11`) to `"macOS"` where macOS remains untested, and remove any IDs now 100% covered.
-  - **Full Linux CI matrix (`.github/workflows/ci.yml`):** Add `test` (`cargo nextest run --locked --workspace --all-features`) on `ubuntu-latest` and include all Linux Rust jobs in `ci-green`'s `needs` list.
-  - **Opt-in real-hardware smoke run (`--profile real`):** Run the real-model and real-speech checks once on Linux (`llama-server` Linux `.tar.gz` unpack + `Qwen3-1.7B-GGUF` chat + `whisper.cpp` Linux runtime load) in an isolated temp folder.
-- **Files:** `crates/**/tests/**`, `not-yet-built.txt`, `.github/workflows/ci.yml`.
-- **Verify:** Full canonical verification suite green on both Linux and Windows CI (`nextest`, `clippy`, `fmt`, `doc`, `deny`, `xtask tidy`, `web` unit/typecheck/`web-check`).
+  - **Audit all remaining `#[cfg(windows)]` tests:** Enable every cross-platform behavioral and conformance test on Linux (`C-1.3` `0600` permissions on `gateway.json`, `S-3.16` `0600` permissions on `api-keys.toml`, `S-2.13` `secret.key`, `downloads/remove.rs`, `models/validate.rs`, Unix `.tar.gz`/script fake archives in `gateway-fakes`), leaving `#[cfg(windows)]` strictly on Win32-only mechanics (UNC/drive-letter syntax, 8.3 short names, DACL SDDLs, `HKCU` registry, `.cmd` stand-ins).
+  - **Update `not-yet-built.txt`:** Narrow dual `"Linux and macOS"` partly-built notes (`S-1.11`, `S-1.14`–`S-1.16`, `S-1.21`, `S-1.23`, `S-1.24`, `S-2.17`, `S-3.16`, `S-3.21`, `S-12.10`, `S-19.35`, `S-19.45`, `C-1.3`, `C-3.1`, `C-3.9`, `C-3.10`) to `"macOS"` where macOS remains untested, and remove IDs now 100% covered (`S-13.12`, `S-19.11`).
+  - **Full Linux CI matrix (`.github/workflows/ci.yml`):** Add `test-linux` (`cargo nextest run --locked --workspace --all-features`) on `ubuntu-latest` and include all Linux Rust jobs (`clippy-linux`, `docs-linux`, `xtask-linux`, `test-linux`) in `ci-green.needs`.
+- **Files:** `crates/**/tests/**`, `crates/gateway-fakes/**`, `crates/gateway-library/src/found.rs`, `crates/gateway-platform/src/safeguard.rs`, `not-yet-built.txt`, `.github/workflows/ci.yml`.
+- **Verify:** Full canonical verification suite green on Linux (`4,067` `nextest` tests, `clippy` debug + release, `fmt`, `doc -D warnings`, `deny`, `xtask tidy`, `149` `xtask` checks).
+
+---
+
+## Remaining Follow-Ups Outside `L1`–`L6` (Tracked in `not-yet-built.txt`)
+
+- **`S-19.47` (Linux file-manager file selection):** Selecting the revealed file via `org.freedesktop.FileManager1` (`ShowItems`) and WSL `explorer.exe` before falling back to `xdg-open` on the parent directory (`S-19.32`).
+- **`C-3.11` / `C-13.1` (Linux release/installer packaging):** Staging `runvil-gateway.png` beside the installed release binary and writing the launcher `.desktop` entry during installation.
+- **`S-23.4` (`--profile real` live-network smoke run):** Loading an upstream release Linux `whisper.cpp` binary end-to-end on real hardware (currently verified with compiled `.so` stand-ins).
+- **macOS parity:** Separate stage-6 platform items recorded under `"macOS"` in `not-yet-built.txt`.
 
 ---
 
 ## Dependency Order
 
 ```text
-L1 (Green clippy + CI lint gate)
- ├──► L2 (Process trees, /proc identity & RSS, SIGTERM)
- ├──► L3 (CPU/RAM/statvfs, mountinfo, network-FS, hard-link cache sizing)
- ├──► L4 (System Ollama paths, .tgz, whisper.cpp dlopen, cloudflared)
- └──► L5 (xdg-open browser, XDG autostart, SNI tray, desktop assets)
-        └──► L6 (Un-gate tests, update not-yet-built.txt, full ubuntu-latest nextest CI + real smoke run)
+L1 (Green clippy + CI lint gate: c8dfb74)
+ ├──► L2 (Process trees, /proc identity & RSS, SIGTERM: 6f8e5f7)
+ ├──► L3 (CPU/RAM/statvfs, mountinfo, network-FS, hard-link cache sizing: 492bada)
+ ├──► L4 (System Ollama paths, .tgz, whisper.cpp dlopen, cloudflared: 365ff33)
+ └──► L5 (xdg-open browser, XDG autostart, SNI tray, desktop assets: ef0e54f)
+        └──► L6 (Un-gate tests, update not-yet-built.txt, ubuntu-latest nextest CI: 63e8a4c)
 ```
-
-(`L2`, `L3`, `L4`, and `L5` are largely independent after `L1`, though `L2` has the highest runtime-safety impact and is best built immediately after `L1`.)

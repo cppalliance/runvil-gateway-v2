@@ -51,7 +51,7 @@ mod run;
 mod server;
 
 use std::ffi::OsString;
-use std::io::Write as _;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -246,6 +246,107 @@ pub fn zip_of(entries: &[(&str, &[u8])]) -> Result<Vec<u8>, FakeError> {
         })?;
     }
     Ok(writer.finish().map_err(zip_error)?.into_inner())
+}
+
+/// The program placed in a release archive for `exe` and `state_dir`: the
+/// built executable's bytes on Windows, and on Unix a small shell script
+/// that exports `FAKE_LLAMA_SERVER_STATE_DIR` for `state_dir` and runs `exe`
+/// (keeping test archives small and fast there).
+///
+/// # Errors
+///
+/// When the executable cannot be read.
+pub fn packed_program(exe: &Path, state_dir: &Path) -> Result<Vec<u8>, FakeError> {
+    if cfg!(windows) {
+        return std::fs::read(exe).map_err(|source| FakeError::Io {
+            action: "read",
+            path: exe.to_path_buf(),
+            source,
+        });
+    }
+    let quote = |text: &str| format!("'{}'", text.replace('\'', "'\\''"));
+    let script = format!(
+        "#!/bin/sh\nexport {}={}\nexec {} \"$@\"\n",
+        STATE_DIR_VARIABLE,
+        quote(&state_dir.to_string_lossy()),
+        quote(&exe.to_string_lossy()),
+    );
+    Ok(script.into_bytes())
+}
+
+/// A release archive in this computer's format: a deflated zip on Windows,
+/// a `.tar.gz` elsewhere, holding the built fake `exe` as the platform's
+/// program name and a pointer file naming `state_dir`.
+///
+/// # Errors
+///
+/// When the program cannot be read or the archive written.
+pub fn llama_archive(exe: &Path, state_dir: &Path) -> Result<Vec<u8>, FakeError> {
+    llama_archive_with_libraries(exe, state_dir, &[])
+}
+
+/// [`llama_archive`] with an empty file beside the program for each of
+/// `libraries`.
+///
+/// # Errors
+///
+/// When the program cannot be read or the archive written.
+pub fn llama_archive_with_libraries(
+    exe: &Path,
+    state_dir: &Path,
+    libraries: &[&str],
+) -> Result<Vec<u8>, FakeError> {
+    if cfg!(windows) {
+        return zip_with(exe, state_dir, Packing::Deflated, libraries);
+    }
+    let program = packed_program(exe, state_dir)?;
+    let pointer = serde_json::to_vec(&Pointer {
+        state_dir: state_dir.to_path_buf(),
+    })
+    .map_err(|source| FakeError::Json {
+        path: PathBuf::from(POINTER_FILE),
+        source,
+    })?;
+    let empty = Vec::new();
+    let files: Vec<(&str, &[u8])> = std::iter::once((program_name(), program.as_slice()))
+        .chain(std::iter::once((POINTER_FILE, pointer.as_slice())))
+        .chain(libraries.iter().map(|name| (*name, empty.as_slice())))
+        .collect();
+    archive_of(&files)
+}
+
+/// An archive in this computer's format (deflated zip on Windows, `.tar.gz`
+/// elsewhere) holding `entries` (name and bytes), such as the stand-in for
+/// a release's NVIDIA libraries file or a build with nested folders. Tar
+/// entries are given mode `0755`, so a program unpacked from them can run.
+///
+/// # Errors
+///
+/// When the archive cannot be written.
+pub fn archive_of(entries: &[(&str, &[u8])]) -> Result<Vec<u8>, FakeError> {
+    use flate2::Compression;
+    use flate2::write::GzEncoder;
+    use std::io::Cursor;
+    if cfg!(windows) {
+        return zip_of(entries);
+    }
+    let archive_error = |error: io::Error| FakeError::Process(format!("tar.gz: {error}"));
+    let encoder = GzEncoder::new(Vec::new(), Compression::default());
+    let mut builder = tar::Builder::new(encoder);
+    for (name, bytes) in entries {
+        let mut header = tar::Header::new_gnu();
+        header.set_size(
+            u64::try_from(bytes.len())
+                .map_err(|_| FakeError::Process(format!("tar.gz entry {name} is too large")))?,
+        );
+        header.set_mode(0o755);
+        header.set_mtime(0);
+        builder
+            .append_data(&mut header, *name, Cursor::new(*bytes))
+            .map_err(archive_error)?;
+    }
+    let encoder = builder.into_inner().map_err(archive_error)?;
+    encoder.finish().map_err(archive_error)
 }
 
 /// How the zip's entries are packed.

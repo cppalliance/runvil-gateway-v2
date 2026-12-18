@@ -2,6 +2,8 @@ use super::ENTRIES;
 use super::Version;
 use super::downloads;
 use super::entries;
+use super::record_name;
+use super::subfolder;
 use super::version;
 use crate::scratch::Scratch;
 use std::fs;
@@ -297,4 +299,59 @@ fn s19_7_s2_19_the_downloads_walk_never_enters_a_folder_link() {
     assert_eq!(version(&models, None, "acme", "Linked-GGUF", "Q8_0"), None);
     assert_eq!(version(&models, None, "zeta", "Repo-GGUF", "Q8_0"), None);
     assert_eq!(version(&models, None, "own", "Own-GGUF", "Q8_0"), None);
+}
+
+#[test]
+fn s19_7_exact_subfolder_is_found_beyond_the_entries_limit() {
+    let scratch = Scratch::new("found-exact-subfolder");
+    let parent = scratch.join("many");
+    fs::create_dir_all(&parent).unwrap();
+    for n in 0..ENTRIES + 5 {
+        fs::create_dir(parent.join(format!("{n:05}"))).unwrap();
+    }
+    fs::create_dir(parent.join("z-wanted")).unwrap();
+    assert_eq!(
+        subfolder(&parent, "z-wanted"),
+        Some(parent.join("z-wanted"))
+    );
+}
+
+#[test]
+fn s19_7_case_insensitive_subfolder_is_found_beyond_the_entries_limit() {
+    let scratch = Scratch::new("found-case-subfolder");
+    let parent = scratch.join("many");
+    fs::create_dir_all(&parent).unwrap();
+    for n in 0..ENTRIES + 5 {
+        fs::create_dir(parent.join(format!("{n:05}"))).unwrap();
+    }
+    fs::create_dir(parent.join("z-wanted")).unwrap();
+    let found = subfolder(&parent, "Z-WANTED").unwrap();
+    assert_eq!(found.parent(), Some(parent.as_path()));
+    assert!(
+        found
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .eq_ignore_ascii_case("z-wanted")
+    );
+}
+
+#[test]
+fn s19_7_two_case_colliding_names_are_ambiguous() {
+    let scratch = Scratch::new("found-ambiguous-names");
+    let parent = scratch.join("collide");
+    fs::create_dir_all(&parent).unwrap();
+    if fs::create_dir(parent.join("Foo")).is_err() || fs::create_dir(parent.join("foo")).is_err() {
+        // A filesystem that ignores letter case cannot hold both folders.
+        return;
+    }
+    assert_eq!(subfolder(&parent, "FOO"), None);
+    let repo = scratch.join("repo");
+    fs::create_dir_all(&repo).unwrap();
+    if fs::write(repo.join(".runvil-Q4_K.json"), b"{}").is_ok()
+        && fs::write(repo.join(".runvil-q4_k.json"), b"{}").is_ok()
+        && fs::read_dir(&repo).unwrap().count() == 2
+    {
+        assert_eq!(record_name(&repo, "q4_K"), None);
+    }
 }

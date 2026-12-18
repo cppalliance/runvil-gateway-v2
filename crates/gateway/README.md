@@ -245,30 +245,44 @@ uses the choice the install record remembers (S-13.19, S-13.20); a build
 over 1 GB needs `--confirm-large` (S-13.10). It prints its steps on
 standard output only, takes no lock and never writes `gateway.log` or the
 first-run settings file.
-On Windows it shows a tray icon (C-3.9, `startup::tray`) unless launched
-with `--no-tray` or `--print-url`: a disabled status line (`Starting`
-while its start-up work runs, `Running - ready`, `Running - <progress
-text>` while busy, `Error - serving stopped` with a second greyed line
-giving the reason, such as `Port 52011 is in use`, which then stays until
-Quit with Settings greyed, also when the address cannot be bound at
-start-up; meanwhile its model servers are stopped and it lets go of
-`gateway.json` and the instance lock, once a llama.cpp install, update or
-switch still running has ended (at most 10 minutes), so a fresh Gateway
-can start, and it leaves by itself as soon as one does; Quit or leaving
-exits with a non-zero status, and without a tray the Gateway exits at
-once, S-1.28, `startup::stopped`), Workshop (starts
-`runvil-workshop.exe` from the Gateway's folder; disabled when it is not
-there), Settings (opens the Settings URL), Launch at Login (ticked when
-`HKCU\Software\Microsoft\Windows\CurrentVersion\Run` has the value
-`RunvilGateway`; choosing it writes `"<runvil-gateway.exe>" --login` there
-or removes it, C-3.10, `startup::registry`)
-and Quit (the same clean stop as `POST /shutdown`).
-Workshop and the browser are started detached and outside the Gateway's
-job object (`startup::detached`; the browser through `rundll32.exe`), so
-they stay open after it. Test builds never show the icon: they log
-`the tray icon is left out in test builds (R-41)` and keep a stand-in
-tray with no icon that stays as the real one does, and never touch the
-real registry: they use an empty stand-in (speech included).
+On Windows and Linux it shows a tray icon (C-3.9, `startup::tray`) unless
+launched with `--no-tray` or `--print-url`; on Linux it is a D-Bus
+`org.kde.StatusNotifierItem` with a `com.canonical.dbusmenu` menu on the
+session bus, shown once an `org.kde.StatusNotifierWatcher` accepts it,
+and the Gateway serves headless when there is no desktop session, when no
+watcher appears within 15 seconds of start-up, or when serving stops
+while no icon is registered (so a stopped Gateway without a visible tray
+icon exits at once instead of waiting for Quit). The menu has a disabled
+status line (`Starting` while its start-up work runs, `Running - ready`,
+`Running - <progress text>` while busy, `Error - serving stopped` with a
+second greyed line giving the reason, such as `Port 52011 is in use`,
+which then stays until Quit with Settings greyed, also when the address
+cannot be bound at start-up; meanwhile its model servers are stopped and
+it lets go of `gateway.json` and the instance lock, once a llama.cpp
+install, update or switch still running has ended (at most 10 minutes),
+so a fresh Gateway can start, and it leaves by itself as soon as one
+does; Quit or leaving exits with a non-zero status, and without a tray
+the Gateway exits at once, S-1.28, `startup::stopped`), Workshop (starts
+`runvil-workshop.exe` on Windows or `runvil-workshop` on Linux from the
+Gateway's folder; disabled when it is not there), Settings (opens the
+Settings URL), Launch at Login (ticked when the login entry is there;
+Windows writes `"<runvil-gateway.exe>" --login` to the value
+`RunvilGateway` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`,
+Linux writes `Exec="<runvil-gateway>" --login` to the XDG autostart entry
+`~/.config/autostart/runvil-gateway.desktop`, or under
+`$XDG_CONFIG_HOME/autostart/` when that variable is absolute and
+non-empty; choosing it writes the entry or removes it, C-3.10,
+`startup::registry`) and Quit (the same clean stop as `POST /shutdown`).
+Workshop and the browser are started detached (`startup::detached`), in a
+new process group with no console on Unix and outside the Gateway's job
+object on Windows (the browser through `rundll32.exe`; on Unix the
+browser is `xdg-open` on Linux or `open` on macOS, from fixed trusted
+system paths), so they stay open after it; on Unix a background thread
+reaps them when they exit so short-lived helpers do not stay zombies.
+Test builds never show the icon: they log `the tray icon is left out in
+test builds (R-41)` and keep a stand-in tray with no icon that stays as
+the real one does, and never touch the real registry or XDG autostart
+folder: they use an empty stand-in (speech included).
 `GET /admin/system` (this computer, key or cookie) reports the processor,
 memory, the least free drive among the Gateway's folders (the folder
 shown only to the sign-in cookie) and the graphics cards from the model

@@ -200,6 +200,7 @@ fn s2_17_the_hf_cache_report_and_set_by() {
     assert_eq!(cache["xet_dir"], shown(&hf_home.join("xet")));
     assert_eq!(cache["exists"], true);
     assert_eq!(cache["writable"], true);
+    #[cfg(any(windows, target_os = "linux"))]
     assert!(cache["free_bytes"].is_u64(), "{cache}");
     // Nothing is made in it.
     assert_eq!(fs::read_dir(&hf_home).unwrap().count(), 0);
@@ -259,15 +260,16 @@ fn s1_5_s2_6_scan_dirs_show_only_the_folders_in_use() {
     let body: Value = ask(&found).json().unwrap();
     let entry = &body["settings"]["local.scan_dirs"];
     assert_eq!(entry["source"], "file", "{entry}");
+    let normalize = |text: &str| text.replace('\\', "/").to_lowercase();
     let shown: Vec<String> = entry["value"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|folder| folder.as_str().unwrap().replace('/', "\\").to_lowercase())
+        .map(|folder| normalize(folder.as_str().unwrap()))
         .collect();
     let expected: Vec<String> = [&first, &second]
         .iter()
-        .map(|folder| folder.display().to_string().to_lowercase())
+        .map(|folder| normalize(&folder.display().to_string()))
         .collect();
     // The folder named twice appears once; the skipped one not at all.
     assert_eq!(shown, expected, "{entry}");

@@ -161,18 +161,65 @@ fn library_name() -> &'static str {
     }
 }
 
+/// Whether this Linux host's C++ runtime comes from GCC 12 or newer, as
+/// Linux `auto` checks before taking the CUDA build (S-23.4).
+#[cfg(any(windows, all(target_os = "linux", target_arch = "x86_64")))]
+fn linux_gcc12_runtime() -> bool {
+    use std::path::Path;
+
+    const MARK: &[u8] = b"GLIBCXX_3.4.30";
+    #[cfg(target_arch = "x86_64")]
+    const PATHS: [&str; 6] = [
+        "/usr/lib/x86_64-linux-gnu/libstdc++.so.6",
+        "/lib/x86_64-linux-gnu/libstdc++.so.6",
+        "/usr/lib64/libstdc++.so.6",
+        "/lib64/libstdc++.so.6",
+        "/usr/lib/libstdc++.so.6",
+        "/lib/libstdc++.so.6",
+    ];
+    #[cfg(target_arch = "aarch64")]
+    const PATHS: [&str; 6] = [
+        "/usr/lib/aarch64-linux-gnu/libstdc++.so.6",
+        "/lib/aarch64-linux-gnu/libstdc++.so.6",
+        "/usr/lib64/libstdc++.so.6",
+        "/lib64/libstdc++.so.6",
+        "/usr/lib/libstdc++.so.6",
+        "/lib/libstdc++.so.6",
+    ];
+    #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+    const PATHS: [&str; 4] = [
+        "/usr/lib64/libstdc++.so.6",
+        "/lib64/libstdc++.so.6",
+        "/usr/lib/libstdc++.so.6",
+        "/lib/libstdc++.so.6",
+    ];
+    PATHS
+        .iter()
+        .map(Path::new)
+        .find_map(|path| fs::read(path).ok())
+        .is_some_and(|bytes| bytes.windows(MARK.len()).any(|part| part == MARK))
+}
+
 /// `auto` with a card that suits the CUDA build, and `cpu` with the same
-/// card (S-23.4, D-121).
-#[cfg(windows)]
+/// card (S-23.4, D-121). On Linux an old host C++ runtime makes `auto`
+/// choose the CPU build.
+#[cfg(any(windows, all(target_os = "linux", target_arch = "x86_64")))]
 #[test]
 fn s23_4_auto_asks_for_the_cuda_zip_when_the_card_suits_and_cpu_does_not() {
     use gateway_conformance::fake_exe;
     use gateway_fakes::gpu_tool::{self, Answer, ToolConfig};
 
-    for (backend, build, gpu) in [
-        ("auto", "windows-x86_64-cuda", true),
-        ("cpu", "windows-x86_64", false),
-    ] {
+    let (cpu, cuda) = if cfg!(windows) {
+        ("windows-x86_64", "windows-x86_64-cuda")
+    } else {
+        ("linux-x86_64", "linux-x86_64-cuda")
+    };
+    let cases = if cfg!(windows) || linux_gcc12_runtime() {
+        [("auto", cuda, true), ("cpu", cpu, false)]
+    } else {
+        [("auto", cpu, false), ("cpu", cpu, false)]
+    };
+    for (backend, build, gpu) in cases {
         let plan = Plan {
             stt: format!("whisper_backend = \"{backend}\""),
             ..Plan::default()

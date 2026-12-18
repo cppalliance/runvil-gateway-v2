@@ -8,12 +8,14 @@ use super::Entry;
 use super::FakeDrives;
 use super::Listed;
 use super::Rules;
+#[cfg(windows)]
 use super::judged_link;
 use super::listed;
 use crate::scratch::Scratch;
 use std::ffi::OsString;
 use std::fs;
 use std::path::Path;
+#[cfg(windows)]
 use std::path::PathBuf;
 fn none(_: &str) -> Option<OsString> {
     None
@@ -114,8 +116,8 @@ fn s19_23_entries_sorted_models_plain_hidden() {
     );
 }
 
-#[test]
 #[cfg(windows)]
+#[test]
 fn s19_23_has_models_looks_at_a_folder_s_first_64_entries() {
     let scratch = Scratch::new("browse-first-64");
     let root = scratch.path();
@@ -141,11 +143,13 @@ fn s19_23_has_models_looks_at_a_folder_s_first_64_entries() {
 fn s19_23_name_filters_credential_system_and_own_link_folders() {
     let scratch = Scratch::new("browse-filters");
     let root = scratch.path();
-    for name in [".aws", "keyrings", "Mozilla", "sys", "ollama-links", "kept"] {
+    #[cfg(windows)]
+    touch(root, "sys/x.gguf");
+    for name in [".aws", "keyrings", "Mozilla", "ollama-links", "kept"] {
         touch(root, &format!("{name}/x.gguf"));
     }
     let system = root.join("sys");
-    let var = |name: &str| (name == "SystemRoot").then(|| OsString::from(&system));
+    let var = |name: &str| (cfg!(windows) && name == "SystemRoot").then(|| OsString::from(&system));
     let names: Vec<String> = look(root, true, &anywhere, &var)
         .entries
         .into_iter()
@@ -182,6 +186,7 @@ fn s19_45_dot_underscore_files_left_out() {
     }
 }
 
+#[cfg(windows)]
 #[test]
 fn s19_23_s2_18_link_targets_are_judged_from_their_text() {
     let link = Path::new(r"C:\models\link");
@@ -220,8 +225,8 @@ fn s19_23_s2_18_link_targets_are_judged_from_their_text() {
     }
 }
 
-#[test]
 #[cfg(windows)]
+#[test]
 fn s19_23_a_link_naming_another_computer_is_left_out_unread() {
     use crate::remove::tests::link_folder;
     let scratch = Scratch::new("browse-far-link");

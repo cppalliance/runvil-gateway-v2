@@ -63,6 +63,27 @@ fn library_asking(
     vars: &[(&'static str, PathBuf)],
     asker: ask::Ask,
 ) -> Arc<Library> {
+    make_library(scratch, vars, asker, None)
+}
+
+/// A library whose Unix system-drive device is that of `system_root`.
+#[cfg(unix)]
+fn library_on_system_root(
+    scratch: &Scratch,
+    vars: &[(&'static str, PathBuf)],
+    system_root: PathBuf,
+) -> Arc<Library> {
+    make_library(scratch, vars, ask::nobody(), Some(system_root))
+}
+
+/// A library over `scratch` with `vars`, `asker` and the optional Unix
+/// system-root stand-in.
+fn make_library(
+    scratch: &Scratch,
+    vars: &[(&'static str, PathBuf)],
+    asker: ask::Ask,
+    system_root: Option<PathBuf>,
+) -> Arc<Library> {
     let home = home(scratch);
     fs::create_dir_all(&home).unwrap();
     let state = home.join(".runvil");
@@ -94,7 +115,11 @@ fn library_asking(
         var: Arc::new(var),
         ask: asker,
         os: Os::Windows,
+        #[cfg(unix)]
+        system_root,
     };
+    #[cfg(not(unix))]
+    drop(system_root);
     let library = Library::new(own.models.clone(), Vec::new(), Models::new(Vec::new(), 0))
         .unwrap()
         .with_folders(Folders {
@@ -128,11 +153,26 @@ async fn s19_34_s19_36_blocked_reasons_and_totals() {
     let scratch = Scratch::new("s19_36_blocked_reasons_and_totals");
     let h = home(&scratch);
     let state = h.join(".runvil");
-    write(&h.join(r"AppData\Local\uv\Cache\a"), 10);
-    write(&h.join(r".cache\huggingface\hub\models--a--b\blobs\x"), 20);
-    write(&state.join(r"runtime\x"), 5);
-    write(&state.join(r"models\m.gguf"), 7);
-    write(&state.join(r"logs\gateway.log"), 3);
+    write(
+        &h.join("AppData")
+            .join("Local")
+            .join("uv")
+            .join("Cache")
+            .join("a"),
+        10,
+    );
+    write(
+        &h.join(".cache")
+            .join("huggingface")
+            .join("hub")
+            .join("models--a--b")
+            .join("blobs")
+            .join("x"),
+        20,
+    );
+    write(&state.join("runtime").join("x"), 5);
+    write(&state.join("models").join("m.gguf"), 7);
+    write(&state.join("logs").join("gateway.log"), 3);
     let library = library(&scratch, &[]);
     let sizes = sizes(&library, false).await;
     let keys: Vec<&str> = sizes["caches"]
@@ -143,7 +183,7 @@ async fn s19_34_s19_36_blocked_reasons_and_totals() {
         .collect();
     assert_eq!(keys, KEYS);
     let uv = row(&sizes, "uv");
-    let uv_folder = text(&h.join(r"AppData\Local\uv\Cache"));
+    let uv_folder = text(&h.join("AppData").join("Local").join("uv").join("Cache"));
     assert_eq!(uv["paths"], Value::Array(vec![uv_folder.clone()]));
     assert_eq!(uv["measured_paths"], Value::Array(vec![uv_folder]));
     assert_eq!(
@@ -196,8 +236,11 @@ async fn s19_34_s19_36_blocked_reasons_and_totals() {
     assert_eq!(sizes["total_bytes"], 10 + 20 + 5 + 7 + 3);
     // Only the runtime: the models folder is opt-in.
     assert_eq!(sizes["clearable_bytes"], 5);
-    assert!(sizes["free_bytes"].as_u64().is_some());
-    assert!(sizes["total_disk_bytes"].as_u64() >= sizes["free_bytes"].as_u64());
+    #[cfg(any(windows, target_os = "linux"))]
+    {
+        assert!(sizes["free_bytes"].as_u64().is_some());
+        assert!(sizes["total_disk_bytes"].as_u64() >= sizes["free_bytes"].as_u64());
+    }
     assert_eq!(sizes["refreshing"], false);
 }
 
@@ -235,7 +278,11 @@ async fn s19_35_a_variable_set_to_home_is_never_walked() {
 #[tokio::test]
 async fn s19_35_sizes_are_kept_a_minute_and_refresh_measures_again() {
     let scratch = Scratch::new("s19_35_sizes_are_kept_a_minute");
-    let uv = home(&scratch).join(r"AppData\Local\uv\Cache");
+    let uv = home(&scratch)
+        .join("AppData")
+        .join("Local")
+        .join("uv")
+        .join("Cache");
     write(&uv.join("a"), 10);
     let library = library(&scratch, &[]);
     assert_eq!(row(&sizes(&library, false).await, "uv")["size_bytes"], 10);
@@ -249,7 +296,11 @@ async fn s19_35_sizes_are_kept_a_minute_and_refresh_measures_again() {
 #[tokio::test]
 async fn s19_49_slow_rows_answer_last_size_with_refreshing() {
     let scratch = Scratch::new("s19_49_slow_rows");
-    let uv = home(&scratch).join(r"AppData\Local\uv\Cache");
+    let uv = home(&scratch)
+        .join("AppData")
+        .join("Local")
+        .join("uv")
+        .join("Cache");
     write(&uv.join("a"), 10);
     // Nothing is kept, and every measuring counts as slow.
     let library = library(&scratch, &[]);
@@ -286,13 +337,13 @@ async fn s19_49_slow_rows_answer_last_size_with_refreshing() {
 async fn s19_35_s19_37_hugging_face_rows_count_every_known_home_once() {
     let scratch = Scratch::new("s19_35_hugging_face_homes");
     let h = home(&scratch);
-    let in_use = scratch.join(r"other\hub");
-    let old = scratch.join(r"old\hub");
-    let default = h.join(r".cache\huggingface\hub");
+    let in_use = scratch.join("other").join("hub");
+    let old = scratch.join("old").join("hub");
+    let default = h.join(".cache").join("huggingface").join("hub");
     write(&in_use.join("v"), 4);
     write(&old.join("models--o--p").join("x"), 8);
-    write(&default.join(r"models--a--b\blobs\x"), 20);
-    let history = h.join(r".runvil\hf-cache-history.toml");
+    write(&default.join("models--a--b").join("blobs").join("x"), 20);
+    let history = h.join(".runvil").join("hf-cache-history.toml");
     write(&history, 0);
     fs::write(
         &history,
@@ -304,7 +355,7 @@ async fn s19_35_s19_37_hugging_face_rows_count_every_known_home_once() {
     .unwrap();
     // A Xet folder inside the default home's: only the outer one is
     // measured.
-    let xet = h.join(r".cache\huggingface\xet");
+    let xet = h.join(".cache").join("huggingface").join("xet");
     let inner = xet.join("inner");
     write(&inner.join("chunk"), 2);
     write(&xet.join("other"), 1);
@@ -360,11 +411,20 @@ async fn s19_35_s19_37_hugging_face_rows_count_every_known_home_once() {
     }
 }
 
+#[cfg(windows)]
 #[tokio::test]
 async fn s19_35_system_disk_bytes_are_the_hugging_face_bytes_on_the_system_drive() {
     let scratch = Scratch::new("s19_35_system_disk_bytes");
     let h = home(&scratch);
-    write(&h.join(r".cache\huggingface\hub\models--a--b\blobs\x"), 20);
+    write(
+        &h.join(".cache")
+            .join("huggingface")
+            .join("hub")
+            .join("models--a--b")
+            .join("blobs")
+            .join("x"),
+        20,
+    );
     let letter = gateway_platform::Drives::drive_letter(scratch.path()).unwrap();
     let here = library(
         &scratch,
@@ -390,7 +450,7 @@ async fn s19_35_a_link_root_counts_once_by_where_it_leads_and_only_to_a_folder()
     use crate::remove::tests::link_folder;
     let scratch = Scratch::new("s19_35_a_link_root");
     let npm = scratch.join("npm");
-    write(&npm.join(r"_npx\a"), 4);
+    write(&npm.join("_npx").join("a"), 4);
     link_folder(&npm.join("_npx"), &npm.join("_cacache"));
     let gone = scratch.join("gone");
     fs::create_dir(&gone).unwrap();
@@ -449,7 +509,14 @@ async fn s19_48_one_ask_at_a_time_shared_by_requests() {
 #[tokio::test]
 async fn s19_37_a_breakdown_out_of_time_answers_what_was_counted_and_says_so() {
     let scratch = Scratch::new("s19_37_out_of_time");
-    write(&home(&scratch).join(r".cache\huggingface\hub\v"), 1);
+    write(
+        &home(&scratch)
+            .join(".cache")
+            .join("huggingface")
+            .join("hub")
+            .join("v"),
+        1,
+    );
     // The request's whole wait is the margin kept before its end, so the
     // walk has no time at all.
     let library = Arc::new(
@@ -463,4 +530,104 @@ async fn s19_37_a_breakdown_out_of_time_answers_what_was_counted_and_says_so() {
         .unwrap()
         .unwrap();
     assert!(truncated);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn s19_35_non_hugging_face_rows_count_hard_links_once_all_names_are_seen() {
+    let scratch = Scratch::new("s19_35_hard_links_non_hf");
+    let external_cache = scratch.join("uv-cache");
+    let outside = scratch.join("outside");
+    write(&external_cache.join("a"), 10);
+    fs::create_dir_all(&outside).unwrap();
+    fs::hard_link(external_cache.join("a"), outside.join("keep")).unwrap();
+    let library_uv = library(&scratch, &[("UV_CACHE_DIR", external_cache.clone())]);
+    let found = sizes(&library_uv, false).await;
+    let uv = row(&found, "uv");
+    assert_eq!(uv["size_bytes"], 0);
+    assert_eq!(uv["entry_count"], 1);
+    // Both names inside the row's folder: the file counts once.
+    let pip_cache = scratch.join("pip-cache");
+    write(&pip_cache.join("a"), 12);
+    fs::hard_link(pip_cache.join("a"), pip_cache.join("b")).unwrap();
+    let library_pip = library(&scratch, &[("PIP_CACHE_DIR", pip_cache)]);
+    let found = sizes(&library_pip, false).await;
+    let pip = row(&found, "pip");
+    assert_eq!(pip["size_bytes"], 12);
+    assert_eq!(pip["entry_count"], 2);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn s19_35_s19_37_hugging_face_rows_and_breakdowns_count_hard_links_once() {
+    let scratch = Scratch::new("s19_35_hard_links_hf");
+    let h = home(&scratch);
+    let hub = h.join(".cache").join("huggingface").join("hub");
+    write(&hub.join("one.bin"), 12);
+    fs::hard_link(hub.join("one.bin"), hub.join("two.bin")).unwrap();
+    let blobs = hub.join("models--a--b").join("blobs");
+    write(&blobs.join("x"), 20);
+    fs::hard_link(blobs.join("x"), blobs.join("y")).unwrap();
+    let library = library(&scratch, &[]);
+    let found = sizes(&library, false).await;
+    assert_eq!(row(&found, "hf_hub")["size_bytes"], 12 + 20);
+    let (entries, truncated) = Arc::clone(&library)
+        .cache_entries("hf_hub".to_owned())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(!truncated);
+    let entries: Vec<(String, u64)> = entries
+        .iter()
+        .map(|entry| {
+            let entry = serde_json::to_value(entry).unwrap();
+            (
+                entry["name"].as_str().unwrap().to_owned(),
+                entry["size_bytes"].as_u64().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        entries,
+        [
+            ("models--a--b".to_owned(), 20),
+            ("one.bin".to_owned(), 12),
+            ("two.bin".to_owned(), 0),
+        ]
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn s19_35_system_disk_bytes_follow_the_system_root_device_on_unix() {
+    use std::os::unix::fs::MetadataExt as _;
+    let scratch = Scratch::new("s19_35_system_disk_unix");
+    let h = home(&scratch);
+    write(
+        &h.join(".cache")
+            .join("huggingface")
+            .join("hub")
+            .join("models--a--b")
+            .join("blobs")
+            .join("x"),
+        20,
+    );
+    let same = library_on_system_root(&scratch, &[], h.clone());
+    let found = sizes(&same, false).await;
+    assert_eq!(row(&found, "hf_hub")["system_disk_bytes"], 20);
+    assert_eq!(row(&found, "hf_xet")["system_disk_bytes"], 0);
+    assert_eq!(row(&found, "uv")["system_disk_bytes"], Value::Null);
+    let here = fs::metadata(&h).unwrap().dev();
+    let different = ["/proc", "/sys", "/dev", "/"]
+        .into_iter()
+        .map(Path::new)
+        .find(|path| fs::metadata(path).is_ok_and(|meta| meta.dev() != here));
+    let Some(other) = different else {
+        return;
+    };
+    let elsewhere = library_on_system_root(&scratch, &[], other.to_path_buf());
+    assert_eq!(
+        row(&sizes(&elsewhere, false).await, "hf_hub")["system_disk_bytes"],
+        0
+    );
 }

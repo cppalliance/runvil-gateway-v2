@@ -18,6 +18,18 @@ fn text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
+fn uv_cache(home: &TestHome) -> std::path::PathBuf {
+    if cfg!(windows) {
+        home.home()
+            .join("AppData")
+            .join("Local")
+            .join("uv")
+            .join("Cache")
+    } else {
+        home.home().join(".cache").join("uv")
+    }
+}
+
 fn write(path: &Path, bytes: usize) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(path, vec![b'x'; bytes]).unwrap();
@@ -48,10 +60,13 @@ fn row<'a>(sizes: &'a Value, key: &str) -> &'a Value {
 fn s19_36_rows_and_sizes_in_the_temp_home() {
     let home = TestHome::new("s19_36_rows_and_sizes_in_the_temp_home").unwrap();
     let h = home.home();
-    let uv = h.join(r"AppData\Local\uv\Cache");
-    let hf = h.join(r".cache\huggingface");
-    write(&uv.join(r"wheels\a"), 10);
-    write(&hf.join(r"hub\models--a--b\blobs\x"), 20);
+    let uv = uv_cache(&home);
+    let hf = h.join(".cache").join("huggingface");
+    write(&uv.join("wheels").join("a"), 10);
+    write(
+        &hf.join("hub").join("models--a--b").join("blobs").join("x"),
+        20,
+    );
     let hf_before = Untouched::record(&hf).unwrap();
     let (gateway, found) = start_live(&home, command(&home)).unwrap();
     let answer = get(&found, "/admin/caches");
@@ -100,13 +115,21 @@ fn s19_36_rows_and_sizes_in_the_temp_home() {
     let hub = row(&sizes, "hf_hub");
     assert_eq!(hub["size_bytes"], 20);
     assert_eq!(hub["paths"], serde_json::json!([text(&hf.join("hub"))]));
-    // The Gateway is given the system's `SystemDrive`; the stand-in cache
-    // is on the temporary folder's drive.
-    let system = std::env::var("SystemDrive").unwrap_or_default();
-    let on_system = h
-        .to_string_lossy()
-        .get(..2)
-        .is_some_and(|drive| drive.eq_ignore_ascii_case(&system));
+    // Windows compares drive letters against the system's `SystemDrive`;
+    // Unix compares the device against `/`.
+    #[cfg(windows)]
+    let on_system = {
+        let system = std::env::var("SystemDrive").unwrap_or_default();
+        h.to_string_lossy()
+            .get(..2)
+            .is_some_and(|drive| drive.eq_ignore_ascii_case(&system))
+    };
+    #[cfg(unix)]
+    let on_system = {
+        use std::os::unix::fs::MetadataExt as _;
+        let device = |path: &Path| fs::metadata(path).ok().map(|meta| meta.dev());
+        device(&h).is_some() && device(&h) == device(Path::new("/"))
+    };
     assert_eq!(hub["system_disk_bytes"], if on_system { 20 } else { 0 });
     assert_eq!(
         hub["blocked_reason"],
@@ -119,8 +142,11 @@ fn s19_36_rows_and_sizes_in_the_temp_home() {
         row(&sizes, "gateway_logs")["blocked_reason"],
         "The Gateway never clears its logs."
     );
-    assert!(sizes["free_bytes"].is_u64(), "{sizes}");
-    assert!(sizes["total_disk_bytes"].is_u64(), "{sizes}");
+    #[cfg(any(windows, target_os = "linux"))]
+    {
+        assert!(sizes["free_bytes"].is_u64(), "{sizes}");
+        assert!(sizes["total_disk_bytes"].is_u64(), "{sizes}");
+    }
     assert_eq!(sizes["refreshing"], false);
     // Kept a minute; `refresh` measures again.
     write(&uv.join("b"), 5);
@@ -156,10 +182,10 @@ fn s19_36_bad_refresh_word_is_400() {
 #[test]
 fn s19_37_hf_hub_entries_largest_first_and_other_keys_400() {
     let home = TestHome::new("s19_37_hf_hub_entries_largest_first").unwrap();
-    let hub = home.home().join(r".cache\huggingface\hub");
-    write(&hub.join(r"models--a--small\blobs\x"), 7);
-    write(&hub.join(r"models--b--big\blobs\x"), 20);
-    write(&hub.join(r"models--b--big\refs\main"), 3);
+    let hub = home.home().join(".cache").join("huggingface").join("hub");
+    write(&hub.join("models--a--small").join("blobs").join("x"), 7);
+    write(&hub.join("models--b--big").join("blobs").join("x"), 20);
+    write(&hub.join("models--b--big").join("refs").join("main"), 3);
     write(&hub.join("version.txt"), 1);
     let before = Untouched::record(&hub).unwrap();
     let (gateway, found) = start_live(&home, command(&home)).unwrap();

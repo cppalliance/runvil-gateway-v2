@@ -159,8 +159,9 @@ impl PathPolicy {
         private_problem(setting, path)
     }
 
-    /// Whether `text` names a Windows UNC/device path or a mapped network drive
-    /// without contacting any remote computer.
+    /// Whether `text` names another computer or device without contacting any
+    /// remote computer: on Windows a UNC/device path or mapped network drive,
+    /// and on Linux a path on a remote filesystem from `/proc/self/mountinfo`.
     #[must_use]
     pub fn is_network_path(text: &str) -> bool {
         is_network_path(text)
@@ -236,6 +237,15 @@ impl PathPolicy {
     /// accept `path` and every intermediate symlink target before touching it.
     pub fn followable_where(path: &Path, allowed: &dyn Fn(&Path) -> bool) -> bool {
         followable_where(path, allowed)
+    }
+
+    /// Why links on the way to `path` may not be followed (S-2.18, S-19.22):
+    /// [`LinkRefusal::Network`] when `path` or a stored target names another
+    /// computer or device or lies outside places `local` accepts, else
+    /// [`LinkRefusal::Refused`].
+    #[must_use]
+    pub fn links_refused(path: &Path, local: &dyn Fn(&Path) -> bool) -> Option<LinkRefusal> {
+        links_refused(path, local)
     }
 
     /// Whether `path` is a folder itself, not a link (or junction) to one.
@@ -545,7 +555,8 @@ pub(crate) fn other_apps_folder(path: &Path) -> bool {
     is_private(path) || has_part_named(path, LINK_FOLDERS)
 }
 
-/// Crate-private abstraction over Windows logical drive-letter tables.
+/// Crate-private abstraction over Windows logical drive-letter tables and
+/// Linux mount tables.
 pub(crate) trait Table: fmt::Debug + Send + Sync {
     fn letters(&self) -> Vec<char>;
     fn target(&self, letter: char) -> Option<String>;
@@ -559,6 +570,25 @@ pub(crate) trait Table: fmt::Debug + Send + Sync {
     fn marked_remote(&self, _path: &Path) -> bool {
         false
     }
+    /// The roots that may appear as allowed places and are probed by
+    /// [`drive_roots`]: the fixed drive letters by default.
+    fn candidate_roots(&self) -> Vec<PathBuf> {
+        self.letters()
+            .into_iter()
+            .filter(|letter| classify(self, *letter) == DriveKind::Fixed)
+            .map(|letter| self.root(letter))
+            .collect()
+    }
+}
+
+/// Why links on the way to a path may not be followed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LinkRefusal {
+    /// A link's stored target names another computer or device (S-2.18).
+    Network,
+    /// A link's target is refused otherwise: another app's private folder,
+    /// a device without a drive, too many hops, or unreadable.
+    Refused,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -753,12 +783,12 @@ pub(crate) fn drive_letter(path: &Path) -> Option<char> {
 }
 
 /// What `letter` is, its type asked only once its device is known local.
-pub(crate) fn classify(table: &dyn Table, letter: char) -> DriveKind {
+pub(crate) fn classify<T: Table + ?Sized>(table: &T, letter: char) -> DriveKind {
     classify_at(table, letter, 0)
 }
 
 /// [`classify`], `depth` letters put on folders deep.
-fn classify_at(table: &dyn Table, letter: char, depth: usize) -> DriveKind {
+fn classify_at<T: Table + ?Sized>(table: &T, letter: char, depth: usize) -> DriveKind {
     let Some(target) = table.target(letter) else {
         return DriveKind::Absent;
     };
@@ -865,20 +895,33 @@ impl Table for SystemDriveTable {
     fn kind(&self, _: char) -> u32 {
         0
     }
+
+    /// Reads `/proc/self/mountinfo` on Linux only; the path is never statted
+    /// or resolved on disk (S-2.18).
+    fn marked_remote(&self, path: &Path) -> bool {
+        crate::system::is_remote_mount(path)
+    }
+
+    /// Active local external-drive mount points under `/media` or `/mnt`
+    /// (S-19.45), excluding private, credential and system folders.
+    fn candidate_roots(&self) -> Vec<PathBuf> {
+        crate::system::external_mount_roots()
+            .into_iter()
+            .filter(|root| {
+                !is_private(root)
+                    && !credential_folder(root)
+                    && system_folder(root, &|_| None).is_none()
+            })
+            .collect()
+    }
 }
 
-/// The roots of the fixed drives in `table` that can be listed within
-/// [`PROBE`], all probed at once, in letter order. A drive that is not fixed
-/// is never probed; a network drive's type is not even asked ([`classify`]).
-/// A root whose earlier probe has not ended is left out and not probed again,
-/// so a hung drive holds one thread, not one per request.
+/// The candidate roots in `table` that can be listed within [`PROBE`], all
+/// probed at once, in order. A root whose earlier probe has not ended is left
+/// out and not probed again, so a hung drive holds one thread, not one per
+/// request.
 pub(crate) fn drive_roots(table: &Arc<dyn Table>) -> Vec<PathBuf> {
-    let roots: Vec<PathBuf> = table
-        .letters()
-        .into_iter()
-        .filter(|letter| classify(table.as_ref(), *letter) == DriveKind::Fixed)
-        .map(|letter| table.root(letter))
-        .collect();
+    let roots: Vec<PathBuf> = table.candidate_roots();
     let (send, receive) = mpsc::channel();
     for (at, root) in roots.iter().enumerate() {
         if !probing().insert(root.clone()) {
@@ -914,16 +957,17 @@ pub(crate) fn drive_roots(table: &Arc<dyn Table>) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Whether `text` names a Windows UNC/device path or a mapped network drive
-/// without contacting any remote computer.
+/// Whether `text` names another computer or device without contacting any
+/// remote computer: on Windows a UNC/device path or a mapped network drive;
+/// on every platform a path on a filesystem the drive table marks remote.
 pub(crate) fn is_network_path(text: &str) -> bool {
     let text = text.trim();
-    cfg!(windows)
+    let windows_form = cfg!(windows)
         && (text.starts_with(r"\??\")
             || text
                 .get(..2)
-                .is_some_and(|start| start.chars().all(|c| c == '\\' || c == '/'))
-            || on_another_computer(Path::new(text)))
+                .is_some_and(|start| start.chars().all(|c| c == '\\' || c == '/')));
+    windows_form || on_another_computer(&judged(Path::new(text)))
 }
 
 /// S-2.18's refusal message when `setting` names network or device `path`.
@@ -1055,6 +1099,90 @@ pub(crate) fn followable_where(path: &Path, allowed: &dyn Fn(&Path) -> bool) -> 
         current = PathBuf::new();
     }
     true
+}
+
+/// Why links on the way to `path` may not be followed: another computer or
+/// device ([`LinkRefusal::Network`]) or a refused target
+/// ([`LinkRefusal::Refused`]); `None` when every link may be followed.
+fn links_refused(path: &Path, local: &dyn Fn(&Path) -> bool) -> Option<LinkRefusal> {
+    let Some(path) = plain(path) else {
+        return Some(LinkRefusal::Network);
+    };
+    if is_network_path(&path.to_string_lossy()) || !local(&path) {
+        return Some(LinkRefusal::Network);
+    }
+    if is_private(&path) || without_device(&path) {
+        return Some(LinkRefusal::Refused);
+    }
+    let mut pending: VecDeque<OsString> = path
+        .components()
+        .map(|part| part.as_os_str().to_owned())
+        .collect();
+    let mut current = PathBuf::new();
+    let mut hops = 0usize;
+    while let Some(part) = pending.pop_front() {
+        match Path::new(&part).components().next() {
+            Some(Component::CurDir) | None => continue,
+            Some(Component::ParentDir) => {
+                current.pop();
+                continue;
+            }
+            Some(Component::Prefix(_) | Component::RootDir) => {
+                current.push(&part);
+                continue;
+            }
+            Some(Component::Normal(_)) => current.push(&part),
+        }
+        let meta = match fs::symlink_metadata(&current) {
+            Ok(meta) => meta,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return None,
+            Err(_) => return Some(LinkRefusal::Refused),
+        };
+        if !meta.file_type().is_symlink() {
+            continue;
+        }
+        hops += 1;
+        let Ok(stored) = fs::read_link(&current) else {
+            return Some(LinkRefusal::Refused);
+        };
+        if hops > HOPS {
+            return Some(LinkRefusal::Refused);
+        }
+        let leads = match judged_target(&current, &stored, local) {
+            Ok(leads) => leads,
+            Err(refusal) => return Some(refusal),
+        };
+        let rest: Vec<OsString> = pending.drain(..).collect();
+        pending.extend(leads.components().map(|part| part.as_os_str().to_owned()));
+        pending.extend(rest);
+        current = PathBuf::new();
+    }
+    None
+}
+
+/// Stored target of the symlink at `link`, folded from the link's folder, or
+/// why it may not be followed.
+fn judged_target(
+    link: &Path,
+    stored: &Path,
+    local: &dyn Fn(&Path) -> bool,
+) -> Result<PathBuf, LinkRefusal> {
+    let target = plain(stored).ok_or(LinkRefusal::Network)?;
+    if is_network_path(&target.to_string_lossy()) {
+        return Err(LinkRefusal::Network);
+    }
+    if is_private(&target) || without_device(&target) {
+        return Err(LinkRefusal::Refused);
+    }
+    let folder = link.parent().unwrap_or(Path::new(""));
+    let leads = folded(&folder.join(&target));
+    if is_network_path(&leads.to_string_lossy()) || !local(&leads) {
+        return Err(LinkRefusal::Network);
+    }
+    if is_private(&leads) || without_device(&leads) {
+        return Err(LinkRefusal::Refused);
+    }
+    Ok(leads)
 }
 
 /// Whether `path` is a folder itself, not a link (or junction) to one.
@@ -1504,6 +1632,7 @@ pub(crate) struct Fake {
     pub(crate) probed: Mutex<Vec<PathBuf>>,
     pub(crate) slow: Vec<PathBuf>,
     pub(crate) remote_folders: Vec<PathBuf>,
+    pub(crate) mounted_roots: Vec<PathBuf>,
 }
 
 #[cfg(any(test, feature = "test-support"))]
@@ -1575,6 +1704,22 @@ impl Table for Fake {
             .iter()
             .any(|folder| path.starts_with(folder))
     }
+
+    fn candidate_roots(&self) -> Vec<PathBuf> {
+        let mut roots: Vec<PathBuf> = self
+            .letters()
+            .into_iter()
+            .filter(|letter| classify(self, *letter) == DriveKind::Fixed)
+            .map(|letter| self.root(letter))
+            .collect();
+        roots.extend(
+            self.mounted_roots
+                .iter()
+                .filter(|root| !self.marked_remote(root))
+                .cloned(),
+        );
+        roots
+    }
 }
 
 /// Encapsulated fake drive table for unit tests (`test-support` feature only);
@@ -1632,6 +1777,12 @@ impl FakeDrives {
     /// Marks local directory `folder` as remote in test stand-ins.
     pub fn push_remote_folder(&mut self, folder: impl Into<PathBuf>) {
         self.inner.remote_folders.push(folder.into());
+    }
+
+    /// Registers a mounted external-drive root offered by
+    /// [`Drives::fixed_roots`] (and tested alongside fixed roots).
+    pub fn push_mounted_root(&mut self, root: impl Into<PathBuf>) {
+        self.inner.mounted_roots.push(root.into());
     }
 
     /// Returns a drive letter not mapped in this table.

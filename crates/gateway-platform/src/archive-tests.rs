@@ -411,13 +411,66 @@ fn s13_12_an_archive_that_is_not_zip_or_tar_gz_is_refused() {
     let error = unpack(&archive, &staging).unwrap_err().to_string();
     assert_eq!(
         error,
-        "unpacking build.7z failed (only .zip and .tar.gz files can be unpacked)"
+        "unpacking build.7z failed (only .zip, .tar.gz and .tgz files can be unpacked)"
     );
     assert!(staging.join("keep").exists());
     let error = super::unpack_beside(&archive, &dir.join("beside"))
         .unwrap_err()
         .to_string();
-    assert!(error.contains("only .zip and .tar.gz"), "{error}");
+    assert!(error.contains("only .zip, .tar.gz and .tgz"), "{error}");
+}
+
+#[test]
+fn s13_12_unpacks_a_tgz_archive() {
+    for name in ["build.tgz", "BUILD.TGZ"] {
+        let dir = Scratch::new("untgz");
+        let archive = dir.join(name);
+        write_tar_gz(
+            &archive,
+            &[
+                Item::Dir("llama-b1/"),
+                Item::File("llama-b1/llama-server", b"program", 0o755),
+                Item::File("lib/libfoo.so.0", b"library", 0o644),
+                Item::Symlink("lib/libfoo.so", "libfoo.so.0"),
+            ],
+        );
+        let staging = dir.join("staging");
+        fs::create_dir(&staging).unwrap();
+        fs::write(staging.join("leftover"), b"old").unwrap();
+        unpack(&archive, &staging).unwrap();
+        assert_eq!(
+            fs::read(staging.join("llama-b1").join("llama-server")).unwrap(),
+            b"program",
+            "{name}"
+        );
+        assert_eq!(
+            fs::read(staging.join("lib").join("libfoo.so")).unwrap(),
+            b"library",
+            "{name}"
+        );
+        assert!(!staging.join("leftover").exists(), "{name}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn s13_12_a_zip_keeps_unix_permissions_without_setuid_or_sticky_bits() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let dir = Scratch::new("unzip_mode");
+    let archive = dir.join("build.zip");
+    let mut writer = zip::ZipWriter::new(fs::File::create(&archive).unwrap());
+    let options = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated)
+        .unix_permissions(0o4755);
+    writer.start_file("llama-server", options).unwrap();
+    writer.write_all(b"program").unwrap();
+    writer.finish().unwrap();
+    unpack(&archive, &dir.join("staging")).unwrap();
+    let mode = fs::metadata(dir.join("staging").join("llama-server"))
+        .unwrap()
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o7777, 0o755);
 }
 
 #[test]

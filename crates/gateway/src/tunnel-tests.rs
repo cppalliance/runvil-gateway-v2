@@ -5,6 +5,7 @@
 use super::State;
 use super::Tunnel;
 use crate::llama::scratch::Scratch;
+use std::path::PathBuf;
 use std::time::Duration;
 use std::time::Instant;
 /// A tunnel keeping its program in `scratch`.
@@ -12,12 +13,28 @@ fn tunnel(scratch: &Scratch) -> std::sync::Arc<Tunnel> {
     std::sync::Arc::new(Tunnel::new(scratch.join("cloudflared"), None))
 }
 
-#[cfg(windows)]
+/// A stand-in `cloudflared` that stays running until it is ended.
+fn sleeping_program(scratch: &Scratch) -> PathBuf {
+    let program = scratch.join(if cfg!(windows) {
+        "cloudflared.cmd"
+    } else {
+        "cloudflared"
+    });
+    #[cfg(windows)]
+    std::fs::write(&program, "@echo off\r\nping -n 60 127.0.0.1 >nul\r\n").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        gateway_platform::atomic_save(&program, b"#!/bin/sh\nsleep 60\n").unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    program
+}
+
 #[tokio::test]
 async fn s3_21_an_overtaken_start_never_lets_go_of_a_newer_start_s_process() {
     let scratch = Scratch::new("tunnel_overtaken_start");
-    let program = scratch.join("cloudflared.cmd");
-    std::fs::write(&program, "@echo off\r\nping -n 60 127.0.0.1 >nul\r\n").unwrap();
+    let program = sleeping_program(&scratch);
     let tunnel = tunnel(&scratch);
     let old = tunnel.begin().unwrap();
     tunnel.stop();

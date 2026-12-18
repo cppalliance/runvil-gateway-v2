@@ -165,7 +165,6 @@ mod tests {
 
     /// The programs and arguments a release build would have started to
     /// open each URL: a line each, the parts separated by tabs.
-    #[cfg(windows)]
     fn opened_commands(home: &TestHome) -> Vec<Vec<String>> {
         let path = home.home().join(".runvil").join("test-opened-commands.txt");
         fs::read_to_string(path)
@@ -177,24 +176,51 @@ mod tests {
 
     /// Checks `command` opens `url` in the default browser: Windows' own
     /// `rundll32.exe` in the System32 folder, asked to hand the whole URL,
-    /// as one argument, to the URL's own program (the default browser).
-    #[cfg(windows)]
+    /// as one argument, to the URL's own program (the default browser); on
+    /// macOS `open` with the URL as one argument; elsewhere `xdg-open`.
     fn opens_in_the_browser(command: &[String], url: &str) {
-        let root = std::env::var_os("SystemRoot").unwrap();
-        let rundll32 = PathBuf::from(root)
-            .join("System32")
-            .join("rundll32.exe")
-            .to_string_lossy()
-            .to_lowercase();
-        assert_eq!(command.len(), 3, "{command:?}");
-        assert_eq!(command[0].to_lowercase(), rundll32, "{command:?}");
-        assert_eq!(command[1], "url.dll,FileProtocolHandler", "{command:?}");
-        assert_eq!(command[2], url, "{command:?}");
+        #[cfg(windows)]
+        {
+            let root = std::env::var_os("SystemRoot").unwrap();
+            let rundll32 = PathBuf::from(root)
+                .join("System32")
+                .join("rundll32.exe")
+                .to_string_lossy()
+                .to_lowercase();
+            assert_eq!(command.len(), 3, "{command:?}");
+            assert_eq!(command[0].to_lowercase(), rundll32, "{command:?}");
+            assert_eq!(command[1], "url.dll,FileProtocolHandler", "{command:?}");
+            assert_eq!(command[2], url, "{command:?}");
+        }
+        #[cfg(target_os = "macos")]
+        {
+            assert_eq!(command.len(), 2, "{command:?}");
+            assert_eq!(command[0], "/usr/bin/open", "{command:?}");
+            assert_eq!(command[1], url, "{command:?}");
+        }
+        #[cfg(all(unix, not(target_os = "macos")))]
+        {
+            assert_eq!(command.len(), 2, "{command:?}");
+            let trusted = [
+                "/usr/bin/xdg-open",
+                "/bin/xdg-open",
+                "/run/current-system/sw/bin/xdg-open",
+            ];
+            assert!(trusted.contains(&command[0].as_str()), "{command:?}");
+            assert!(
+                std::path::Path::new(&command[0]).is_absolute(),
+                "{command:?}"
+            );
+            assert_eq!(command[1], url, "{command:?}");
+        }
+        #[cfg(not(any(windows, unix)))]
+        {
+            let _ = (command, url);
+        }
     }
 
     /// The owner's bug of 2026-11-21: a double-click beside a running
     /// Gateway opened File Explorer at a folder instead of the page.
-    #[cfg(windows)]
     #[test]
     fn c3_5_c3_6_c8_3_the_page_opens_in_the_default_browser_not_explorer() {
         let home =

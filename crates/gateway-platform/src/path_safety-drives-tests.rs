@@ -1,10 +1,18 @@
+#[cfg(windows)]
 use super::CDROM;
+#[cfg(windows)]
 use super::DriveKind;
+#[cfg(windows)]
 use super::FIXED;
+#[cfg(windows)]
 use super::Fake;
+#[cfg(windows)]
 use super::NO_ROOT_DIR;
+#[cfg(windows)]
 use super::REMOTE;
+#[cfg(windows)]
 use super::REMOVABLE;
+#[cfg(windows)]
 use super::classify;
 use super::local_device;
 #[cfg(windows)]
@@ -14,8 +22,10 @@ use super::{
 };
 #[cfg(windows)]
 use std::path::Path;
+#[cfg(windows)]
 use std::path::PathBuf;
 /// A made-up drive: its letter, device text and type.
+#[cfg(windows)]
 fn drive(letter: char, target: Option<&str>, kind: u32) -> (char, Option<String>, u32, PathBuf) {
     (
         letter,
@@ -26,6 +36,7 @@ fn drive(letter: char, target: Option<&str>, kind: u32) -> (char, Option<String>
 }
 
 /// Drives of every kind; no real drive is asked about.
+#[cfg(windows)]
 fn mixed() -> Fake {
     Fake {
         drives: vec![
@@ -79,8 +90,8 @@ fn s19_21_s2_18_only_known_local_devices_count_as_this_computer_s() {
     }
 }
 
-#[test]
 #[cfg(windows)]
+#[test]
 fn s2_18_a_path_on_another_computer_s_drive_by_the_table() {
     let mut fake = mixed();
     fake.remote_folders.push(PathBuf::from(r"V:\far"));
@@ -106,8 +117,8 @@ fn s2_18_a_path_on_another_computer_s_drive_by_the_table() {
     }
 }
 
-#[test]
 #[cfg(windows)]
+#[test]
 fn s2_18_a_letter_with_no_device_is_known_from_the_table_alone() {
     let fake = mixed();
     for (path, none) in [
@@ -128,8 +139,8 @@ fn s2_18_a_letter_with_no_device_is_known_from_the_table_alone() {
     assert!(!without_device(Path::new(r"V:\x")));
 }
 
-#[test]
 #[cfg(windows)]
+#[test]
 fn s2_18_the_stand_in_table_is_used_while_put_in_place() {
     let mut fake = mixed();
     fake.remote_folders.push(PathBuf::from(r"V:\far"));
@@ -144,6 +155,7 @@ fn s2_18_the_stand_in_table_is_used_while_put_in_place() {
     assert!(!on_another_computer(Path::new(r"Z:\models")));
 }
 
+#[cfg(windows)]
 #[test]
 fn s19_21_a_drive_s_type_is_asked_only_once_its_device_is_known_local() {
     let fake = mixed();
@@ -186,8 +198,8 @@ fn s19_21_a_drive_s_type_is_asked_only_once_its_device_is_known_local() {
     let _guard = super::FakeDrives::here().install();
 }
 
-#[test]
 #[cfg(windows)]
+#[test]
 fn s19_21_s2_18_a_path_is_looked_at_only_on_this_computer_s_drives() {
     let fake = mixed();
     for (path, place) in [
@@ -204,4 +216,39 @@ fn s19_21_s2_18_a_path_is_looked_at_only_on_this_computer_s_drives() {
     ] {
         assert_eq!(place_of(&fake, Path::new(path)), place, "{path}");
     }
+}
+
+#[test]
+fn s19_45_mounted_roots_are_probed_and_remote_roots_left_out() {
+    use super::FakeDrives;
+    use std::time::{Duration, Instant};
+    let scratch = crate::scratch::Scratch::new("drives-mounted-roots");
+    let (usb, disk, slow) = (
+        scratch.join("media").join("usb"),
+        scratch.join("mnt").join("disk"),
+        scratch.join("mnt").join("slow"),
+    );
+    for root in [&usb, &disk, &slow] {
+        std::fs::create_dir_all(root).unwrap();
+    }
+    let mut fake = FakeDrives::new();
+    fake.push_mounted_root(&usb);
+    fake.push_mounted_root(&disk);
+    fake.push_mounted_root(&slow);
+    fake.push_slow(&slow);
+    let (drives, probe) = fake.into_probed_drives();
+    let started = Instant::now();
+    assert_eq!(drives.fixed_roots(), [usb.clone(), disk.clone()]);
+    assert!(started.elapsed() < Duration::from_millis(2_900));
+    let probed = probe.probed();
+    assert!(probed.contains(&usb));
+    assert!(probed.contains(&disk));
+    assert!(probed.contains(&slow));
+    // A mounted root marked remote is never offered or probed.
+    let mut fake = FakeDrives::new();
+    fake.push_mounted_root(&usb);
+    fake.push_remote_folder(&usb);
+    let (drives, probe) = fake.into_probed_drives();
+    assert!(drives.fixed_roots().is_empty());
+    assert!(probe.probed().is_empty());
 }

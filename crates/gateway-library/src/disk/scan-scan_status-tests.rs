@@ -72,7 +72,8 @@ fn s19_18_status_ok_missing_permission_denied_unreadable_partial() {
     // A refusal inside: partial with models, else the refusal itself.
     let tree: &[(&str, &[&str])] = &[("s", &["a", "b"]), ("s/a", &[]), ("s/b", &[])];
     let opened = RefCell::new(Vec::new());
-    let fails = [("s/b", 5)];
+    let denied_code = if cfg!(windows) { 5 } else { 13 };
+    let fails = [("s/b", denied_code)];
     let mut open = opener(tree, &fails, &opened);
     assert_eq!(
         status_with(Path::new("s"), true, &mut open),
@@ -83,14 +84,15 @@ fn s19_18_status_ok_missing_permission_denied_unreadable_partial() {
         Status::PermissionDenied
     );
     // The folder itself refused is never partial.
-    let fails = [("s", 5)];
+    let fails = [("s", denied_code)];
     let mut open = opener(tree, &fails, &opened);
     assert_eq!(
         status_with(Path::new("s"), true, &mut open),
         Status::PermissionDenied
     );
     // A folder vanishing during the walk is passed over.
-    let fails = [("s/a", 2)];
+    let missing_code = 2;
+    let fails = [("s/a", missing_code)];
     let mut open = opener(tree, &fails, &opened);
     assert_eq!(status_with(Path::new("s"), true, &mut open), Status::Ok);
 }
@@ -139,8 +141,8 @@ fn s19_18_two_levels_snapshots_one_more_hub_as_deep_again_at_most_64_opens() {
     assert_eq!(*wide.borrow(), OPENS);
 }
 
-#[test]
 #[cfg(windows)]
+#[test]
 fn s2_18_s19_18_a_letter_with_no_device_is_missing_without_opening() {
     use gateway_platform::test_support::FakeDrives;
     let fake = FakeDrives::here();

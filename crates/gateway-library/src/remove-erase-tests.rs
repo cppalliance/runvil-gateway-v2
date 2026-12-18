@@ -162,6 +162,7 @@ fn s19_26_a_file_link_is_only_a_link_its_target_is_never_touched() {
     assert_eq!(fs::read(&victim).unwrap(), b"another app's bytes");
 }
 
+#[cfg(windows)]
 #[test]
 fn s19_26_a_junction_at_the_end_of_a_path_is_never_followed() {
     let scratch = Scratch::new("erase-final-junction");

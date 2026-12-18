@@ -628,7 +628,10 @@ fn walk(path: &Path, cwd: &Path, guards: &[SafeguardLocated]) -> Result<Safeguar
         }
         let kind = match fs::symlink_metadata(&here) {
             Ok(meta) => meta.file_type(),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            Err(error)
+                if error.kind() == io::ErrorKind::NotFound
+                    || error.kind() == io::ErrorKind::NotADirectory =>
+            {
                 on_disk = false;
                 continue;
             }

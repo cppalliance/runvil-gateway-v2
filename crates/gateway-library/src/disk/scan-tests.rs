@@ -181,7 +181,18 @@ fn s19_16_s1_5_each_disk_step_in_order_with_its_message() {
         checked_on_disk(" ", &missing, none).map_err(|error| error.to_string()),
         Err("Path cannot be empty".to_owned())
     );
+    #[cfg(windows)]
     let network = checked_on_disk(r"\\server\share", Path::new(r"\\server\share"), none);
+    #[cfg(not(windows))]
+    let network = {
+        use gateway_platform::test_support::FakeDrives;
+        let remote = scratch.join("remote");
+        let mut fake = FakeDrives::here();
+        fake.push_remote_folder(&remote);
+        let _stand_in = fake.install();
+        let text = text(&remote);
+        checked_on_disk(&text, &remote, none)
+    };
     assert!(
         network
             .unwrap_err()
@@ -193,17 +204,29 @@ fn s19_16_s1_5_each_disk_step_in_order_with_its_message() {
         .unwrap_err()
         .to_string();
     assert!(refused.starts_with("--scan-dir ("), "{refused}");
-    // Step 9: inside a system folder, here the scratch folder (as the disk
-    // spells it) standing in.
-    let real = text(&fs::canonicalize(scratch.path()).unwrap());
-    let system = PathBuf::from(real.strip_prefix(r"\\?\").unwrap_or(&real));
-    let as_system =
-        move |name: &str| (name == "SystemRoot").then(|| system.clone().into_os_string());
-    let under = checked_on_disk(&text(&folder), &folder, &as_system)
-        .unwrap_err()
-        .to_string();
-    assert!(under.starts_with("Path under "), "{under}");
-    assert!(under.ends_with(" is not allowed"), "{under}");
+    // Step 9: inside a system folder. On Windows the scratch folder (as the
+    // disk spells it) stands in through `SystemRoot`; elsewhere the real
+    // system folder `/etc` is used.
+    #[cfg(windows)]
+    {
+        let real = text(&fs::canonicalize(scratch.path()).unwrap());
+        let system = PathBuf::from(real.strip_prefix(r"\\?\").unwrap_or(&real));
+        let as_system =
+            move |name: &str| (name == "SystemRoot").then(|| system.clone().into_os_string());
+        let under = checked_on_disk(&text(&folder), &folder, &as_system)
+            .unwrap_err()
+            .to_string();
+        assert!(under.starts_with("Path under "), "{under}");
+        assert!(under.ends_with(" is not allowed"), "{under}");
+    }
+    #[cfg(not(windows))]
+    {
+        let under = checked_on_disk("/etc", Path::new("/etc"), none)
+            .unwrap_err()
+            .to_string();
+        assert!(under.starts_with("Path under "), "{under}");
+        assert!(under.ends_with(" is not allowed"), "{under}");
+    }
 }
 
 #[test]
@@ -309,13 +332,16 @@ fn unused_drive() -> Option<char> {
 fn s19_16_s2_18_a_link_into_a_private_folder_or_another_computer_is_refused() {
     let scratch = Scratch::new("scan-link-refused");
     let none = |_: &str| None;
-    let network = checked_on_disk(r"\\server\x", Path::new(r"\\server\x"), none);
-    assert!(
-        network
-            .unwrap_err()
-            .to_string()
-            .starts_with("A network or device path")
-    );
+    #[cfg(windows)]
+    {
+        let network = checked_on_disk(r"\\server\x", Path::new(r"\\server\x"), none);
+        assert!(
+            network
+                .unwrap_err()
+                .to_string()
+                .starts_with("A network or device path")
+        );
+    }
     // A link whose stored target leads into another app's private folder:
     // judged from its text; the target is never made.
     let link = scratch.join("link");
@@ -385,8 +411,8 @@ fn s19_17_the_walk_stops_64_folders_down() {
     );
 }
 
-#[test]
 #[cfg(windows)]
+#[test]
 fn s1_5_s2_18_a_scan_dir_on_a_letter_with_no_device_does_not_exist() {
     use gateway_platform::test_support::FakeDrives;
     let fake = FakeDrives::here();

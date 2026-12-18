@@ -147,6 +147,12 @@ fn s13_4_a_release_without_build_files_counts_as_missing() {
     assert!(has_build_files(&release(&[
         "llama-b12503-bin-ubuntu-x64.tar.gz"
     ])));
+    assert!(has_build_files(&release(&[
+        "llama-b12503-bin-macos-arm64.tgz"
+    ])));
+    assert!(has_build_files(&release(&[
+        "llama-b12503-bin-macos-arm64.TGZ"
+    ])));
 }
 
 #[test]

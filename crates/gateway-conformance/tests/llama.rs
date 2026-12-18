@@ -31,9 +31,86 @@ mod tests {
     /// The builds the fake serves, both holding the fake llama-server.
     pub(super) const SERVED: [&str; 2] = ["vulkan", "cpu"];
 
-    /// The Windows x64 build file of release `TAG` for `backend`.
+    /// The build file of release `tag` for `backend` on this computer:
+    /// a Windows x64 zip on Windows, an Ubuntu x64 `.tar.gz` on Linux.
+    pub(super) fn build_asset(tag: &str, backend: &str) -> String {
+        if cfg!(windows) {
+            format!("llama-{tag}-bin-win-{backend}-x64.zip")
+        } else {
+            let part = if backend == "cpu" {
+                "ubuntu-x64".to_owned()
+            } else {
+                format!("ubuntu-{backend}-x64")
+            };
+            format!("llama-{tag}-bin-{part}.tar.gz")
+        }
+    }
+
+    /// The build file of release `TAG` for `backend`.
     pub(super) fn asset_name(backend: &str) -> String {
-        format!("llama-{TAG}-bin-win-{backend}-x64.zip")
+        build_asset(TAG, backend)
+    }
+
+    /// The file name of a release archive on this computer.
+    pub(super) fn build_file() -> &'static str {
+        if cfg!(windows) {
+            "build.zip"
+        } else {
+            "build.tar.gz"
+        }
+    }
+
+    /// A file name with `stem` and this computer's archive ending.
+    pub(super) fn archive_file(stem: &str) -> String {
+        if cfg!(windows) {
+            format!("{stem}.zip")
+        } else {
+            format!("{stem}.tar.gz")
+        }
+    }
+
+    /// This computer as llama.cpp's build messages name it.
+    pub(super) fn platform_phrase() -> &'static str {
+        if cfg!(windows) {
+            "windows x86_64"
+        } else {
+            "linux x86_64"
+        }
+    }
+
+    /// An exit status as the platform displays it in log messages.
+    pub(super) fn exit_phrase(code: u8) -> String {
+        if cfg!(windows) {
+            format!("exit code: {code}")
+        } else {
+            format!("exit status: {code}")
+        }
+    }
+
+    /// The CUDA build and runtime archive names of `tag` for driver-major
+    /// `version`, as llama.cpp publishes them on this computer.
+    pub(super) fn cuda_names(tag: &str, version: &str) -> (String, String) {
+        if cfg!(windows) {
+            (
+                format!("llama-{tag}-bin-win-cuda-{version}-x64.zip"),
+                format!("cudart-llama-bin-win-cuda-{version}-x64.zip"),
+            )
+        } else {
+            (
+                format!("llama-{tag}-bin-ubuntu-cuda-{version}-x64.tar.gz"),
+                format!("cudart-llama-{tag}-bin-ubuntu-cuda-{version}-x64.tar.gz"),
+            )
+        }
+    }
+
+    /// Names of the CUDA runtime and BLAS library files in a runtime archive
+    /// on this computer.
+    pub(super) fn cuda_libraries() -> [&'static str; 2] {
+        if cfg!(windows) {
+            ["cudart64_12.dll", "cublas64_12.dll"]
+        } else {
+            ["libcudart.so.12", "libcublas.so.12"]
+        }
     }
 
     /// The backend the install chose, from its log line (one of [`SERVED`]).
@@ -81,12 +158,13 @@ mod tests {
         fs::create_dir_all(state(&home)).unwrap();
         fs::create_dir_all(github_root(&home)).unwrap();
         let program = fake_exe("fake-llama-server").unwrap();
-        let zip = llama::llama_zip(&program, &state(&home)).unwrap();
-        fs::write(github_root(&home).join("build.zip"), &zip).unwrap();
+        let zip = llama::llama_archive(&program, &state(&home)).unwrap();
+        let archive = build_file();
+        fs::write(github_root(&home).join(archive), &zip).unwrap();
         let files = SERVED
             .iter()
             .map(|backend| {
-                let mut file = Asset::new(&asset_name(backend), "build.zip");
+                let mut file = Asset::new(&asset_name(backend), archive);
                 asset(&mut file, u64::try_from(zip.len()).unwrap());
                 file
             })
@@ -317,7 +395,10 @@ mod tests {
         let (gateway, _) = launch(&home, &server);
         let log = wait_for_log(&home, "the automatic llama.cpp install failed");
         assert!(
-            log.contains("the new llama-server failed to start (exit code: 4): version: 1 (fake)"),
+            log.contains(&format!(
+                "the new llama-server failed to start ({}): version: 1 (fake)",
+                exit_phrase(4)
+            )),
             "{log}"
         );
         assert_folders(&home, false);

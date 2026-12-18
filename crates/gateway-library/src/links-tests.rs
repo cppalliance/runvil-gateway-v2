@@ -49,6 +49,14 @@ fn listing(root: &Path) -> Vec<(PathBuf, u64)> {
     entries
 }
 
+/// Removes a folder link: a directory link on Windows, a symlink elsewhere.
+fn remove_link(path: &Path) {
+    #[cfg(windows)]
+    fs::remove_dir(path).unwrap();
+    #[cfg(unix)]
+    fs::remove_file(path).unwrap();
+}
+
 #[test]
 fn s19_12_link_names_never_collide_across_folders_or_tags() {
     let scratch = Scratch::new("links-collide");
@@ -294,7 +302,7 @@ fn s19_12_a_link_or_junction_at_any_level_of_the_gateway_s_folders_is_refused() 
         by_folder,
         own,
     ] {
-        fs::remove_dir(link).unwrap();
+        remove_link(&link);
     }
 }
 
@@ -320,7 +328,7 @@ fn s19_12_a_folder_or_junction_at_the_link_s_own_name_is_refused() {
             .file_type()
             .is_symlink()
     );
-    fs::remove_dir(&place).unwrap();
+    remove_link(&place);
     assert_eq!(
         before,
         listing(&ollama),

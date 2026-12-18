@@ -164,10 +164,10 @@ pub(crate) async fn ensure(api: Option<&str>, folder: &Path) -> Result<PathBuf, 
 /// ([`record_name`]); its path, or why not. Whatever fails, no program and
 /// no download folder are left.
 pub(crate) async fn fetch(api: Option<&str>, folder: &Path) -> Result<PathBuf, String> {
+    let api = chosen_api(api, cfg!(debug_assertions))?;
     let name = asset_name(std::env::consts::OS, std::env::consts::ARCH).ok_or_else(|| {
         "Cloudflare publishes no cloudflared the Gateway can run on this computer".to_owned()
     })?;
-    let api = chosen_api(api, cfg!(debug_assertions))?;
     let local_api = api != DEFAULT_GITHUB_API;
     let client = client(local_api)?;
     let release = latest(&client, &api).await?;

@@ -13,8 +13,8 @@ use gateway_fakes::rule::Rule;
 use serde_json::{Value, json};
 
 use super::tests::{
-    BACKGROUND, LIST_PATH, SERVED, TAG, chosen, configure, finish, installed_in, launch, own,
-    requests_for, wait_for_log, with_github,
+    BACKGROUND, LIST_PATH, SERVED, TAG, build_asset, build_file, chosen, configure, finish,
+    installed_in, launch, own, requests_for, wait_for_log, with_github,
 };
 
 /// The update check's answer.
@@ -85,12 +85,7 @@ fn s13_26_s13_24_s13_22_s13_23_s13_7_reports_installed_latest_size_and_an_idle_j
                 tag_name: newer.to_owned(),
                 assets: SERVED
                     .iter()
-                    .map(|backend| {
-                        Asset::new(
-                            &format!("llama-{newer}-bin-win-{backend}-x64.zip"),
-                            "build.zip",
-                        )
-                    })
+                    .map(|backend| Asset::new(&build_asset(newer, backend), build_file()))
                     .collect(),
                 ..Release::default()
             }],

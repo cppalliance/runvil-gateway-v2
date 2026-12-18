@@ -32,6 +32,7 @@ pub struct FakeProcess {
     stdout: Arc<Mutex<String>>,
     stderr: Arc<Mutex<String>>,
     first_line: Receiver<String>,
+    readers: Vec<thread::JoinHandle<()>>,
 }
 
 /// Collects `stream` into `text` line by line, sending the first line on
@@ -40,11 +41,9 @@ fn collect(
     stream: Option<impl Read + Send + 'static>,
     text: Arc<Mutex<String>>,
     first: Option<Sender<String>>,
-) {
-    let Some(stream) = stream else {
-        return;
-    };
-    thread::spawn(move || {
+) -> Option<thread::JoinHandle<()>> {
+    let stream = stream?;
+    Some(thread::spawn(move || {
         let mut first = first;
         for line in BufReader::new(stream).lines() {
             let Ok(line) = line else {
@@ -57,7 +56,7 @@ fn collect(
             text.push_str(&line);
             text.push('\n');
         }
-    });
+    }))
 }
 
 impl FakeProcess {
@@ -80,14 +79,20 @@ impl FakeProcess {
         let stdout = Arc::new(Mutex::new(String::new()));
         let stderr = Arc::new(Mutex::new(String::new()));
         let (sender, first_line) = mpsc::channel();
-        collect(child.stdout.take(), Arc::clone(&stdout), Some(sender));
-        collect(child.stderr.take(), Arc::clone(&stderr), None);
+        let readers = [
+            collect(child.stdout.take(), Arc::clone(&stdout), Some(sender)),
+            collect(child.stderr.take(), Arc::clone(&stderr), None),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
         Ok(Self {
             stdin: child.stdin.take(),
             child,
             stdout,
             stderr,
             first_line,
+            readers,
         })
     }
 
@@ -141,11 +146,22 @@ impl FakeProcess {
     ///
     /// When the process cannot be looked at.
     pub fn try_status(&mut self) -> Result<Option<ExitStatus>, FakeError> {
-        self.child.try_wait().map_err(|source| FakeError::Io {
+        let status = self.child.try_wait().map_err(|source| FakeError::Io {
             action: "look at",
             path: format!("process {}", self.child.id()).into(),
             source,
-        })
+        })?;
+        if status.is_some() {
+            self.join_readers();
+        }
+        Ok(status)
+    }
+
+    /// Joins the output reader threads, if not joined yet.
+    fn join_readers(&mut self) {
+        for reader in self.readers.drain(..) {
+            let _ = reader.join();
+        }
     }
 
     /// Waits for it to exit, `timeout` at most; it is left running if it
@@ -203,6 +219,7 @@ impl Drop for FakeProcess {
             let _ = self.child.kill();
             let _ = self.wait(STOP_DEADLINE);
         }
+        self.join_readers();
     }
 }
 

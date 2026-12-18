@@ -1,16 +1,24 @@
 use super::asset_name;
 use super::chosen_api;
+#[cfg(any(windows, target_os = "linux"))]
 use super::ensure;
 use super::fetch;
+#[cfg(any(windows, target_os = "linux"))]
 use super::program_name;
 use super::published_sha256;
+#[cfg(any(windows, target_os = "linux"))]
 use super::record_name;
 use super::trusted_file_address;
 use crate::llama::scratch::Scratch;
+#[cfg(any(windows, target_os = "linux"))]
 use sha2::Digest as _;
+#[cfg(any(windows, target_os = "linux"))]
 use sha2::Sha256;
+#[cfg(any(windows, target_os = "linux"))]
 use std::fs;
+#[cfg(any(windows, target_os = "linux"))]
 use std::sync::Arc;
+#[cfg(any(windows, target_os = "linux"))]
 use std::sync::Mutex;
 const SUM: &str = "555b46c85582461d189cac30d14ad05480d612613801be9f110b8ce08c5b2113";
 
@@ -61,11 +69,14 @@ fn s3_21_the_checksum_is_read_from_the_release_notes() {
 /// A stand-in for GitHub and its file host on a loopback port: its
 /// address, and the answers by path (status and body), set after it starts
 /// so they can hold its address.
+#[cfg(any(windows, target_os = "linux"))]
 type Answers = Arc<Mutex<Served>>;
 
 /// Answers by path: status and body.
+#[cfg(any(windows, target_os = "linux"))]
 type Served = Vec<(String, u16, Vec<u8>)>;
 
+#[cfg(any(windows, target_os = "linux"))]
 async fn github() -> (String, Answers) {
     use axum::extract::Request;
     use axum::response::IntoResponse as _;
@@ -103,6 +114,7 @@ async fn github() -> (String, Answers) {
 
 /// The latest release of `cloudflared` at `api`, holding `file` for this
 /// computer, its notes publishing `sum` (none: no checksum).
+#[cfg(any(windows, target_os = "linux"))]
 fn release(api: &str, file: &[u8], sum: Option<&str>) -> Vec<(String, u16, Vec<u8>)> {
     let name = asset_name(std::env::consts::OS, std::env::consts::ARCH).unwrap();
     let body = sum.map_or_else(String::new, |sum| {
@@ -127,6 +139,7 @@ fn release(api: &str, file: &[u8], sum: Option<&str>) -> Vec<(String, u16, Vec<u
     ]
 }
 
+#[cfg(any(windows, target_os = "linux"))]
 fn sha256(bytes: &[u8]) -> String {
     use std::fmt::Write as _;
     Sha256::digest(bytes)
@@ -137,6 +150,7 @@ fn sha256(bytes: &[u8]) -> String {
         })
 }
 
+#[cfg(any(windows, target_os = "linux"))]
 #[tokio::test]
 async fn s3_21_cloudflared_is_downloaded_checked_and_put_in_its_folder() {
     let scratch = Scratch::new("tunnel_download_ok");
@@ -163,6 +177,21 @@ async fn s3_21_cloudflared_is_downloaded_checked_and_put_in_its_folder() {
     );
 }
 
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn s3_21_on_unix_the_downloaded_program_is_executable() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let scratch = Scratch::new("tunnel_download_executable");
+    let folder = scratch.join("cloudflared");
+    let file = b"the program".to_vec();
+    let (api, answers) = github().await;
+    *answers.lock().unwrap() = release(&api, &file, Some(&sha256(&file)));
+    let placed = fetch(Some(&api), &folder).await.unwrap();
+    let mode = fs::metadata(&placed).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o755);
+}
+
+#[cfg(any(windows, target_os = "linux"))]
 #[tokio::test]
 async fn s3_21_a_wrong_or_missing_checksum_or_release_keeps_no_program() {
     let scratch = Scratch::new("tunnel_download_refused");
@@ -278,6 +307,7 @@ fn s3_21_r42_which_github_address_is_used() {
     );
 }
 
+#[cfg(any(windows, target_os = "linux"))]
 #[tokio::test]
 async fn s3_21_a_file_off_github_s_hosts_or_sent_there_is_refused() {
     let scratch = Scratch::new("tunnel_download_untrusted");
@@ -303,6 +333,7 @@ async fn s3_21_a_file_off_github_s_hosts_or_sent_there_is_refused() {
     assert!(!folder.join(program_name()).exists());
 }
 
+#[cfg(any(windows, target_os = "linux"))]
 #[tokio::test]
 async fn s3_21_the_kept_program_is_checked_against_its_record_before_each_start() {
     let scratch = Scratch::new("tunnel_download_record");

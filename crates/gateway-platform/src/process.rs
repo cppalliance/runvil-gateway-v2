@@ -48,7 +48,11 @@
 //! clicked web link is opened. `rundll32.exe` is started outside the job,
 //! so the browser it starts is outside it too and stays open whatever
 //! happens to the Gateway. (Explorer, used before, is not made to take a
-//! URL: on 2026-11-21 it showed a folder instead.)
+//! URL: on 2026-11-21 it showed a folder instead.) On Unix the browser is
+//! reached with the URL as one argument through `xdg-open` (Linux and other
+//! Unix) or `open` (macOS), found only at fixed trusted system paths rather
+//! than by name on the ambient `PATH`, so a user-writable program cannot
+//! intercept the URL (which holds the API key).
 
 use crate::error::{PlatformError, format_span};
 use std::ffi::{OsStr, OsString};
@@ -643,7 +647,7 @@ fn busy(error: &io::Error) -> bool {
 /// # Errors
 /// Returns [`PlatformError::DetachedSpawn`] if spawning fails.
 pub fn start_detached(program: &Path) -> Result<(), PlatformError> {
-    spawn_detached_child(program, &[], None).map(drop)
+    spawn_detached(program, &[], None)
 }
 
 /// Starts `program` with `args` and then `raw` (see `detached_command`),
@@ -657,18 +661,18 @@ pub fn start_detached_with(
     args: &[&OsStr],
     raw: Option<&str>,
 ) -> Result<(), PlatformError> {
-    spawn_detached_child(program, args, raw).map(drop)
+    spawn_detached(program, args, raw)
 }
 
 /// Opens `url` in the default browser, detached from the Gateway.
 ///
 /// # Errors
-/// Returns `InvalidBrowserUrl`, `BrowserUnsupportedOs`, `System32*`, or
-/// `DetachedSpawn` [`PlatformError`] variants on failure.
+/// Returns `InvalidBrowserUrl`, `BrowserUnsupportedOs`, `BrowserProgramMissing`,
+/// `System32*`, or `DetachedSpawn` [`PlatformError`] variants on failure.
 pub fn open_url_detached(url: &str) -> Result<(), PlatformError> {
     let (program, args) = browser_command(url)?;
     let args: Vec<&OsStr> = args.iter().map(OsString::as_os_str).collect();
-    spawn_detached_child(&program, &args, None).map(drop)
+    spawn_detached(&program, &args, None)
 }
 
 /// The program, and its arguments, that open `url` in the default
@@ -679,7 +683,8 @@ pub fn open_url_detached(url: &str) -> Result<(), PlatformError> {
 ///
 /// # Errors
 /// Returns [`PlatformError::InvalidBrowserUrl`],
-/// [`PlatformError::BrowserUnsupportedOs`], or `System32*` on failure.
+/// [`PlatformError::BrowserUnsupportedOs`],
+/// [`PlatformError::BrowserProgramMissing`], or `System32*` on failure.
 pub fn browser_command(url: &str) -> Result<(PathBuf, Vec<OsString>), PlatformError> {
     if !one_web_address(url) {
         return Err(PlatformError::InvalidBrowserUrl);
@@ -690,9 +695,77 @@ pub fn browser_command(url: &str) -> Result<(PathBuf, Vec<OsString>), PlatformEr
         let handler = OsString::from("url.dll,FileProtocolHandler");
         Ok((rundll32, vec![handler, OsString::from(url)]))
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        Ok((open_program()?, vec![OsString::from(url)]))
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        Ok((xdg_open_program()?, vec![OsString::from(url)]))
+    }
+    #[cfg(not(any(windows, unix)))]
     {
         Err(PlatformError::BrowserUnsupportedOs)
+    }
+}
+
+/// Whether `path` resolves to a regular file with at least one execute bit
+/// set and no group- or world-write bit: a trusted system program must not be
+/// replaceable by someone other than root or its owner.
+#[cfg(unix)]
+fn is_executable_file(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt as _;
+    std::fs::canonicalize(path).is_ok_and(|resolved| {
+        std::fs::metadata(&resolved).is_ok_and(|metadata| {
+            let mode = metadata.permissions().mode();
+            metadata.is_file() && mode & 0o111 != 0 && mode & 0o022 == 0
+        })
+    })
+}
+
+/// macOS's fixed system `open` program. Release builds require it to exist;
+/// debug builds fall back to the fixed path so command recording works in
+/// stripped containers.
+#[cfg(target_os = "macos")]
+fn open_program() -> Result<PathBuf, PlatformError> {
+    let open = PathBuf::from("/usr/bin/open");
+    if is_executable_file(&open) || cfg!(debug_assertions) {
+        Ok(open)
+    } else {
+        Err(PlatformError::BrowserProgramMissing { name: "open" })
+    }
+}
+
+/// The trusted fixed system paths where `xdg-open` may be found. `/usr/local`
+/// is deliberately absent: on Debian and Ubuntu `/usr/local/bin` is
+/// `root:staff` `02775`, so group-writable that a non-root user in `staff`
+/// could replace it.
+#[cfg(all(unix, not(target_os = "macos")))]
+const XDG_OPEN_PATHS: [&str; 3] = [
+    "/usr/bin/xdg-open",
+    "/bin/xdg-open",
+    "/run/current-system/sw/bin/xdg-open",
+];
+
+/// The first executable regular file among `candidates`.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn first_existing(candidates: &[&Path]) -> Option<PathBuf> {
+    candidates
+        .iter()
+        .find(|candidate| is_executable_file(candidate))
+        .map(|candidate| candidate.to_path_buf())
+}
+
+/// Linux's fixed system `xdg-open`, never an ambient `PATH` lookup. Release
+/// builds require one of the trusted paths to exist; debug builds fall back
+/// to `/usr/bin/xdg-open` so command recording works in stripped containers.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn xdg_open_program() -> Result<PathBuf, PlatformError> {
+    let trusted = XDG_OPEN_PATHS.map(Path::new);
+    match first_existing(&trusted) {
+        Some(program) => Ok(program),
+        None if cfg!(debug_assertions) => Ok(PathBuf::from("/usr/bin/xdg-open")),
+        None => Err(PlatformError::BrowserProgramMissing { name: "xdg-open" }),
     }
 }
 
@@ -736,6 +809,63 @@ fn system_folder_win32() -> Result<PathBuf, PlatformError> {
         buffer.resize(written, 0);
     }
     Err(PlatformError::System32Growing)
+}
+
+/// Spawns `program` detached and releases its handle to run independently.
+fn spawn_detached(program: &Path, args: &[&OsStr], raw: Option<&str>) -> Result<(), PlatformError> {
+    let child = spawn_detached_child(program, args, raw)?;
+    #[cfg(unix)]
+    {
+        release_detached(child)?;
+    }
+    #[cfg(not(unix))]
+    drop(child);
+    Ok(())
+}
+
+/// Releases a detached Unix child to run on its own: a short-lived helper
+/// such as `xdg-open` would otherwise stay a zombie after it exits, so a
+/// small background thread waits on it; if that thread cannot be started,
+/// the child is stopped and reaped at once rather than left unreaped.
+#[cfg(unix)]
+fn release_detached(child: Child) -> Result<(), PlatformError> {
+    release_detached_with(child, |task| {
+        thread::Builder::new()
+            .name("reap-detached".to_owned())
+            .spawn(task)
+            .map(|_| ())
+    })
+}
+
+#[cfg(unix)]
+fn release_detached_with(
+    mut child: Child,
+    spawn_reaper: impl FnOnce(Box<dyn FnOnce() + Send>) -> io::Result<()>,
+) -> Result<(), PlatformError> {
+    let (tx, rx) = mpsc::sync_channel::<Child>(1);
+    let spawned = spawn_reaper(Box::new(move || {
+        if let Ok(mut child) = rx.recv() {
+            let _ = child.wait();
+        }
+    }));
+    match spawned {
+        Ok(()) => match tx.send(child) {
+            Ok(()) => Ok(()),
+            Err(sent) => {
+                let mut child = sent.0;
+                let _ = child.kill();
+                let _ = child.wait();
+                Err(PlatformError::DetachedSpawn(io::Error::other(
+                    "detached reaper thread exited before taking the child",
+                )))
+            }
+        },
+        Err(error) => {
+            let _ = child.kill();
+            let _ = child.wait();
+            Err(PlatformError::DetachedSpawn(error))
+        }
+    }
 }
 
 /// Spawns `program` detached, giving the started child.
@@ -813,6 +943,13 @@ fn detached_flags(breakaway: bool) -> u32 {
 /// that does not allow it (access denied).
 fn refused_breakaway(error: &io::Error) -> bool {
     cfg!(windows) && error.raw_os_error() == Some(5)
+}
+
+/// The process group id of `pid`, when readable. Used by the detached-child
+/// test on Unix.
+#[cfg(all(test, unix))]
+fn process_group(pid: u32) -> Option<u32> {
+    linux::process_group(pid)
 }
 
 /// Whether environment variable names `one` and `other` refer to the same OS
@@ -1074,6 +1211,9 @@ mod job_tests;
 mod place_tests;
 
 #[cfg(test)]
-#[cfg(windows)]
 #[path = "process-detached-tests.rs"]
 mod detached_tests;
+
+#[cfg(test)]
+#[path = "process-browser-tests.rs"]
+mod browser_tests;

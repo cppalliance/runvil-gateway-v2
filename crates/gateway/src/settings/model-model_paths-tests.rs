@@ -128,8 +128,8 @@ fn s2_18_s11_19_a_network_template_file_is_refused_from_its_text() {
     }
 }
 
-#[test]
 #[cfg(windows)]
+#[test]
 fn s2_18_s11_19_a_template_file_on_a_mapped_network_drive_is_refused() {
     // The stand-in table says `Z:` is another computer's; nothing is asked
     // of Windows and nothing is touched.
@@ -153,9 +153,14 @@ fn s2_18_s11_19_a_template_file_on_a_mapped_network_drive_is_refused() {
 #[test]
 fn s2_19_s11_19_a_template_file_in_a_private_folder_is_refused() {
     // Named only: no such folder is made.
+    let mixed_case = if cfg!(windows) {
+        r"C:\Users\someone\.UNSLOTH\studio\t.jinja"
+    } else {
+        "/home/someone/.UNSLOTH/studio/t.jinja"
+    };
     for path in [
         "C:/Users/someone/.unsloth/t.jinja",
-        r"C:\Users\someone\.UNSLOTH\studio\t.jinja",
+        mixed_case,
         "~/.unsloth/t.jinja",
         "C:/a/b/../../.unsloth/./t.jinja",
     ] {
@@ -175,8 +180,8 @@ fn s2_19_s11_19_a_template_file_in_a_private_folder_is_refused() {
     );
 }
 
-#[test]
 #[cfg(windows)]
+#[test]
 fn s2_18_s11_19_a_template_file_on_a_letter_with_no_device_is_never_handed_on() {
     // A remembered network drive that is not connected now: the model
     // server would make Windows reconnect it (and sign in), so the load
@@ -194,8 +199,8 @@ fn s2_18_s11_19_a_template_file_on_a_letter_with_no_device_is_never_handed_on() 
     );
 }
 
-#[test]
 #[cfg(windows)]
+#[test]
 fn s2_18_s11_19_a_drive_mapped_after_start_up_is_refused_before_a_load() {
     let model = entry(&template(r"Z:\t.jinja"));
     assert_eq!(refused_now(&model), None, "no stand-in: nothing is remote");
@@ -225,8 +230,8 @@ fn link_folder(target: &Path, link: &Path) {
     }
 }
 
-#[test]
 #[cfg(windows)]
+#[test]
 fn s2_18_s2_19_s11_19_a_link_on_the_way_is_judged_before_a_load() {
     use crate::llama::scratch::Scratch;
     let scratch = Scratch::new("template-link");
@@ -276,8 +281,8 @@ fn s2_18_s2_19_s11_19_a_link_on_the_way_is_judged_before_a_load() {
     );
 }
 
-#[test]
 #[cfg(windows)]
+#[test]
 fn s2_19_s11_19_a_link_into_a_private_folder_is_refused_before_a_load() {
     use crate::llama::scratch::Scratch;
     // A junction inside the test's own folder to an empty folder named as
@@ -301,8 +306,8 @@ fn s2_19_s11_19_a_link_into_a_private_folder_is_refused_before_a_load() {
     );
 }
 
-#[test]
 #[cfg(windows)]
+#[test]
 fn s2_18_s11_19_the_path_is_judged_as_passed_and_as_trimmed() {
     use crate::llama::scratch::Scratch;
     // Trimmed, as S-2.18 reads a path: a letter with no device behind the
@@ -332,8 +337,8 @@ fn s2_18_s11_19_the_path_is_judged_as_passed_and_as_trimmed() {
     );
 }
 
-#[test]
 #[cfg(windows)]
+#[test]
 fn s2_18_s11_19_a_leading_tilde_is_judged_in_the_home_folder() {
     // D-143: the model server gets the path with `~` read as the home
     // folder, so that is the path judged before a load.

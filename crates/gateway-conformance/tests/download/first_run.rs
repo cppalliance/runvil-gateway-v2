@@ -168,14 +168,31 @@ fn start_github(home: &TestHome) -> FakeServer {
     let state = home.root().join("llama-state");
     fs::create_dir_all(&state).unwrap();
     fs::create_dir_all(github_root(home)).unwrap();
-    let zip = llama::llama_zip(&fake_exe("fake-llama-server").unwrap(), &state).unwrap();
-    fs::write(github_root(home).join("build.zip"), &zip).unwrap();
+    let archive = llama::llama_archive(&fake_exe("fake-llama-server").unwrap(), &state).unwrap();
+    let build_file = if cfg!(windows) {
+        "build.zip"
+    } else {
+        "build.tar.gz"
+    };
+    fs::write(github_root(home).join(build_file), &archive).unwrap();
+    let build = |backend: &str| {
+        if cfg!(windows) {
+            format!("llama-b12503-bin-win-{backend}-x64.zip")
+        } else {
+            let part = if backend == "cpu" {
+                "ubuntu-x64".to_owned()
+            } else {
+                format!("ubuntu-{backend}-x64")
+            };
+            format!("llama-b12503-bin-{part}.tar.gz")
+        }
+    };
     let config = GithubConfig {
         releases: vec![Release {
             tag_name: "b12503".to_owned(),
             assets: vec![
-                Asset::new("llama-b12503-bin-win-vulkan-x64.zip", "build.zip"),
-                Asset::new("llama-b12503-bin-win-cpu-x64.zip", "build.zip"),
+                Asset::new(&build("vulkan"), build_file),
+                Asset::new(&build("cpu"), build_file),
             ],
             ..Release::default()
         }],

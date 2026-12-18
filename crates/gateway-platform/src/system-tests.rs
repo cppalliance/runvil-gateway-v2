@@ -30,13 +30,16 @@ async fn s12_10_without_a_model_server_there_are_no_cards_and_the_hub_is_hugging
     assert_eq!(report["gpu_note"], json!(null));
     assert_eq!(report["gpus"], json!([]));
     assert_eq!(report["hub"], json!("huggingface"));
-    assert_eq!(
-        report["disk"]["path"],
-        json!(scratch.path().to_string_lossy()),
-        "the models folder is located at its nearest existing parent"
-    );
-    let hidden = serde_json::to_value(system.report(false).await).unwrap();
-    assert_eq!(hidden["disk"]["path"], json!(""));
+    #[cfg(any(windows, target_os = "linux"))]
+    {
+        assert_eq!(
+            report["disk"]["path"],
+            json!(scratch.path().to_string_lossy()),
+            "the models folder is located at its nearest existing parent"
+        );
+        let hidden = serde_json::to_value(system.report(false).await).unwrap();
+        assert_eq!(hidden["disk"]["path"], json!(""));
+    }
 }
 
 #[tokio::test]

@@ -1,14 +1,13 @@
-//! `cloudflared` is stood in for by a batch file (no real tunnel ever runs
-//! in a test, REQUIREMENTS.md); Windows only, as the batch file is.
+//! `cloudflared` is stood in for by a batch file on Windows or a shell
+//! script on Unix (no real tunnel ever runs in a test, REQUIREMENTS.md).
 
 use super::args;
 use super::start;
 use crate::llama::scratch::Scratch;
-#[cfg(windows)]
 use std::path::{Path, PathBuf};
 use std::time::Duration;
-#[cfg(windows)]
 use std::time::Instant;
+
 /// A stand-in at `folder` that records its arguments in `args.txt`, then
 /// runs `body` (batch lines).
 #[cfg(windows)]
@@ -26,8 +25,22 @@ fn stand_in(folder: &Path, body: &str) -> PathBuf {
     program
 }
 
+/// A stand-in at `folder` that records its arguments in `args.txt`, then
+/// runs `body` (shell lines). Written atomically and made executable before
+/// any spawn, so Linux never sees the script still open for writing.
+#[cfg(unix)]
+fn stand_in(folder: &Path, body: &str) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt as _;
+    let program = folder.join("cloudflared");
+    let record = folder.join("args.txt");
+    let quoted = record.to_string_lossy().replace('\'', "'\\''");
+    let script = format!("#!/bin/sh\nprintf '%s\\n' \"$*\" > '{quoted}'\n{body}\n");
+    gateway_platform::atomic_save(&program, script.as_bytes()).unwrap();
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    program
+}
+
 /// Waits up to 10 seconds for `process` to have ended.
-#[cfg(windows)]
 fn ends(process: &super::Process) -> bool {
     let deadline = Instant::now() + Duration::from_secs(10);
     while Instant::now() < deadline {
@@ -52,13 +65,16 @@ fn s3_21_it_runs_a_quick_tunnel_to_the_listener_only() {
     );
 }
 
-#[cfg(windows)]
 #[tokio::test]
 async fn s3_21_the_reported_address_is_taken_and_ending_it_stops_it() {
     let scratch = Scratch::new("tunnel_run_reports");
     let program = stand_in(
         scratch.path(),
-        "echo INF starting 1>&2\r\necho INF ^|  https://calm-river.trycloudflare.com  ^| 1>&2\r\nping -n 60 127.0.0.1 >nul",
+        if cfg!(windows) {
+            "echo INF starting 1>&2\r\necho INF ^|  https://calm-river.trycloudflare.com  ^| 1>&2\r\nping -n 60 127.0.0.1 >nul"
+        } else {
+            "echo 'INF starting' >&2\necho 'INF |  https://calm-river.trycloudflare.com  |' >&2\nsleep 60"
+        },
     );
     let (process, address) = start(&program, 4321, Duration::from_secs(20))
         .await
@@ -75,13 +91,16 @@ async fn s3_21_the_reported_address_is_taken_and_ending_it_stops_it() {
     drop(process);
 }
 
-#[cfg(windows)]
 #[tokio::test]
 async fn s3_21_no_address_within_the_limit_ends_it_with_the_reason() {
     let scratch = Scratch::new("tunnel_run_silent");
     let program = stand_in(
         scratch.path(),
-        "echo INF starting\r\nping -n 60 127.0.0.1 >nul",
+        if cfg!(windows) {
+            "echo INF starting\r\nping -n 60 127.0.0.1 >nul"
+        } else {
+            "echo 'INF starting'\nsleep 60"
+        },
     );
     let began = Instant::now();
     let why = start(&program, 4321, Duration::from_millis(1500))
@@ -94,13 +113,16 @@ async fn s3_21_no_address_within_the_limit_ends_it_with_the_reason() {
     assert!(began.elapsed() < Duration::from_secs(10));
 }
 
-#[cfg(windows)]
 #[tokio::test]
 async fn s3_21_ending_before_the_address_is_the_reason() {
     let scratch = Scratch::new("tunnel_run_ends");
     let program = stand_in(
         scratch.path(),
-        "echo ERR failed to connect 1>&2\r\nexit /b 3",
+        if cfg!(windows) {
+            "echo ERR failed to connect 1>&2\r\nexit /b 3"
+        } else {
+            "echo 'ERR failed to connect' >&2\nexit 3"
+        },
     );
     let why = start(&program, 4321, Duration::from_secs(20))
         .await
@@ -120,13 +142,16 @@ async fn s3_21_a_program_that_cannot_start_is_the_reason() {
     assert!(why.starts_with("cloudflared cannot be started: "), "{why}");
 }
 
-#[cfg(windows)]
 #[tokio::test]
 async fn s3_21_ending_it_while_it_starts_ends_the_wait_at_once() {
     let scratch = Scratch::new("tunnel_run_ended_while_starting");
     let program = stand_in(
         scratch.path(),
-        "echo INF starting\r\nping -n 60 127.0.0.1 >nul",
+        if cfg!(windows) {
+            "echo INF starting\r\nping -n 60 127.0.0.1 >nul"
+        } else {
+            "echo 'INF starting'\nsleep 60"
+        },
     );
     let (process, lines) = super::spawn(&program, 4321).unwrap();
     let process = std::sync::Arc::new(process);

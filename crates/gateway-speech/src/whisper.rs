@@ -276,10 +276,38 @@ fn symbol<T: Copy>(library: &libloading::Library, name: &'static str) -> Result<
         })
 }
 
+/// Libraries loaded before the main library, kept in load order. They
+/// unload last-loaded first, so each library goes away before the
+/// libraries it depends on.
+struct Companions<T>(Vec<T>);
+
+impl<T> Drop for Companions<T> {
+    fn drop(&mut self) {
+        while let Some(item) = self.0.pop() {
+            drop(item);
+        }
+    }
+}
+
+/// The main library and the companion libraries loaded before it.
+///
+/// Field order matters: Rust drops struct fields in declaration order, so
+/// `library` (libwhisper) unloads before `companions` (the ggml and bundled
+/// CUDA runtime libraries it depends on). Keep `library` first.
+struct Opened {
+    library: libloading::Library,
+    companions: Companions<libloading::Library>,
+}
+
 /// The open library and its functions.
 pub(crate) struct LibraryInner {
     pub(crate) functions: Functions,
+    // Fields drop in order: the main library unloads first, then the
+    // companion libraries unload last-loaded first, so every library goes
+    // away before the libraries it depends on. All stay loaded while any
+    // context, state or detector keeps an `Arc` of this.
     _library: libloading::Library,
+    _companions: Companions<libloading::Library>,
 }
 
 impl fmt::Debug for LibraryInner {
@@ -304,15 +332,24 @@ impl WhisperLibrary {
     /// [`WhisperError::OpenLibrary`] when the system cannot open it,
     /// [`WhisperError::LoadSymbol`] when it is not whisper.cpp b4938.
     pub(crate) fn load(path: &Path) -> Result<Self, WhisperError> {
-        let library = open(path).map_err(|source| WhisperError::OpenLibrary {
+        let opened = open(path).map_err(|source| WhisperError::OpenLibrary {
             path: path.to_path_buf(),
             source,
         })?;
-        let functions = Functions::load(&library)?;
+        let functions = Functions::load(&opened.library)?;
+        // Destructure only after the symbol lookup succeeds: if it fails,
+        // `opened` drops whole in field order (libwhisper before its
+        // companions), not in reverse local declaration order as separate
+        // destructured bindings would.
+        let Opened {
+            library,
+            companions,
+        } = opened;
         Ok(Self {
             inner: Arc::new(LibraryInner {
                 functions,
                 _library: library,
+                _companions: companions,
             }),
         })
     }
@@ -352,7 +389,7 @@ impl WhisperLibrary {
 /// On Windows the library's own dependencies are looked for only beside it
 /// and in System32.
 #[cfg(windows)]
-fn open(path: &Path) -> Result<libloading::Library, io::Error> {
+fn open(path: &Path) -> Result<Opened, io::Error> {
     use libloading::os::windows::{
         LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR, LOAD_LIBRARY_SEARCH_SYSTEM32, Library,
     };
@@ -364,14 +401,158 @@ fn open(path: &Path) -> Result<libloading::Library, io::Error> {
     // and every whisper object made with them.
     let library =
         unsafe { Library::load_with_flags(&absolute, flags) }.map_err(io::Error::other)?;
-    Ok(library.into())
+    Ok(Opened {
+        library: library.into(),
+        companions: Companions(Vec::new()),
+    })
 }
 
+/// On Unix, `libwhisper`'s companion ggml libraries are loaded first, by
+/// their full canonical paths, from the same canonicalized runtime folder,
+/// so they resolve even when `DT_RUNPATH` lacks `$ORIGIN`. The system
+/// loader is never asked to search `PATH`.
 #[cfg(not(windows))]
-fn open(path: &Path) -> Result<libloading::Library, io::Error> {
-    // SAFETY: LibraryInner keeps the handle open for every copied function
-    // and every whisper object made with them.
-    unsafe { libloading::Library::new(path) }.map_err(io::Error::other)
+fn open(path: &Path) -> Result<Opened, io::Error> {
+    let (canonical, companions) = companion_libraries(path)?;
+    let companions = load_in_order(companions.iter(), |companion| {
+        // SAFETY: each companion is a canonical absolute path inside
+        // libwhisper's own runtime folder; LibraryInner keeps the handle
+        // open after the main library, so it stays loaded as long as
+        // libwhisper does.
+        unsafe { libloading::Library::new(companion) }.map_err(io::Error::other)
+    })?;
+    // SAFETY: the main library is opened from its canonical absolute path;
+    // LibraryInner keeps its handle and its companions open for every
+    // copied function and every whisper object made with them.
+    let library = unsafe { libloading::Library::new(&canonical) }.map_err(io::Error::other)?;
+    Ok(Opened {
+        library,
+        companions,
+    })
+}
+
+/// Loads each item of `items` in order, keeping the loaded values in a
+/// [`Companions`] from the first one so an error partway through drops the
+/// already-loaded companions last-loaded first.
+#[cfg(not(windows))]
+fn load_in_order<I, T, E>(
+    items: I,
+    mut load: impl FnMut(I::Item) -> Result<T, E>,
+) -> Result<Companions<T>, E>
+where
+    I: ExactSizeIterator,
+{
+    let mut loaded = Companions(Vec::with_capacity(items.len()));
+    for item in items {
+        loaded.0.push(load(item)?);
+    }
+    Ok(loaded)
+}
+
+/// The canonical path of the whisper library at `path` and the companion
+/// libraries (ggml and any bundled NVIDIA CUDA runtime) in its runtime
+/// folder, in load order: the base library and CUDA runtime libraries
+/// first, backend libraries next, then the main `libggml` library.
+/// Symlinks leading outside that folder are skipped, each canonical file is
+/// listed once, and `path` itself must resolve inside the folder of
+/// `path.parent()` or it is refused.
+#[cfg(not(windows))]
+fn companion_libraries(path: &Path) -> io::Result<(PathBuf, Vec<PathBuf>)> {
+    use std::collections::HashSet;
+    use std::fs;
+
+    let parent = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let expected_folder = parent.canonicalize()?;
+    let canonical = path.canonicalize()?;
+    if canonical.parent() != Some(expected_folder.as_path()) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!(
+                "whisper library {} is outside its runtime folder {}",
+                path.display(),
+                expected_folder.display()
+            ),
+        ));
+    }
+    let folder = expected_folder.as_path();
+    let mut seen = HashSet::new();
+    seen.insert(canonical.clone());
+    let mut found: Vec<(u8, String, PathBuf)> = Vec::new();
+    for entry in fs::read_dir(folder)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else {
+            continue;
+        };
+        if !is_companion_library(name) {
+            continue;
+        }
+        let Ok(real) = entry.path().canonicalize() else {
+            continue;
+        };
+        if real.parent() != Some(folder) || !real.is_file() {
+            continue;
+        }
+        let Some(real_name) = real.file_name().and_then(|name| name.to_str()) else {
+            continue;
+        };
+        // The target's name must also be a companion library: an in-folder
+        // link named like one must not pull in an unrelated file.
+        if !is_companion_library(real_name) {
+            continue;
+        }
+        if !seen.insert(real.clone()) {
+            continue;
+        }
+        found.push((
+            companion_rank(real_name),
+            real_name.to_owned(),
+            real.clone(),
+        ));
+    }
+    found.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    Ok((
+        canonical,
+        found.into_iter().map(|(_, _, path)| path).collect(),
+    ))
+}
+
+/// Whether the file name `name` is a companion shared library: a ggml
+/// library or a bundled NVIDIA CUDA runtime library.
+#[cfg(not(windows))]
+fn is_companion_library(name: &str) -> bool {
+    let companion = name.starts_with("libggml")
+        || name.starts_with("libcudart")
+        || name.starts_with("libcublas");
+    companion
+        && (name.contains(".so")
+            || Path::new(name)
+                .extension()
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("dylib")))
+}
+
+/// The load rank of a companion library: `libggml-base` first, then the
+/// bundled NVIDIA CUDA runtime libraries (a library before the ones that
+/// depend on it), backend libraries next, and the main `libggml` library
+/// after them.
+#[cfg(not(windows))]
+fn companion_rank(name: &str) -> u8 {
+    if name.starts_with("libggml-base") {
+        0
+    } else if name.starts_with("libcudart") {
+        1
+    } else if name.starts_with("libcublasLt") {
+        2
+    } else if name.starts_with("libcublas") {
+        3
+    } else if name.starts_with("libggml.") || name == "libggml" {
+        5
+    } else {
+        4
+    }
 }
 
 /// Whether a system line names a CUDA or Metal build.

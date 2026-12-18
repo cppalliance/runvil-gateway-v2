@@ -275,3 +275,46 @@ fn s23_7_destination_growth_obeys_the_exact_headroom_budget() {
         "one sample below the destination's growth rejects before growth and copy"
     );
 }
+
+#[test]
+fn s23_7_a_full_cap_splits_its_own_allocation_for_transfer_and_restores_overlap() {
+    let budget = RetainedPcmBudget::with_limit(30);
+    let mut resident = RollingPcm::new(budget.clone());
+    let mut full = Vec::with_capacity(30);
+    full.extend((0_u8..30).map(f32::from));
+    resident.append(full).expect("fills the exact cap");
+    assert_eq!(budget.retained_samples(), 30);
+
+    let forced = resident
+        .transfer_range(0..18)
+        .expect("splits the already-owned allocation when no spare headroom remains");
+    assert_eq!(
+        forced.samples(),
+        (0_u8..18).map(f32::from).collect::<Vec<_>>()
+    );
+    assert_eq!(resident.origin(), 18);
+    assert_eq!(
+        resident.samples(),
+        (18_u8..30).map(f32::from).collect::<Vec<_>>()
+    );
+    assert_eq!(budget.retained_samples(), 30);
+    assert!(
+        matches!(
+            resident.append(vec![30.0]),
+            Err(SessionError::BufferTooLong { .. })
+        ),
+        "all 30 samples remain accounted for while the range decodes"
+    );
+
+    let (samples, owner) = forced.into_decode();
+    let overlap = RetainedPcm::retain_tail(samples, owner, 8);
+    resident
+        .restore_prefix(10..18, overlap)
+        .expect("restores the overlap within the combined owned budget");
+    assert_eq!(resident.origin(), 10);
+    assert_eq!(
+        resident.samples(),
+        (10_u8..30).map(f32::from).collect::<Vec<_>>()
+    );
+    assert_eq!(budget.retained_samples(), 20);
+}

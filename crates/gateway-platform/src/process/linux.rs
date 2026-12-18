@@ -35,6 +35,22 @@ pub(super) fn signal(pid: u32, signal: i32) {
     let _ = unsafe { libc::kill(pid, signal) };
 }
 
+/// The process group id of `pid`, when readable.
+#[cfg(test)]
+pub(super) fn process_group(pid: u32) -> Option<u32> {
+    let Ok(pid) = libc::pid_t::try_from(pid) else {
+        return None;
+    };
+    // SAFETY: getpgid(2) reads only kernel process-table state and writes
+    // nothing into memory.
+    let group = unsafe { libc::getpgid(pid) };
+    if group < 0 {
+        None
+    } else {
+        u32::try_from(group).ok()
+    }
+}
+
 /// Sends `SIGTERM`, waits up to `grace`, then sends `SIGKILL` and waits up
 /// to `grace` more; true when the child exited.
 pub(super) fn stop_child(child: &mut Child, grace: Duration) -> bool {

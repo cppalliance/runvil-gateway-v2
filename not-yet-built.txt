@@ -38,7 +38,7 @@ S-2.6  partly built: `server.lan_access`'s `addresses` (S-2.28), entries for loc
 S-2.7  partly built: the page's new entry for a model found on disk (S-20.30) comes with the page
 S-2.9  partly built: steps 1, 3 and 4 are built, except that changes to `server.lan_access` and `lan_port` (step 2, S-2.28), `model_storage_dir`, `[hf] cache_dir` and `token` still wait for the next start (answering `restart_required`); aliases and favourites have nothing to rebuild until they are built
 S-2.16  partly built: refusing a `cache_dir` or `model_storage_dir` by S-2.20, and by S-2.19's resolved-path half — 8.3 short names (UNSLOT~1) and links are not followed yet (with S-2.20); the other files and folders listed there come with their own sections (hf-cache-history.toml, download-folders.toml, whisper.cpp, engines)
-S-2.17  partly built: the earlier locations in `hf-cache-history.toml` (feature 26f)
+S-2.17  partly built: the earlier locations in `hf-cache-history.toml` (feature 26f); on macOS, `free_bytes` has no drive reading yet
 S-2.18  partly built: only `[local] cache_dir`, `model_storage_dir`, `llama_server_path`, `scan_dirs`, `--scan-dir`, `[hf] cache_dir`, `chat_template_file`, the file options of `extra_args` (S-11.15 step 6), the folder browser and the settings file's own path are refused from their text; not yet `RUNVIL_LLAMA_SERVER`, model sources and their projectors, adapters and download folders
 S-2.19  partly built: the resolved-path half — 8.3 short names (UNSLOT~1) and links are not followed yet (with S-2.20); a path inside another app's private folder is refused from its text only for `[local] cache_dir`, `model_storage_dir`, `llama_server_path`, `scan_dirs` (also where a folder a staged edit adds resolves), `--scan-dir` (also where it resolves), `[hf] cache_dir`, `chat_template_file` (its links judged before each load), the file options of `extra_args` (S-11.15 step 6) and the settings file's own path, not yet where S-2.18's line above still lists paths; the system list is used with S-2.17 and S-18.22 (and with S-19.16 step 9 for `--scan-dir` folders and folders a staged edit adds), the credential list with S-2.17 and S-18.22 (scan folders use it)
 S-2.20  partly built: the folders are compared from their text only (links are not followed yet, as with S-2.19)
@@ -58,9 +58,9 @@ S-3.8  partly built: `GET /admin/download-progress` (S-18.26)
 S-3.9  partly built: `GET /admin/library`, `GET /admin/system`, `GET /admin/load-progress` and the load and unload answers hide paths; `GET /admin/status` and the download routes come with those routes
 S-3.11  partly built: codes are made and shown in the library and `/admin/status`, and taken back by the load, unload and load-progress routes, by `GET /admin/status?model=` and by `POST /models/load` and `POST /models/unload`; `POST /admin/validate-model` (S-9.20) takes them too; the routes of later features that take a model come with them
 S-3.15  partly built: hiding the sign-in cookie, provider keys and the `.env` values (keys saved from the page are hidden as soon as read); the `key` of `/auth?key=` logged as `<redacted>`
-S-3.16  partly built: on Linux and macOS, `api-keys.toml` readable by its owner only is in the code (the shared safe writer) but untested on this Windows laptop (stage 6, other platforms); the 403 for another computer has only an inside test (an outside test needs an address other computers reach)
+S-3.16  partly built: on macOS, `api-keys.toml` readable by its owner only is in the code (the shared safe writer) but untested there; the 403 for another computer has only an inside test (an outside test needs an address other computers reach)
 S-3.17  partly built: the 403 for another computer has only an inside test (an outside test needs an address other computers reach)
-S-3.21  partly built: Linux (stage 6, untried) and macOS (Cloudflare's macOS release is a .tgz, which the Gateway cannot unpack yet)
+S-3.21  partly built: macOS (Cloudflare's macOS release is a .tgz archive, which the Gateway's cloudflared download does not pick or unpack)
 S-4.1  partly built: only `POST /v1/chat/completions`, `/tokenize`, `/detokenize` and `GET /props` choose a model (the chat count, `/metrics` and `/slots` use loaded models, S-4.5, S-4.12)
 S-4.3  partly built: the request checks and clean-up of section 5 beyond S-5.13, the sampling fill-in of section 6, tool-call repair (section 7), pictures, audio and video (S-14), and section 8's waiting, time limits and cancelling
 S-5.1  partly built: steps 1 to 5 for local chats (feature 15, milestone 24.14); step 6, the thinking checks (S-6) and the picture, audio and video checks (S-14), is not
@@ -190,7 +190,7 @@ S-12.4
 S-12.5
 S-12.7
 S-12.9  partly built: only `GET /admin/system` detects the cards (again when its last detection is over 5 seconds old); detecting afresh at every planned load (S-12.33) or load that names cards (S-12.13), and the memory estimate's use (S-12.19), come with those
-S-12.10  partly built: the cards come only from the device list (S-12.6): `nvidia-smi`, `amd-smi` and llama.cpp's Vulkan library (S-12.2 to S-12.5) are not asked, so `gpu_source` is `list-devices` or `none` and `gpu_note` gives only the device list's failure; the folders measured are the MVP's own (`[local] model_storage_dir` is not read); `hub` is always `huggingface` until the download source (S-18) can be chosen; the 403 for a caller on another computer has only an inside test (an outside test needs a non-loopback bind, stage 2)
+S-12.10  partly built: the cards come only from the device list (S-12.6): `nvidia-smi`, `amd-smi` and llama.cpp's Vulkan library (S-12.2 to S-12.5) are not asked, so `gpu_source` is `list-devices` or `none` and `gpu_note` gives only the device list's failure; the folders measured are the MVP's own (`[local] model_storage_dir` is not read); `hub` is always `huggingface` until the download source (S-18) can be chosen; on macOS, `physical_cores`, `ram` and `disk` have no readings yet; the 403 for a caller on another computer has only an inside test (an outside test needs a non-loopback bind, stage 2)
 S-12.11
 S-12.12
 S-12.13
@@ -236,7 +236,6 @@ S-12.52
 S-13.1  partly built: refusing `RUNVIL_LLAMA_SERVER` naming a place inside another app's private folder (`[local] llama_server_path` is refused), and skipping such folders on PATH (S-2.19); looking again after the automatic install, an install from the install route, an update and a switch is built
 S-13.2  partly built: the Hugging Face cache overlap check on `<cache_dir>/llama.cpp` (S-2.20)
 S-13.3  partly built: never using a program in another app's folder, through S-13.1's S-2.19 refusal
-S-13.12  partly built: `.tar.gz` and `.tgz` builds are not unpacked; keeping Unix permissions is untested (the MVP runs on Windows)
 S-13.21  partly built: keeping `llama_backend` when an apply writes the file (S-2.9)
 S-13.35  partly built: of the model's own placement settings only `gpu_layers` (an entry's, S-11.6), `extra_args` and `env` are read; `gpus`, `tensor_split` and `n_cpu_moe` do not exist yet (S-12), and the rule takes them once they come
 S-13.36  partly built: S-12.5's Vulkan reading is feature 13; until then every reading counts as "other" (OVERNIGHT-DECISIONS.md 166), so the suspect limits and "only memory growth counts as progress" are never used
@@ -414,21 +413,20 @@ S-19.3  partly built: the remembered download folders come with them (S-19.19)
 S-19.4  partly built: the projector is not yet given to the model server (S-14, vision); an adapter file found on disk is not refused at load (S-15.7); saved load settings staged as a new entry (S-2.7, feature 26)
 S-19.5  partly built: remembered download folders apply it when they are built (S-19.19)
 S-19.6  partly built: a change of `[hf] cache_dir` by an apply (feature 26)
-S-19.11  partly built: the two Linux folders `/usr/share/ollama/.ollama/models` and `/var/lib/ollama/.ollama/models` (feature 40)
 S-19.12  partly built: the projector's link is made but not yet given to the model server (S-14, vision)
 S-19.14  partly built: the rows of remembered download folders (S-19.19) come with that place
 S-19.19
 S-19.24  partly built: versions downloaded into folders the owner chose (S-19.19, S-18.25), which are not listed yet (feature 23 writes those folders)
 S-19.26  partly built: Remove from disk in remembered download folders (S-19.19, feature 23)
 S-19.28  partly built: versions in remembered download folders, which are not listed yet (feature 23)
-S-19.35  partly built: on Linux and macOS, a hard-linked file counted once all its names are seen and `system_disk_bytes` by the device of `/` (feature 40)
+S-19.35  partly built: on macOS, a hard-linked file counted once all its names are seen and `system_disk_bytes` by the device of `/` are in the code (shared Unix metadata) but untested there
 S-19.38  partly built: a save being written while the files are cleared is still kept afterwards (its files are gone, so its restore fails and is only logged); the kept save is dropped and files already in `runtime/llama-slots` are cleared
 S-19.39
 S-19.40  partly built: only the default cache when another is set; the earlier locations in `hf-cache-history.toml` (S-2.17 says that list is used only for cache sizes: asked) and "an older cache location some tools used" (not named in the spec: asked)
 S-19.42
 S-19.43  partly built: "the preview counts it" (S-19.28): the preview names models only by repo and version, which a file put in by hand has not, so it is never counted there (asked; the page shows the row's size)
 S-19.44
-S-19.45  partly built: only macOS `._` files left out of the lists; oMLX's folders and the folder browser's external-drive places on Linux and macOS come with feature 40
+S-19.45  partly built: macOS `._` files are left out of the lists and Linux's external-drive places (`/media`, `/mnt`) are built and tested; oMLX's folders and macOS's external-drive places (`/Volumes`) are not built
 S-19.47
 S-19.50
 S-20.1  partly built: the 403 for a caller on another computer has only an inside test (an outside test needs a non-loopback bind, stage 2)
@@ -485,16 +483,16 @@ S-22.22
 S-22.23
 S-22.24
 S-22.25  partly built: only the note of engines planned for later (decision 623); the engines list itself waits for feature 33
-S-23.4  partly built: Linux's GCC 12 check and the Linux and macOS builds are written but never run here
+S-23.4  partly built: the real Linux speech runtime build has not been loaded here (only the stand-in), and macOS is untested
 S-23.10  partly built: every row and the Gateway's own failures are built and replayed from outside, except that `audio_queue_lag` keeps Vinnie's measure (8 cancelled interim passes unfinished at a clear or commit; decision 625, question 5) instead of the 2-second one
-C-1.3  partly built: on Linux and macOS, the file readable and writable by its owner only (0600) is in the code but untested on this Windows laptop (stage 6, other platforms); "a failed write leaves the previous contents" is true by design (temporary file, then rename) but has no test
+C-1.3  partly built: on macOS, the file readable and writable by its owner only (0600) is in the code but untested there; "a failed write leaves the previous contents" is true by design (temporary file, then rename) but has no test
 C-1.5  partly built: not applying the check while bound to a non-loopback address is in the code but has no test (it needs a non-loopback bind, C-1.6 or S-2.28, stage 2)
 C-1.6  partly built: a Gateway bound to an address other computers reach has no outside test (it could make Windows ask about its firewall); a fixed address on this computer is tested
-C-3.1  partly built: on Linux and macOS, the executable bit and the macOS app bundle layout (stage 6, other platforms); only the Windows `runvil-gateway.exe` is built and tested
+C-3.1  partly built: the macOS app bundle layout (stage 6, other platforms); the Windows `runvil-gateway.exe` and Linux `runvil-gateway` (with its execute bit) are built and tested
 C-3.7  partly built: the 403 for a caller on another computer has only an inside test (an outside test needs the explicit address, C-1.6, stage 2)
 C-3.9  partly built: on macOS, not showing in the Dock (stage 6, other platforms)
-C-3.10  partly built: the Linux and macOS login entries (stage 6, other platforms); built and tested for Windows
-C-3.11  partly built: the Linux installer's desktop entry and its `runvil-gateway.png` beside the Gateway (stage 6, other platforms)
+C-3.10  partly built: the macOS login entry (stage 6, other platforms); built and tested for Windows and Linux
+C-3.11  partly built: staging runvil-gateway.png beside the Linux release binary and writing the installer's desktop entry at install time (with C-13.1)
 C-5.1  partly built: local models' `images` (always `false` until pictures work, feature 19)
 C-5.2  partly built: the body kept at or under 64 KiB for the discovery proof (a longer list is still sent, with a warning, S-9.5)
 C-7.4  partly built: the stream merges changes that come faster than a reader takes them into the newest one

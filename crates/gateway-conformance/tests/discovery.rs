@@ -90,6 +90,17 @@ mod tests {
             "runvil-gateway"
         };
         assert_eq!(exe.file_name().unwrap(), expected);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let mode = fs::metadata(&exe).unwrap().permissions().mode();
+            assert_ne!(
+                mode & 0o111,
+                0,
+                "{} has no execute bit (mode {mode:o})",
+                exe.display()
+            );
+        }
     }
 
     #[test]

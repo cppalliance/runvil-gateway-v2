@@ -81,11 +81,12 @@ fn s19_15_scan_dirs_in_gateway_toml_list_their_models() {
     let (gateway, found) = start_live(&home, GatewayCommand::new(&home)).unwrap();
     let rows = library(&found);
     let names = scanned(&found);
+    let normalize = |value: &str| value.replace('\\', "/").to_lowercase();
     let spelled = |path: &Path| {
         // As the settings file spells the folder, `/` and all.
         names
             .iter()
-            .find(|name| name.replace('/', "\\").eq_ignore_ascii_case(&text(path)))
+            .find(|name| normalize(name) == normalize(&text(path)))
             .cloned()
     };
     assert!(spelled(&top).is_some(), "{names:?}");
@@ -107,6 +108,9 @@ fn s19_15_scan_dirs_in_gateway_toml_list_their_models() {
     home.remove().unwrap();
 }
 
+// A `//server/share` path is refused lexically as a UNC path on Windows
+// (S-2.18); Linux remote filesystems are refused through mountinfo instead.
+#[cfg(windows)]
 #[test]
 fn s19_16_a_network_scan_dir_in_gateway_toml_is_invalid() {
     let home = TestHome::new("s19_16_a_network_scan_dir_is_invalid").unwrap();
@@ -139,7 +143,8 @@ fn s1_5_scan_dir_folders_for_this_run_only() {
     let written = settings_with(&home, &format!("[\"{}\"]", toml_text(&three)));
     // Two folders joined by the path separator, an empty part, and a folder
     // the settings file already has, which is not listed twice.
-    let joined = format!("{};;{}", text(&one), text(&two));
+    let separator = if cfg!(windows) { ';' } else { ':' };
+    let joined = format!("{}{separator}{separator}{}", text(&one), text(&two));
     let command = GatewayCommand::new(&home)
         .arg("--scan-dir")
         .arg(&joined)
@@ -147,10 +152,11 @@ fn s1_5_scan_dir_folders_for_this_run_only() {
         .arg(&three);
     let (gateway, found) = start_live(&home, command).unwrap();
     let names = scanned(&found);
+    let normalize = |value: &str| value.replace('\\', "/").to_lowercase();
     let has = |path: &Path| {
         names
             .iter()
-            .filter(|name| name.replace('/', "\\").eq_ignore_ascii_case(&text(path)))
+            .filter(|name| normalize(name) == normalize(&text(path)))
             .count()
     };
     assert_eq!(has(&first), 1, "{names:?}");
@@ -186,12 +192,8 @@ fn s1_5_a_refused_scan_dir_is_skipped_with_a_warning() {
     let (gateway, found) = start_live(&home, command).unwrap();
     let names = scanned(&found);
     assert_eq!(names.len(), 1, "{names:?}");
-    assert!(
-        names[0]
-            .replace('/', "\\")
-            .eq_ignore_ascii_case(&text(&kept)),
-        "{names:?}"
-    );
+    let normalize = |value: &str| value.replace('\\', "/").to_lowercase();
+    assert!(normalize(&names[0]) == normalize(&text(&kept)), "{names:?}");
     gateway.kill().unwrap();
     let log = fs::read_to_string(log_path(&home)).unwrap();
     let skipped: Vec<&str> = log
@@ -271,10 +273,11 @@ fn s19_18_s2_6_folders_report_in_get_admin_config() {
     let rows = folders(&found, &cookie);
     // Named as the library names them: as the settings file spells them.
     let names = scanned(&found);
+    let normalize = |value: &str| value.replace('\\', "/").to_lowercase();
     let spelled = |file: &Path| {
         names
             .iter()
-            .find(|name| name.replace('/', "\\").eq_ignore_ascii_case(&text(file)))
+            .find(|name| normalize(name) == normalize(&text(file)))
             .cloned()
             .unwrap()
     };

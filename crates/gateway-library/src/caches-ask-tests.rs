@@ -17,18 +17,28 @@ use std::sync::Mutex;
 fn s19_48_pip_and_npm_asked_with_a_stand_in() {
     let questions = Arc::new(Mutex::new(Vec::new()));
     let heard = Arc::clone(&questions);
+    let pip_answer = if cfg!(windows) {
+        r"C:\Users\me\AppData\Local\pip\cache"
+    } else {
+        "/home/me/.cache/pip"
+    };
+    let npm_answer = if cfg!(windows) {
+        r"C:\npm-cache"
+    } else {
+        "/home/me/npm-cache"
+    };
     let ask: Ask = Arc::new(move |program: Program| {
         heard.lock().unwrap().push((program.name(), program.args()));
         match program {
-            Program::Pip => Some("C:\\Users\\me\\AppData\\Local\\pip\\cache\r\n".to_owned()),
-            Program::Npm => Some("  C:\\npm-cache  \nnpm warn something\n".to_owned()),
+            Program::Pip => Some(format!("{pip_answer}\r\n")),
+            Program::Npm => Some(format!("  {npm_answer}  \nnpm warn something\n")),
         }
     });
     assert_eq!(
         both(&ask),
         Asked {
-            pip: Some(PathBuf::from(r"C:\Users\me\AppData\Local\pip\cache")),
-            npm: Some(PathBuf::from(r"C:\npm-cache")),
+            pip: Some(PathBuf::from(pip_answer)),
+            npm: Some(PathBuf::from(npm_answer)),
         }
     );
     let mut asked = questions.lock().unwrap().clone();

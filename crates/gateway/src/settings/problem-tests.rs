@@ -80,19 +80,27 @@ fn pointer_of(found: &[(String, String)], start: &str) -> String {
 
 #[test]
 fn e1_5_each_check_ties_its_problem_to_the_setting() {
-    let text = "config-version = 0\n\
+    let bad_scan = if cfg!(windows) {
+        r"\\server\share"
+    } else {
+        "~/.unsloth/models"
+    };
+    let toml_bad = bad_scan.replace('\\', "\\\\");
+    let text = format!(
+        "config-version = 0\n\
         [server]\napi_key = \"k\"\nbind = \"nowhere\"\nnot_a_key = 1\n\
         [timeouts]\nload_stall_seconds = 0\n\
-        [local]\nmax_queue = 0\nscan_dirs = [\"C:/m\", \"\\\\\\\\server\\\\share\"]\n\
-        [ui]\nfavorite_models = [\"${NOT_SET_E1_5}\"]\n\
+        [local]\nmax_queue = 0\nscan_dirs = [\"C:/m\", \"{toml_bad}\"]\n\
+        [ui]\nfavorite_models = [\"${{NOT_SET_E1_5}}\"]\n\
         [tools.web_search]\nprovider = \"brave\"\ndefault_count = 30\nmax_count = 25\n\
         [[local_model]]\nname = \"good\"\nsource = \"C:/m/a.gguf\"\n\
         [[local_model]]\nname = \"bad\"\nsource = \"http://h.example/m.gguf\"\ncontext = 0\n\
         max_output = 10\n\
         [[local_model]]\nsource = \"C:/m/b.gguf\"\n\
         [[alias]]\nname = \"default\"\nmodel = \"good\"\n\
-        [[profile]]\nname = \"p\"\nmodels = [\"good\", \"missing\"]\n";
-    let found = listed(text);
+        [[profile]]\nname = \"p\"\nmodels = [\"good\", \"missing\"]\n"
+    );
+    let found = listed(&text);
     for (start, pointer) in [
         ("server.bind", "/config/server/bind"),
         (

@@ -1,7 +1,7 @@
 //! The computer's own readings for `GET /admin/system`: its
 //! processor, its memory and its drives, asked of Windows through
-//! `windows-sys`. Other systems answer what the standard library knows
-//! and `None` for the rest.
+//! `windows-sys` and of Linux through `/proc`, `/sys` and `statvfs`. Other
+//! systems answer what the standard library knows and `None` for the rest.
 
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -61,7 +61,8 @@ impl Disk {
     }
 }
 
-/// The drives, as Windows tells them.
+/// The drives, as Windows (`windows-sys` UNC/mapped drives) or Linux
+/// (`/proc/self/mountinfo` and `statvfs`) tell them.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct SystemDrives;
 
@@ -79,7 +80,11 @@ pub(crate) fn cpu() -> Cpu {
     {
         windows::cpu()
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
+    {
+        linux::cpu()
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
     {
         Cpu {
             logical_cores: std::thread::available_parallelism()
@@ -96,13 +101,17 @@ pub(crate) fn ram() -> Option<Ram> {
     {
         windows::ram()
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
+    {
+        linux::ram()
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
     {
         None
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 impl Drives for SystemDrives {
     fn mount_point(&self, _: &Path) -> Option<String> {
         None
@@ -193,8 +202,40 @@ fn to_f64(bytes: u64) -> f64 {
     bytes as f64
 }
 
+/// Whether `path` is on a remote filesystem, read from `/proc/self/mountinfo`
+/// on Linux (S-2.18); `false` on macOS. `path` is never statted or resolved.
+#[cfg(not(windows))]
+pub(crate) fn is_remote_mount(path: &Path) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        linux::is_remote_mount(path)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = path;
+        false
+    }
+}
+
+/// Active local external-drive mount roots under `/media` or `/mnt` on Linux
+/// (S-19.45); empty on macOS.
+#[cfg(not(windows))]
+pub(crate) fn external_mount_roots() -> Vec<PathBuf> {
+    #[cfg(target_os = "linux")]
+    {
+        linux::external_mount_roots()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        Vec::new()
+    }
+}
+
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(any(target_os = "linux", test))]
+mod procfs;
 #[cfg(windows)]
-#[path = "machine_windows.rs"]
 mod windows;
 
 #[cfg(test)]

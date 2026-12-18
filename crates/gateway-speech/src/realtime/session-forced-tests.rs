@@ -217,3 +217,103 @@ async fn s23_7_the_first_natural_boundary_after_a_forced_one_lines_it_up() {
     assert_eq!(transcript, "alpha trusted overlap natural");
     finish(runtime, session).await;
 }
+
+#[tokio::test]
+async fn s23_7_s23_10_a_single_thirty_second_speech_append_holds_the_cap_and_commits_cleanly() {
+    use super::fixture::Source;
+    use crate::engine::{
+        DecodeMode, DecodeOutput, DecodeRequest, Decoder, ModelFactory, ScriptedModelFactory,
+        SpeechError,
+    };
+    use std::sync::Arc;
+    use std::sync::mpsc;
+
+    #[derive(Debug)]
+    struct HeldAccurate {
+        arrived: mpsc::SyncSender<()>,
+        release: Arc<std::sync::Mutex<mpsc::Receiver<()>>>,
+        words: &'static [&'static str],
+    }
+
+    #[derive(Debug)]
+    struct HeldDecoder {
+        arrived: mpsc::SyncSender<()>,
+        release: Arc<std::sync::Mutex<mpsc::Receiver<()>>>,
+        words: &'static [&'static str],
+        call: usize,
+    }
+
+    impl Decoder for HeldDecoder {
+        fn decode(&mut self, _request: DecodeRequest) -> Result<DecodeOutput, SpeechError> {
+            if self.call == 0 {
+                let _ = self.arrived.send(());
+                let _ = self.release.lock().expect("release lock").recv();
+            }
+            let text = self.words.get(self.call).copied().unwrap_or_default();
+            self.call += 1;
+            Ok(DecodeOutput::new(text))
+        }
+    }
+
+    impl ModelFactory for HeldAccurate {
+        fn create(&self, mode: DecodeMode) -> Result<Box<dyn Decoder>, SpeechError> {
+            match mode {
+                DecodeMode::Interim => {
+                    ScriptedModelFactory::new(ScriptedDecoder::default()).create(mode)
+                }
+                DecodeMode::Final => Ok(Box::new(HeldDecoder {
+                    arrived: self.arrived.clone(),
+                    release: Arc::clone(&self.release),
+                    words: self.words,
+                    call: 0,
+                })),
+            }
+        }
+    }
+
+    let (arrived_tx, arrived_rx) = mpsc::sync_channel(1);
+    let (release_tx, release_rx) = mpsc::sync_channel(1);
+    let factory = HeldAccurate {
+        arrived: arrived_tx,
+        release: Arc::new(std::sync::Mutex::new(release_rx)),
+        words: &[
+            "alpha beta ECHO, now",
+            "echo now revised ENDING",
+            "revised ending final words",
+        ],
+    };
+    let policy = crate::engine::EnginePolicy::new(15, 500, false).expect("policy");
+    let silero = crate::runtime::Silero::new(
+        std::path::PathBuf::from("silero.bin"),
+        Arc::new(Source::default()),
+    );
+    let built =
+        crate::runtime::SpeechRuntime::build(factory, policy, Vec::new(), silero).expect("starts");
+    let runtime = Runtime::default();
+    assert!(runtime.publish(built));
+    let mut session = on(&runtime);
+
+    // One 30-second append fills the retained PCM cap completely; wait until
+    // the final pipeline has transferred the first forced stride into the
+    // final worker (the race window where `remaining == 0`).
+    session.append_base64(&speech_samples(24_000 * 30)).unwrap();
+    tokio::task::spawn_blocking(move || arrived_rx.recv_timeout(WAIT))
+        .await
+        .expect("join")
+        .expect("first forced stride reached the final worker");
+
+    assert!(session.input().unwrap().pending_failure().is_none());
+    assert_eq!(
+        session.append_base64("AAA="),
+        Err(SessionError::BufferTooLong {
+            maximum_seconds: 30,
+            retained_ms: 30_000,
+            requested_ms: 1,
+        })
+    );
+
+    release_tx.send(()).expect("unblock final worker");
+    let (_, transcript, _) = completed(&mut session).await;
+    assert_eq!(transcript, "alpha beta echo now revised ending final words");
+    finish(runtime, session).await;
+}

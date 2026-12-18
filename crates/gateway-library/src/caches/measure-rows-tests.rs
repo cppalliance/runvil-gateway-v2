@@ -12,7 +12,19 @@ use std::ffi::OsString;
 use std::path::Path;
 use std::path::PathBuf;
 fn home() -> PathBuf {
-    PathBuf::from(r"C:\Users\me")
+    if cfg!(windows) {
+        PathBuf::from(r"C:\Users\me")
+    } else {
+        PathBuf::from("/home/me")
+    }
+}
+
+fn temp() -> PathBuf {
+    if cfg!(windows) {
+        PathBuf::from(r"C:\Temp")
+    } else {
+        PathBuf::from("/tmp")
+    }
 }
 
 fn own(home: &Path) -> Own {
@@ -48,7 +60,7 @@ fn rows_with(
         .or_else(|| var("HF_HOME").map(|hf_home| PathBuf::from(hf_home).join("hub")))
         .unwrap_or_else(|| home.join(".cache").join("huggingface").join("hub"));
     let is_folder = |path: &Path| existing.iter().any(|folder| folder == path);
-    let temp = PathBuf::from(r"C:\Temp");
+    let temp = temp();
     let env = Env {
         var: &var,
         home: &home,
@@ -85,14 +97,14 @@ fn s19_33_each_row_from_its_variable_else_usual_folder() {
             "packages",
             false,
             Owner::Other,
-            vec![local.join(r"uv\Cache")],
+            vec![local.join("uv").join("Cache")],
         ),
         (
             "pip",
             "packages",
             false,
             Owner::Other,
-            vec![local.join(r"pip\Cache")],
+            vec![local.join("pip").join("Cache")],
         ),
         (
             "npm",
@@ -100,8 +112,8 @@ fn s19_33_each_row_from_its_variable_else_usual_folder() {
             false,
             Owner::Other,
             vec![
-                local.join(r"npm-cache\_cacache"),
-                local.join(r"npm-cache\_npx"),
+                local.join("npm-cache").join("_cacache"),
+                local.join("npm-cache").join("_npx"),
             ],
         ),
         (
@@ -109,42 +121,52 @@ fn s19_33_each_row_from_its_variable_else_usual_folder() {
             "packages",
             false,
             Owner::Other,
-            vec![h.join(r".bun\install\cache")],
+            vec![h.join(".bun").join("install").join("cache")],
         ),
         (
             "torch_inductor",
             "compile",
             false,
             Owner::Other,
-            vec![PathBuf::from(r"C:\Temp\torchinductor_unknown_user")],
+            vec![temp().join("torchinductor_unknown_user")],
         ),
         (
             "torch_extensions",
             "compile",
             false,
             Owner::Other,
-            vec![local.join(r"torch_extensions\torch_extensions\Cache")],
+            vec![
+                local
+                    .join("torch_extensions")
+                    .join("torch_extensions")
+                    .join("Cache"),
+            ],
         ),
         (
             "triton",
             "compile",
             false,
             Owner::Other,
-            vec![h.join(r".triton\cache")],
+            vec![h.join(".triton").join("cache")],
         ),
         (
             "cuda",
             "compile",
             false,
             Owner::Other,
-            vec![h.join(r"AppData\Roaming\NVIDIA\ComputeCache")],
+            vec![
+                h.join("AppData")
+                    .join("Roaming")
+                    .join("NVIDIA")
+                    .join("ComputeCache"),
+            ],
         ),
         (
             "numba",
             "compile",
             false,
             Owner::Other,
-            vec![local.join(r"numba\Cache")],
+            vec![local.join("numba").join("Cache")],
         ),
         (
             "matplotlib",
@@ -158,7 +180,7 @@ fn s19_33_each_row_from_its_variable_else_usual_folder() {
             "compile",
             false,
             Owner::Other,
-            vec![h.join(r".cache\vllm")],
+            vec![h.join(".cache").join("vllm")],
         ),
         (
             "hf_xet",
@@ -272,8 +294,8 @@ fn s19_33_each_row_from_its_variable_else_usual_folder() {
     assert_eq!(
         folders(&rows, "npm"),
         [
-            PathBuf::from(r"D:\c\npm\_cacache"),
-            PathBuf::from(r"D:\c\npm\_npx")
+            PathBuf::from(r"D:\c\npm").join("_cacache"),
+            PathBuf::from(r"D:\c\npm").join("_npx")
         ]
     );
 
@@ -286,15 +308,18 @@ fn s19_33_each_row_from_its_variable_else_usual_folder() {
         &[],
         &[],
     );
-    assert_eq!(folders(&rows, "npm")[0], PathBuf::from(r"D:\npm\_cacache"));
+    assert_eq!(
+        folders(&rows, "npm")[0],
+        PathBuf::from(r"D:\npm").join("_cacache")
+    );
     assert_eq!(
         folders(&rows, "torch_inductor"),
-        [PathBuf::from(r"C:\Temp\torchinductor_a_b_c")]
+        [temp().join("torchinductor_a_b_c")]
     );
     let rows = rows_with(Os::Windows, &[("USER", "u")], &Asked::default(), &[], &[]);
     assert_eq!(
         folders(&rows, "torch_inductor"),
-        [PathBuf::from(r"C:\Temp\torchinductor_u")]
+        [temp().join("torchinductor_u")]
     );
 
     // macOS and the other systems.
@@ -339,10 +364,13 @@ fn s19_35_hugging_face_rows_also_measure_every_known_home() {
     let default = h.join(".cache").join("huggingface");
     // HF_HUB_CACHE decides: its home is the folder above `hub`; the Xet
     // folder is under HF_HOME, else the default home.
-    let earlier = [PathBuf::from(r"E:\old\HUB"), PathBuf::from(r"E:\flat")];
+    let earlier_old = h.join("E").join("old");
+    let earlier_flat = h.join("E").join("flat");
+    let earlier = [earlier_old.join("HUB"), earlier_flat.clone()];
+    let hf_hub = h.join("D").join("hf").join("hub");
     let rows = rows_with(
         Os::Windows,
-        &[("HF_HUB_CACHE", r"D:\hf\hub")],
+        &[("HF_HUB_CACHE", hf_hub.to_str().unwrap())],
         &Asked::default(),
         &[],
         &earlier,
@@ -350,16 +378,16 @@ fn s19_35_hugging_face_rows_also_measure_every_known_home() {
     let row = |key: &str| rows.iter().find(|row| row.key == key).unwrap().clone();
     assert_eq!(row("hf_xet").folders, [default.join("xet")]);
     let homes = [
-        PathBuf::from(r"D:\hf"),
-        PathBuf::from(r"E:\old"),
-        PathBuf::from(r"E:\flat"),
+        h.join("D").join("hf"),
+        earlier_old,
+        earlier_flat,
         default.clone(),
     ];
     assert_eq!(
         row("hf_hub").also,
         [
-            vec![PathBuf::from(r"E:\old\HUB"), PathBuf::from(r"E:\flat")],
-            homes.iter().map(|home| home.join("hub")).collect(),
+            earlier.to_vec(),
+            homes.iter().map(|home| home.join("hub")).collect()
         ]
         .concat()
     );
@@ -372,19 +400,17 @@ fn s19_35_hugging_face_rows_also_measure_every_known_home() {
     );
     assert!(row("uv").also.is_empty());
     // HF_HOME decides: it is the home; the Xet folder is in it.
+    let hf_home = h.join("D").join("hfhome");
     let rows = rows_with(
         Os::Windows,
-        &[("HF_HOME", r"D:\hfhome")],
+        &[("HF_HOME", hf_home.to_str().unwrap())],
         &Asked::default(),
         &[],
         &[],
     );
-    assert_eq!(folders(&rows, "hf_xet"), [PathBuf::from(r"D:\hfhome\xet")]);
-    assert_eq!(folders(&rows, "hf_hub"), [PathBuf::from(r"D:\hfhome\hub")]);
-    assert_eq!(
-        folders(&rows, "hf_datasets"),
-        [PathBuf::from(r"D:\hfhome\datasets")]
-    );
+    assert_eq!(folders(&rows, "hf_xet"), [hf_home.join("xet")]);
+    assert_eq!(folders(&rows, "hf_hub"), [hf_home.join("hub")]);
+    assert_eq!(folders(&rows, "hf_datasets"), [hf_home.join("datasets")]);
 }
 
 #[test]
@@ -428,7 +454,7 @@ fn s19_33_matplotlib_patterns_only() {
     ));
     assert_eq!(
         (not_there.folders, not_there.patterns),
-        (vec![PathBuf::from(r"D:\local\matplotlib")], true)
+        (vec![PathBuf::from(r"D:\local").join("matplotlib")], true)
     );
     let mac = row(rows_with(Os::Mac, &[], &Asked::default(), &[], &[]));
     assert_eq!(
@@ -470,8 +496,8 @@ fn s19_48_pip_s_and_npm_s_answers_place_their_rows() {
     assert_eq!(
         folders(&rows, "npm"),
         [
-            PathBuf::from(r"D:\npm-here\_cacache"),
-            PathBuf::from(r"D:\npm-here\_npx")
+            PathBuf::from(r"D:\npm-here").join("_cacache"),
+            PathBuf::from(r"D:\npm-here").join("_npx")
         ]
     );
     // A program that did not answer leaves the row as S-19.33 places it.

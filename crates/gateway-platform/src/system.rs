@@ -1,11 +1,12 @@
 //! The computer and its cards: `GET /admin/system`, for the
 //! page's title bar.
 //!
-//! The processor, memory and drives are read through `windows-sys`
-//! (`machine`); the free disk space is the drive with the least of it
-//! among the program's own folders (`Disk`); the cards come from the
-//! model server program's device list (`cards`), detected again when the
-//! last detection ended over 5 seconds ago or was of another program.
+//! The processor, memory and drives are read through `windows-sys` on
+//! Windows and `/proc`, `/sys` and `statvfs` on Linux (`machine`); the free
+//! disk space is the drive with the least of it among the program's own
+//! folders (`Disk`); the cards come from the model server program's device
+//! list (`cards`), detected again when the last detection ended over 5
+//! seconds ago or was of another program.
 //!
 //! A detection runs by itself, apart from the requests: every request
 //! while it runs shares it, a request that is dropped leaves it running,
@@ -21,6 +22,8 @@ use self::cards::Listed;
 pub use self::cards::{Card, backend as ggml_backend};
 pub use self::hardware::{Hardware, HardwareTools};
 use self::machine::{Cpu, Disk, Ram, SystemDrives};
+#[cfg(not(windows))]
+pub(crate) use self::machine::{external_mount_roots, is_remote_mount};
 pub use self::nvidia::{NvidiaCard, NvidiaMigSlice};
 use schemars::JsonSchema;
 use serde::Serialize;

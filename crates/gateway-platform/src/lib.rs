@@ -48,9 +48,10 @@ pub use self::net::{
 };
 pub use self::owner_only::create_owner_only;
 pub use self::path_safety::{
-    CPU_COPY_OWNER_FILE, CPU_COPY_PREFIX, DrivePlace, Drives, HandleFileFacts, PathPolicy,
-    cpu_copy_owner, file_identity, final_handle_path, handle_file_facts, is_cpu_copy_name,
-    is_location_name, long_path_name, mark_handle_deleted, open_reparse_entry, public_model_name,
+    CPU_COPY_OWNER_FILE, CPU_COPY_PREFIX, DrivePlace, Drives, HandleFileFacts, LinkRefusal,
+    PathPolicy, cpu_copy_owner, file_identity, final_handle_path, handle_file_facts,
+    is_cpu_copy_name, is_location_name, long_path_name, mark_handle_deleted, open_reparse_entry,
+    public_model_name,
 };
 pub use self::process::{
     RunningProcess, Tree, browser_command, child_resident_bytes, child_started_secs,

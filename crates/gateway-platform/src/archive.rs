@@ -1,6 +1,6 @@
 //! Unpacking a downloaded build into the staging folder: a `.zip`
-//! (the Windows and macOS builds) or a `.tar.gz` (the Linux builds), chosen
-//! by the file name.
+//! (the Windows and macOS builds) or a `.tar.gz`/`.tgz` (the Linux builds),
+//! chosen by the file name.
 //!
 //! The staging folder is emptied first. An entry that would land outside it
 //! is refused, every name being checked before anything is written. Unix
@@ -18,8 +18,8 @@ use std::path::{Component, Path, PathBuf};
 use tar::{Archive, EntryType};
 use zip::ZipArchive;
 
-/// Unpacks the `.zip` or `.tar.gz` at `archive` into `staging`, emptied
-/// first.
+/// Unpacks the `.zip`, `.tar.gz` or `.tgz` at `archive` into `staging`,
+/// emptied first.
 ///
 /// # Errors
 /// Returns an `Archive*`, `EmptyDir`, or `CreateDir` [`PlatformError`] if the
@@ -28,8 +28,9 @@ pub fn unpack(archive: &Path, staging: &Path) -> Result<(), PlatformError> {
     unpack_into(archive, staging, true)
 }
 
-/// Unpacks the `.zip` or `.tar.gz` at `archive` into `folder` beside what is
-/// already there, such as NVIDIA's libraries beside a CUDA build's program.
+/// Unpacks the `.zip`, `.tar.gz` or `.tgz` at `archive` into `folder` beside
+/// what is already there, such as NVIDIA's libraries beside a CUDA build's
+/// program.
 ///
 /// # Errors
 /// Returns an `Archive*` [`PlatformError`] if the archive format is
@@ -75,7 +76,7 @@ impl Kind {
         };
         if ends(".zip") {
             Ok(Self::Zip)
-        } else if ends(".tar.gz") {
+        } else if ends(".tar.gz") || ends(".tgz") {
             Ok(Self::TarGz)
         } else {
             Err(PlatformError::ArchiveUnsupportedFormat {

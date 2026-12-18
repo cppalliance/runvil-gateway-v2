@@ -30,7 +30,7 @@ use crate::disk::others::OtherApps;
 use gateway_platform::PathPolicy;
 #[cfg(test)]
 use gateway_platform::test_support::FakeDrives;
-use gateway_platform::{DrivePlace as Place, Drives};
+use gateway_platform::{DrivePlace as Place, Drives, LinkRefusal};
 use schemars::JsonSchema;
 use serde::Serialize;
 use std::ffi::OsString;
@@ -188,13 +188,12 @@ pub(crate) fn browse(
         return Err(Refusal::NotAllowed);
     }
     if place == Place::Local {
-        // Links on the way: one into a private folder (or not followable),
-        // or to another computer's drive.
-        if !PathPolicy::followable_where(&path, &|_| true) {
-            return Err(private());
-        }
-        if !PathPolicy::followable_where(&path, &|place| setup.local(place)) {
-            return Err(Refusal::Network);
+        // Links on the way: one to another computer's drive is step 1's
+        // refusal; one into a private folder (or not followable) is step 2's.
+        match PathPolicy::links_refused(&path, &|place| setup.local(place)) {
+            Some(LinkRefusal::Network) => return Err(Refusal::Network),
+            Some(LinkRefusal::Refused) => return Err(private()),
+            None => {}
         }
     }
     let local = |place: &Path| setup.local(place);
@@ -443,7 +442,9 @@ pub(crate) fn places(setup: &Setup, var: &dyn Fn(&str) -> Option<OsString>) -> P
     }
     if setup.folders.list_drives {
         for root in setup.folders.drives.fixed_roots() {
-            add(root, true);
+            if let Some(real) = real_folder(setup, &root) {
+                add(real, true);
+            }
         }
     }
     let hub = home.join(".cache").join("huggingface").join("hub");

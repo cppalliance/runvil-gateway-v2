@@ -153,6 +153,7 @@ fn stops_start_up(
     setup.home.remove().unwrap();
 }
 
+#[cfg(windows)]
 #[test]
 fn s11_19_s2_18_a_network_template_file_stops_start_up() {
     // Only ever text: refused before any file call, as the scan folder

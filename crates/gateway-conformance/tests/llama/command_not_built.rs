@@ -8,7 +8,10 @@ use gateway_conformance::Finished;
 use gateway_fakes::github::{Asset, GithubConfig, Release};
 use gateway_fakes::llama;
 
-use super::super::tests::{DOWNLOADS, configure, installed_in, state, with_github};
+use super::super::tests::{
+    DOWNLOADS, build_asset, build_file, configure, exit_phrase, installed_in, platform_phrase,
+    state, with_github,
+};
 use super::{fetched, folder, install, no_working_folders};
 
 #[test]
@@ -24,7 +27,7 @@ fn s13_18_no_fitting_build_or_a_failed_try_ends_the_install_and_keeps_the_old_on
     let release = |asset: &str| GithubConfig {
         releases: vec![Release {
             tag_name: tag.to_owned(),
-            assets: vec![Asset::new(asset, "build.zip")],
+            assets: vec![Asset::new(asset, build_file())],
             ..Release::default()
         }],
         ..GithubConfig::default()
@@ -39,14 +42,17 @@ fn s13_18_no_fitting_build_or_a_failed_try_ends_the_install_and_keeps_the_old_on
         no_working_folders(&home);
     };
     // Only another computer's Vulkan build is published.
-    configure(
-        &home,
-        &release(&format!("llama-{tag}-bin-ubuntu-vulkan-x64.zip")),
-    );
+    let other = if cfg!(windows) {
+        format!("llama-{tag}-bin-ubuntu-vulkan-x64.zip")
+    } else {
+        format!("llama-{tag}-bin-win-vulkan-x64.zip")
+    };
+    configure(&home, &release(&other));
     let finished = install(&home, Some(&server), &["--backend", "vulkan"]);
     assert!(
         finished.stdout.contains(&format!(
-            "no vulkan build of llama.cpp is published for this computer (windows x86_64) in release {tag}"
+            "no vulkan build of llama.cpp is published for this computer ({}) in release {tag}",
+            platform_phrase()
         )),
         "{}",
         finished.stdout
@@ -54,7 +60,7 @@ fn s13_18_no_fitting_build_or_a_failed_try_ends_the_install_and_keeps_the_old_on
     kept(&finished);
     assert!(fetched(&home).is_empty());
     // The fitting build fails its try.
-    let asset = format!("llama-{tag}-bin-win-vulkan-x64.zip");
+    let asset = build_asset(tag, "vulkan");
     configure(&home, &release(&asset));
     let control = llama::Control {
         version_exit_code: 4,
@@ -63,9 +69,10 @@ fn s13_18_no_fitting_build_or_a_failed_try_ends_the_install_and_keeps_the_old_on
     llama::write_control(&state(&home), &control).unwrap();
     let finished = install(&home, Some(&server), &["--backend", "vulkan"]);
     assert!(
-        finished
-            .stdout
-            .contains("the new llama-server failed to start (exit code: 4)"),
+        finished.stdout.contains(&format!(
+            "the new llama-server failed to start ({})",
+            exit_phrase(4)
+        )),
         "{}",
         finished.stdout
     );

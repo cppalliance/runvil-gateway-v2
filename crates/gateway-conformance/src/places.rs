@@ -127,6 +127,7 @@ pub fn gateway_places(env: &[(OsString, OsString)]) -> Vec<Place> {
         place("Ollama models folder", home.join(".ollama").join("models")),
         place("Hermes folder", hermes_home),
     ]);
+    places.extend(system_ollama_places(&home));
     // The folders the cache sizes list measures: each variable
     // naming one, or a folder the usual places are made from, when set.
     for name in CACHE_VARIABLES {
@@ -154,6 +155,39 @@ pub fn gateway_places(env: &[(OsString, OsString)]) -> Vec<Place> {
         }
     }
     places
+}
+
+/// The two Linux system Ollama folders (S-19.11). `gateway-conformance`
+/// always runs a test Gateway (the `dev` profile with debug assertions), so
+/// its system folders are always rooted inside its home folder.
+fn system_ollama_places(home: &Path) -> Vec<Place> {
+    if cfg!(windows) {
+        return Vec::new();
+    }
+    let system_root = home.join("system-root");
+    let place = |path: PathBuf| Place {
+        name: "Linux system Ollama models folder",
+        path,
+        may_be_root: false,
+    };
+    vec![
+        place(
+            system_root
+                .join("usr")
+                .join("share")
+                .join("ollama")
+                .join(".ollama")
+                .join("models"),
+        ),
+        place(
+            system_root
+                .join("var")
+                .join("lib")
+                .join("ollama")
+                .join(".ollama")
+                .join("models"),
+        ),
+    ]
 }
 
 /// The parts of an absolute path after `.` and `..` are worked out and the

@@ -134,8 +134,13 @@ fn s19_13_hermes_models_listed() {
     let second = write(&root, "models/Root-00002-of-00002.gguf", b"two");
     write(&root, "models/mmproj-Root.gguf", b"eyes");
     write(&root, "models/deeper/Deep.gguf", b"deep");
-    // Hermes' home folder in the test home's `LOCALAPPDATA`.
-    let hermes_home = home.home().join("AppData").join("Local").join("hermes");
+    // Hermes' home folder: `~/.hermes` on Linux, `%LOCALAPPDATA%/hermes` on
+    // Windows.
+    let hermes_home = if cfg!(windows) {
+        home.home().join("AppData").join("Local").join("hermes")
+    } else {
+        home.home().join(".hermes")
+    };
     let in_home = write(&hermes_home, "models/Home.gguf", b"home");
     let folders = [root.clone(), hermes_home.clone()];
     let before: Vec<Untouched> = folders
@@ -276,6 +281,77 @@ fn s19_11_s19_12_an_ollama_tag_loads_through_a_link_not_a_copy() {
         .and_then(|mut file| std::io::Write::write_all(&mut file, b"+"))
         .unwrap();
     assert_eq!(fs::read(link).unwrap(), b"tiny model+");
+    home.remove().unwrap();
+}
+
+/// Models in `OLLAMA_MODELS`, `~/.ollama/models` and both Linux system
+/// Ollama folders are listed read-only, in the spec's order (S-19.11).
+#[cfg(not(windows))]
+#[test]
+fn s19_11_linux_system_ollama_folders_are_listed_read_only_in_order() {
+    let home = TestHome::new("s19_11_system_ollama_folders_in_order").unwrap();
+    let system_root = home.home().join("system-root");
+    let folders = [
+        home.root().join("ollama-env"),
+        home.home().join(".ollama").join("models"),
+        system_root
+            .join("usr")
+            .join("share")
+            .join("ollama")
+            .join(".ollama")
+            .join("models"),
+        system_root
+            .join("var")
+            .join("lib")
+            .join("ollama")
+            .join(".ollama")
+            .join("models"),
+    ];
+    let labels = ["from-env", "from-home", "from-usr", "from-var"];
+    let mut models = Vec::new();
+    let mut before = Vec::new();
+    for ((folder, label), bytes) in folders.iter().zip(labels).zip([
+        &b"env model"[..],
+        b"home model",
+        b"usr model",
+        b"var model",
+    ]) {
+        let stand_in = Ollama::new(folder).unwrap();
+        let (model, _) = stand_in
+            .pull(
+                &format!("registry.ollama.ai/library/{label}/latest"),
+                bytes,
+                None,
+                "Q4_K_M",
+            )
+            .unwrap();
+        before.push(Untouched::record(folder).unwrap());
+        models.push(model);
+    }
+    let command = GatewayCommand::new(&home).env("OLLAMA_MODELS", &folders[0]);
+    let (gateway, found) = start_live(&home, command).unwrap();
+    let rows = library(&found);
+    let names: Vec<&str> = rows
+        .iter()
+        .map(|row| row["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "ollama/from-env:latest",
+            "ollama/from-home:latest",
+            "ollama/from-usr:latest",
+            "ollama/from-var:latest",
+        ]
+    );
+    for (row, model) in rows.iter().zip(&models) {
+        assert_eq!(row["added_by"], "ollama");
+        assert_eq!(row["files"][0], json!(text(model)));
+    }
+    gateway.kill().unwrap();
+    for (folder, recorded) in folders.iter().zip(&before) {
+        recorded.check(folder).unwrap();
+    }
     home.remove().unwrap();
 }
 

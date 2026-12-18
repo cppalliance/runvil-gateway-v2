@@ -17,7 +17,8 @@ pub(crate) const UNSAFE_ALLOWED: &[&str] = &[
     "crates/gateway-platform/src/process/linux.rs",
     "crates/gateway-platform/src/process/windows.rs",
     "crates/gateway-platform/src/system/hardware.rs",
-    "crates/gateway-platform/src/system/machine_windows.rs",
+    "crates/gateway-platform/src/system/machine/linux.rs",
+    "crates/gateway-platform/src/system/machine/windows.rs",
     "crates/gateway-speech/src/whisper-params-tests.rs",
     "crates/gateway-speech/src/whisper.rs",
     "crates/gateway-speech/src/whisper/context.rs",
@@ -25,7 +26,7 @@ pub(crate) const UNSAFE_ALLOWED: &[&str] = &[
     "crates/gateway-speech/src/whisper/real-tests.rs",
     "crates/gateway/src/main.rs",
     "crates/gateway/src/startup/tray-keep_open-tests.rs",
-    "crates/gateway/src/startup/tray.rs",
+    "crates/gateway/src/startup/tray/windows.rs",
     "crates/swap-installer/src/window/show.rs",
 ];
 

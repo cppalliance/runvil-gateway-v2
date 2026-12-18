@@ -76,7 +76,11 @@ fn s19_24_s19_26_s19_28_each_kind_is_refused_with_its_words_and_left_untouched()
         .unwrap();
     let lmstudio = home.home().join(".lmstudio");
     let usual = write(&lmstudio, "models/Usual.gguf", b"usual");
-    let hermes = home.home().join("AppData").join("Local").join("hermes");
+    let hermes = if cfg!(windows) {
+        home.home().join("AppData").join("Local").join("hermes")
+    } else {
+        home.home().join(".hermes")
+    };
     let in_hermes = write(&hermes, "models/Home.gguf", b"home");
     let ollama = Ollama::new(&home.root().join("ollama")).unwrap();
     ollama

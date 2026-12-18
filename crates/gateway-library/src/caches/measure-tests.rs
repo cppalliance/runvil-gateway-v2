@@ -5,6 +5,7 @@ use super::Guard;
 use super::Judge;
 use super::Named;
 use super::Root;
+use super::Seen;
 use super::entries;
 use super::judged;
 use super::too_close;
@@ -91,9 +92,18 @@ fn s19_35_each_check_message() {
         check(&link, "uv", false),
         blocked(true, format!("Cache root is a symlink: {}", p(&link)))
     );
-    assert!(too_close(Path::new(r"C:\")));
-    assert!(too_close(Path::new(r"C:\one")));
-    assert!(!too_close(Path::new(r"C:\one\two")));
+    #[cfg(windows)]
+    {
+        assert!(too_close(Path::new(r"C:\")));
+        assert!(too_close(Path::new(r"C:\one")));
+        assert!(!too_close(Path::new(r"C:\one\two")));
+    }
+    #[cfg(not(windows))]
+    {
+        assert!(too_close(Path::new("/")));
+        assert!(too_close(Path::new("/one")));
+        assert!(!too_close(Path::new("/one/two")));
+    }
     let file = scratch.join("file");
     write(&file, 1);
     assert_eq!(
@@ -181,6 +191,7 @@ fn s19_35_each_check_message() {
     );
 }
 
+#[cfg(windows)]
 #[test]
 fn s19_35_s2_18_a_folder_on_another_computer_s_drive_is_never_touched() {
     let scratch = Scratch::new("s19_35_another_computer");
@@ -228,10 +239,10 @@ fn s19_35_links_junctions_and_link_folders_are_never_entered() {
     write(&outside.join("big"), 1000);
     write(&links.join("hard-link-stand-in"), 1000);
     link_folder(&outside, &root.join("junction"));
-    let walked = walk(&root, false, &links, later());
+    let walked = walk(&root, false, &links, later(), &mut Seen::all_names());
     assert_eq!((walked.size, walked.entries, walked.whole), (8, 3, true));
     // Past its deadline a walk stops and says so.
-    let walked = walk(&root, false, &links, Instant::now());
+    let walked = walk(&root, false, &links, Instant::now(), &mut Seen::all_names());
     assert!(!walked.whole);
     assert!(walked.size < 8);
 }
@@ -246,9 +257,9 @@ fn s19_33_matplotlib_entries_only_count_in_the_walk() {
     write(&root.join("matplotlibrc"), 100);
     write(&root.join("stylelib").join("y"), 50);
     let links = scratch.join("no-links");
-    let walked = walk(&root, true, &links, later());
+    let walked = walk(&root, true, &links, later(), &mut Seen::all_names());
     assert_eq!((walked.size, walked.entries), (7, 3));
-    let walked = walk(&root, false, &links, later());
+    let walked = walk(&root, false, &links, later(), &mut Seen::all_names());
     assert_eq!((walked.size, walked.entries), (157, 5));
 }
 
@@ -262,7 +273,7 @@ fn s19_37_entries_directly_in_a_folder_links_left_out() {
     write(&root.join("version.txt"), 1);
     write(&scratch.join("elsewhere").join("big"), 1000);
     link_folder(&scratch.join("elsewhere"), &root.join("linked"));
-    let (mut found, whole) = entries(&root, &links, later());
+    let (mut found, whole) = entries(&root, &links, later(), &mut Seen::once());
     found.sort();
     assert!(whole);
     assert_eq!(
@@ -282,9 +293,9 @@ fn s19_35_s19_37_the_time_limit_is_checked_at_every_entry() {
         write(&root.join(name), 5);
     }
     let links = scratch.join("no-links");
-    let walked = walk(&root, false, &links, Instant::now());
+    let walked = walk(&root, false, &links, Instant::now(), &mut Seen::all_names());
     assert_eq!((walked.size, walked.whole), (0, false));
-    let (found, whole) = entries(&root, &links, Instant::now());
+    let (found, whole) = entries(&root, &links, Instant::now(), &mut Seen::once());
     assert!(found.is_empty(), "{found:?}");
     assert!(!whole);
 }
@@ -306,6 +317,61 @@ fn s19_35_a_walk_goes_at_most_64_folders_down() {
         }
     }
     fs::create_dir_all(&deep).unwrap();
-    let walked = walk(&root, false, &scratch.join("no-links"), later());
+    let walked = walk(
+        &root,
+        false,
+        &scratch.join("no-links"),
+        later(),
+        &mut Seen::all_names(),
+    );
     assert_eq!((walked.size, walked.entries), (1, 1));
+}
+
+#[cfg(unix)]
+#[test]
+fn s19_35_hard_linked_files_count_once_all_names_are_seen_or_first_seen() {
+    let scratch = Scratch::new("s19_35_hard_links_walk");
+    let links = scratch.join("no-links");
+    // 1 of 2 names inside the walk: counts 0 until the other name is seen.
+    let partial = scratch.join("partial");
+    write(&partial.join("a"), 10);
+    fs::create_dir_all(scratch.join("outside")).unwrap();
+    fs::hard_link(partial.join("a"), scratch.join("outside").join("keep")).unwrap();
+    let walked = walk(&partial, false, &links, later(), &mut Seen::all_names());
+    assert_eq!((walked.size, walked.entries), (0, 1));
+    // Both names inside one walk: counted once, when the last is seen.
+    let both = scratch.join("both");
+    write(&both.join("a"), 10);
+    fs::hard_link(both.join("a"), both.join("b")).unwrap();
+    let walked = walk(&both, false, &links, later(), &mut Seen::all_names());
+    assert_eq!((walked.size, walked.entries), (10, 2));
+    // Across roots of a Hugging Face row (first sighting counts once).
+    let root_a = scratch.join("root-a");
+    let root_b = scratch.join("root-b");
+    write(&root_a.join("a"), 12);
+    fs::create_dir_all(&root_b).unwrap();
+    fs::hard_link(root_a.join("a"), root_b.join("b")).unwrap();
+    let mut seen = Seen::once();
+    let first = walk(&root_a, false, &links, later(), &mut seen);
+    let second = walk(&root_b, false, &links, later(), &mut seen);
+    assert_eq!((first.size, second.size), (12, 0));
+}
+
+#[cfg(unix)]
+#[test]
+fn s19_37_breakdown_counts_each_file_once_across_sibling_entries() {
+    let scratch = Scratch::new("s19_37_hard_links_entries");
+    let root = scratch.join("hub");
+    write(&root.join("one.bin"), 12);
+    fs::hard_link(root.join("one.bin"), root.join("two.bin")).unwrap();
+    let links = scratch.join("no-links");
+    let (found, whole) = entries(&root, &links, later(), &mut Seen::once());
+    assert!(whole);
+    assert_eq!(
+        found,
+        [
+            ("one.bin".to_owned(), root.join("one.bin"), 12),
+            ("two.bin".to_owned(), root.join("two.bin"), 0),
+        ]
+    );
 }

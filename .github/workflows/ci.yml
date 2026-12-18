@@ -4,9 +4,10 @@ name: CI
 # and workflow_dispatch (so cppalliance/runvil's All tests workflow can run
 # this repository too).
 #
-# Rust checks run on Windows, where the MVP currently targets Win32 APIs and
-# tray support, and on Linux (clippy, docs, and xtask structural checks); the
-# format, supply-chain, and web unit checks run on Linux.
+# All Rust checks (clippy, tests, docs, and xtask structural checks) run on
+# Linux as well as on Windows, where the MVP originally targeted Win32 APIs
+# and tray support; the format, supply-chain, and web unit checks run on
+# Linux.
 # Browser tests (`npm test` in `web/`) remain off per process.md, and
 # `xtask`'s spec-ID test is skipped because `../gateway-spec` is a private
 # sibling checkout unavailable on GitHub Actions.
@@ -61,6 +62,35 @@ jobs:
 
   test:
     runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@4dc1969decfa71b34f25aa7f3dd4656654d9ad1e # nextest
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+
+      # The xtask structural tests run `cargo tree --target all --locked
+      # --offline`, so fetch every locked crate before the tests.
+      - name: Fetch crates
+        run: cargo fetch --locked
+
+      - name: Test (concurrent via nextest)
+        run: cargo nextest run --locked --workspace --all-features
+
+      - name: Clean tree
+        shell: bash
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "the tests dirtied the repository:"
+            git status --porcelain
+            exit 1
+          fi
+
+  test-linux:
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -204,7 +234,7 @@ jobs:
 
   ci-green:
     runs-on: ubuntu-latest
-    needs: [fmt, clippy, clippy-linux, test, docs, docs-linux, supply-chain, xtask, xtask-linux, web]
+    needs: [fmt, clippy, clippy-linux, test, test-linux, docs, docs-linux, supply-chain, xtask, xtask-linux, web]
     if: always()
     steps:
       - name: Verify every job succeeded

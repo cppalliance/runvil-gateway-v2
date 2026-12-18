@@ -17,8 +17,8 @@ use gateway_fakes::{FakeServer, llama};
 use serde_json::{Value, json};
 
 use super::tests::{
-    DOWNLOADS, LIST_PATH, SERVED, TAG, asset_name, chosen_for, configure, downloads, installed_in,
-    own, requests_for, with_github,
+    DOWNLOADS, LIST_PATH, SERVED, TAG, asset_name, build_asset, build_file, chosen_for, configure,
+    downloads, installed_in, own, platform_phrase, requests_for, with_github,
 };
 
 /// How long one install command may take.
@@ -164,12 +164,7 @@ fn release(tag: &str, published: &str) -> Release {
         published_at: published.to_owned(),
         assets: SERVED
             .iter()
-            .map(|backend| {
-                Asset::new(
-                    &format!("llama-{tag}-bin-win-{backend}-x64.zip"),
-                    "build.zip",
-                )
-            })
+            .map(|backend| Asset::new(&build_asset(tag, backend), build_file()))
             .collect(),
         ..Release::default()
     }
@@ -363,7 +358,7 @@ fn s13_19_remembered_choice_kept_unavailable_one_marked() {
         &GithubConfig {
             releases: vec![Release {
                 tag_name: TAG.to_owned(),
-                assets: vec![Asset::new(&asset_name("cpu"), "build.zip")],
+                assets: vec![Asset::new(&asset_name("cpu"), build_file())],
                 ..Release::default()
             }],
             ..GithubConfig::default()
@@ -375,7 +370,8 @@ fn s13_19_remembered_choice_kept_unavailable_one_marked() {
     let out = &finished.stdout;
     assert!(
         out.contains(&format!(
-            "no vulkan build of llama.cpp is published for this computer (windows x86_64) in release {TAG}"
+            "no vulkan build of llama.cpp is published for this computer ({}) in release {TAG}",
+            platform_phrase()
         )),
         "{out}"
     );

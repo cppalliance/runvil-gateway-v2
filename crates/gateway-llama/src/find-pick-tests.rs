@@ -174,6 +174,62 @@ fn s13_7_the_build_file_is_named_from_the_tag_and_system() {
     );
 }
 
+#[test]
+fn s13_7_a_tgz_build_file_is_picked_and_its_stem_read() {
+    let release = release(
+        "b12503",
+        &[
+            "llama-b12503-bin-macos-arm64.tgz",
+            "llama-b12503-bin-macos-x64.TGZ",
+        ],
+    );
+    let hardware = Hardware::default();
+    assert_eq!(
+        super::archive_stem("llama-b12503-bin-macos-arm64.tgz"),
+        Some("llama-b12503-bin-macos-arm64")
+    );
+    assert_eq!(
+        super::archive_stem("llama-b12503-bin-macos-x64.TGZ"),
+        Some("llama-b12503-bin-macos-x64")
+    );
+    assert_eq!(
+        super::archive_stem("llama-b12503-bin-ubuntu-x64.tar.gz"),
+        Some("llama-b12503-bin-ubuntu-x64")
+    );
+    assert_eq!(
+        super::archive_stem("llama-b12503-bin-win-cpu-x64.zip"),
+        Some("llama-b12503-bin-win-cpu-x64")
+    );
+    assert_eq!(
+        super::archive_stem("llama-b12503-bin-win-cpu-x64.zip.sig"),
+        None
+    );
+    assert_eq!(
+        picked(
+            &release,
+            asked("cpu"),
+            &hardware,
+            Platform {
+                os: "macos",
+                arch: "aarch64",
+            }
+        ),
+        Ok(("cpu", "llama-b12503-bin-macos-arm64.tgz".to_owned(), None))
+    );
+    assert_eq!(
+        picked(
+            &release,
+            asked("cpu"),
+            &hardware,
+            Platform {
+                os: "macos",
+                arch: "x86_64",
+            }
+        ),
+        Ok(("cpu", "llama-b12503-bin-macos-x64.TGZ".to_owned(), None))
+    );
+}
+
 const CUDA_RELEASE: &[&str] = &[
     "llama-b2-bin-win-cuda-11.7-x64.zip",
     "cudart-llama-bin-win-cuda-11.7-x64.zip",

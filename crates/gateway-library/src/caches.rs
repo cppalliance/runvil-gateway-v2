@@ -73,6 +73,10 @@ pub struct Setup {
     pub(crate) ask: self::Ask,
     /// Target OS convention for cache paths.
     pub os: Os,
+    /// Test stand-in for the system root whose device `system_disk_bytes`
+    /// compares on Unix; `None` means no system drive in the stand-in.
+    #[cfg(all(test, unix))]
+    pub(crate) system_root: Option<PathBuf>,
 }
 
 impl Setup {
@@ -94,6 +98,8 @@ impl Setup {
             var: Arc::new(|_| None),
             ask: self::nobody(),
             os: Os::current(),
+            #[cfg(all(test, unix))]
+            system_root: Some(PathBuf::from("/")),
         }
     }
 
@@ -131,6 +137,8 @@ impl Default for Setup {
             var: Arc::new(|_| None),
             ask: self::nobody(),
             os: Os::current(),
+            #[cfg(all(test, unix))]
+            system_root: None,
         }
     }
 }
@@ -249,6 +257,70 @@ impl Caches {
     }
 }
 
+/// Which measured roots count as on the system's drive (S-19.35).
+#[derive(Debug, Clone, Copy, Default)]
+enum SystemDrive {
+    /// Not known.
+    #[default]
+    None,
+    /// Windows: the `%SystemDrive%` letter.
+    #[cfg(windows)]
+    Letter(char),
+    /// Unix: the `st_dev` of `/`.
+    #[cfg(unix)]
+    Device(u64),
+}
+
+impl SystemDrive {
+    /// Whether `root` lies on the system's drive.
+    fn holds(self, root: &Path) -> bool {
+        match self {
+            Self::None => false,
+            #[cfg(windows)]
+            Self::Letter(letter) => Drives::drive_letter(root) == Some(letter),
+            #[cfg(unix)]
+            Self::Device(device) => {
+                use std::os::unix::fs::MetadataExt as _;
+                fs::metadata(root).is_ok_and(|meta| meta.dev() == device)
+            }
+        }
+    }
+}
+
+/// The system's drive for `setup` (Windows `%SystemDrive%`; elsewhere the
+/// device of `/`, or the test stand-in).
+fn system_drive(setup: &Setup) -> SystemDrive {
+    #[cfg(windows)]
+    {
+        (setup.var)("SystemDrive")
+            .and_then(|drive| {
+                Drives::drive_letter(Path::new(&format!("{}\\", drive.to_string_lossy())))
+            })
+            .map_or(SystemDrive::None, SystemDrive::Letter)
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt as _;
+        #[cfg(test)]
+        let Some(root) = setup.system_root.as_deref() else {
+            return SystemDrive::None;
+        };
+        #[cfg(not(test))]
+        let root = {
+            let _ = setup;
+            Path::new("/")
+        };
+        fs::metadata(root)
+            .ok()
+            .map_or(SystemDrive::None, |meta| SystemDrive::Device(meta.dev()))
+    }
+    #[cfg(not(any(windows, unix)))]
+    {
+        let _ = setup;
+        SystemDrive::None
+    }
+}
+
 /// The measuring of `roots` for the row `key`, kept in `kept` when done;
 /// for the program's own caches, `clearing` also counts what a clear would
 /// remove now.
@@ -257,15 +329,21 @@ fn measuring<R: crate::RuntimeState>(
     key: &'static str,
     roots: Vec<PathBuf>,
     patterns: bool,
-    (links, system): (PathBuf, Option<char>),
+    (links, system): (PathBuf, SystemDrive),
+    hugging_face: bool,
     clearing: Option<(Arc<Library<R>>, Planned)>,
 ) -> impl FnOnce() -> Measured + Send + 'static {
     move || {
         let started = Instant::now();
         let deadline = started + WALK_LIMIT;
         let mut measured = Measured::default();
+        let mut seen = if hugging_face {
+            self::measure::Seen::once()
+        } else {
+            self::measure::Seen::all_names()
+        };
         for root in &roots {
-            let walked = self::measure::walk(root, patterns, &links, deadline);
+            let walked = self::measure::walk(root, patterns, &links, deadline, &mut seen);
             if !walked.whole {
                 tracing::warn!(
                     "measuring the cache {key} stopped after {} s; its size counts what was seen",
@@ -274,7 +352,7 @@ fn measuring<R: crate::RuntimeState>(
             }
             measured.size = measured.size.saturating_add(walked.size);
             measured.entries = measured.entries.saturating_add(walked.entries);
-            if system.is_some() && Drives::drive_letter(root) == system {
+            if system.holds(root) {
                 measured.system_disk = measured.system_disk.saturating_add(walked.size);
             }
         }
@@ -366,9 +444,7 @@ impl<R: crate::RuntimeState> Library<R> {
         let (planned, space) = finished(work, deadline)
             .await
             .map_err(crate::LibraryError::task)?;
-        let system = (self.caches.setup.var)("SystemDrive").and_then(|drive| {
-            Drives::drive_letter(Path::new(&format!("{}\\", drive.to_string_lossy())))
-        });
+        let system = system_drive(&self.caches.setup);
         let links = self.caches.links();
         let mut answers: Vec<Option<(Measured, bool)>> = vec![None; planned.len()];
         let mut waits = Vec::new();
@@ -381,6 +457,7 @@ impl<R: crate::RuntimeState> Library<R> {
                 plan.roots.clone(),
                 plan.row.patterns,
                 (links.clone(), system),
+                plan.row.owner == self::measure::Owner::HuggingFace,
                 (plan.row.owner == self::measure::Owner::OwnCache)
                     .then(|| (Arc::clone(&self), plan.clone())),
             );
@@ -469,13 +546,14 @@ impl<R: crate::RuntimeState> Library<R> {
     fn breakdown(&self, key: &str, deadline: Instant) -> (Vec<Entry>, bool) {
         let (planned, _) = self.plan(false, false);
         let links = self.caches.links();
+        let mut seen = self::measure::Seen::once();
         let mut truncated = false;
         let mut entries: Vec<(String, PathBuf, u64)> = Vec::new();
         // A Hugging Face row's measured paths and roots go together; each
         // entry is shown under the measured path as written.
         for plan in planned.iter().filter(|plan| plan.row.key == key) {
             for (shown, root) in plan.measured_paths.iter().zip(&plan.roots) {
-                let (found, whole) = self::measure::entries(root, &links, deadline);
+                let (found, whole) = self::measure::entries(root, &links, deadline, &mut seen);
                 truncated |= !whole;
                 entries.extend(
                     found

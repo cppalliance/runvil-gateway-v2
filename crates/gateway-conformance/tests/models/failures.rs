@@ -15,6 +15,15 @@ use super::tests::{
     wait_for_runs, wait_until, wait_until_closed,
 };
 
+/// An exit status as the platform displays it in log messages.
+fn exit_phrase(code: u8) -> String {
+    if cfg!(windows) {
+        format!("exit code: {code}")
+    } else {
+        format!("exit status: {code}")
+    }
+}
+
 #[test]
 fn s1_3_s1_10_a_server_that_exits_during_load_fails_with_its_last_output_and_the_next_model_loads()
 {
@@ -36,10 +45,11 @@ fn s1_3_s1_10_a_server_that_exits_during_load_fails_with_its_last_output_and_the
     );
     let (gateway, found) = launch(&setup);
     wait_for_list(&found, &["second"]);
-    let log = wait_for_log(
-        &setup.home,
-        "model \"first\": llama-server exited during load (exit code: 4). Last output:",
+    let expected = format!(
+        "model \"first\": llama-server exited during load ({}). Last output:",
+        exit_phrase(4)
     );
+    let log = wait_for_log(&setup.home, &expected);
     assert!(
         log.contains("fake-llama-server: crashing at start, as told"),
         "{log}"
@@ -156,10 +166,11 @@ fn s1_18_a_model_whose_server_dies_while_ready_is_no_longer_listed() {
     let (gateway, found) = launch(&setup);
     wait_for_list(&found, &["m"]);
     wait_for_list(&found, &[]);
-    wait_for_log(
-        &setup.home,
-        "model \"m\": llama-server exited unexpectedly (exit code: 3). Last output:",
+    let expected = format!(
+        "model \"m\": llama-server exited unexpectedly ({}). Last output:",
+        exit_phrase(3)
     );
+    wait_for_log(&setup.home, &expected);
     let status = get(&found, "/admin/status");
     assert_eq!(status["models"], json!([]));
     assert_eq!(status["loading_models"], json!([]));

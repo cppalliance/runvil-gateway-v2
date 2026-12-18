@@ -113,16 +113,22 @@ pub enum PlatformError {
     #[error("the address is not a plain http:// address")]
     InvalidBrowserUrl,
     /// Browser launch was requested on an unsupported operating system.
-    #[error("opening a browser is built only for Windows")]
+    #[error("opening a browser is not built for this system")]
     BrowserUnsupportedOs,
+    /// The browser-opening program was not found in a trusted system folder.
+    #[error("cannot find {name} in a trusted system folder")]
+    BrowserProgramMissing {
+        /// The program looked for (`xdg-open` or `open`).
+        name: &'static str,
+    },
     /// Querying Windows' `System32` directory failed.
     #[error("cannot find the System32 folder: {0}")]
     System32Io(#[source] io::Error),
     /// Windows' `GetSystemDirectoryW` kept reporting a growing buffer length.
     #[error("cannot find the System32 folder: its name keeps growing")]
     System32Growing,
-    /// An archive path has neither a `.zip` nor a `.tar.gz` extension.
-    #[error("unpacking {archive} failed (only .zip and .tar.gz files can be unpacked)")]
+    /// An archive path has no `.zip`, `.tar.gz` or `.tgz` extension.
+    #[error("unpacking {archive} failed (only .zip, .tar.gz and .tgz files can be unpacked)")]
     ArchiveUnsupportedFormat {
         /// Archive file name.
         archive: String,

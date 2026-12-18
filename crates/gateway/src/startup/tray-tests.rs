@@ -426,13 +426,42 @@ fn c8_3_s3_3_the_trays_settings_item_opens_the_settings_url() {
     // of 2026-11-21: not Explorer).
     let command = fs::read_to_string(places.opened_commands()).unwrap();
     let (program, args) = gateway_platform::browser_command(&url).unwrap();
-    assert!(program.ends_with("rundll32.exe"), "{}", program.display());
-    let expected = format!(
-        "{}\turl.dll,FileProtocolHandler\t{url}\n",
-        program.display()
-    );
-    assert_eq!(args.len(), 2);
-    assert_eq!(command, expected);
+    #[cfg(windows)]
+    {
+        assert!(program.ends_with("rundll32.exe"), "{}", program.display());
+        assert_eq!(
+            args,
+            [
+                std::ffi::OsString::from("url.dll,FileProtocolHandler"),
+                std::ffi::OsString::from(&url)
+            ]
+        );
+    }
+    #[cfg(target_os = "macos")]
+    {
+        assert_eq!(program, std::path::PathBuf::from("/usr/bin/open"));
+        assert_eq!(args, [std::ffi::OsString::from(&url)]);
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        assert!(program.is_absolute(), "{}", program.display());
+        let trusted = [
+            std::path::PathBuf::from("/usr/bin/xdg-open"),
+            std::path::PathBuf::from("/bin/xdg-open"),
+            std::path::PathBuf::from("/run/current-system/sw/bin/xdg-open"),
+        ];
+        assert!(trusted.contains(&program), "{}", program.display());
+        assert_eq!(args, [std::ffi::OsString::from(&url)]);
+    }
+    #[cfg(not(any(windows, unix)))]
+    {
+        let _ = (&args, &url);
+    }
+    let expected = std::iter::once(program.display().to_string())
+        .chain(args.iter().map(|arg| arg.to_string_lossy().into_owned()))
+        .collect::<Vec<_>>()
+        .join("\t");
+    assert_eq!(command, format!("{expected}\n"));
 }
 
 #[test]
@@ -477,4 +506,538 @@ fn s1_24_c3_9_a_stop_goes_on_when_the_icon_does_not_go_in_time() {
     assert!(!tray.end_now(Duration::from_millis(200)));
     assert!(began.elapsed() < Duration::from_secs(3));
     drop(release);
+}
+
+/// The PNG file's CRC-32 (ISO 3309).
+fn png_crc32(bytes: &[u8]) -> u32 {
+    let mut crc = 0xffff_ffff_u32;
+    for &byte in bytes {
+        crc ^= u32::from(byte);
+        for _ in 0..8 {
+            crc = if crc & 1 != 0 {
+                (crc >> 1) ^ 0xedb8_8320
+            } else {
+                crc >> 1
+            };
+        }
+    }
+    !crc
+}
+
+#[test]
+fn c3_11_the_linux_desktop_icon_is_a_valid_32_by_32_rgba_png() {
+    let icon: &[u8] = include_bytes!("../../assets/runvil-gateway.png");
+    assert_eq!(&icon[..8], b"\x89PNG\r\n\x1a\n");
+    let mut offset = 8;
+    let mut header = None;
+    let mut saw_idat = false;
+    let mut ended = false;
+    while offset < icon.len() {
+        assert!(offset + 12 <= icon.len(), "truncated PNG chunk header");
+        let length = u32::from_be_bytes(icon[offset..offset + 4].try_into().unwrap()) as usize;
+        assert!(offset + 12 + length <= icon.len(), "truncated PNG chunk");
+        let kind = &icon[offset + 4..offset + 8];
+        let data = &icon[offset + 8..offset + 8 + length];
+        let stored = u32::from_be_bytes(
+            icon[offset + 8 + length..offset + 12 + length]
+                .try_into()
+                .unwrap(),
+        );
+        assert_eq!(
+            stored,
+            png_crc32(&icon[offset + 4..offset + 8 + length]),
+            "bad CRC for chunk {:?}",
+            String::from_utf8_lossy(kind)
+        );
+        match kind {
+            b"IHDR" => {
+                assert!(header.is_none(), "multiple IHDR chunks");
+                header = Some(data);
+            }
+            b"IDAT" => saw_idat = true,
+            b"IEND" => {
+                assert_eq!(length, 0);
+                ended = true;
+            }
+            _ => {}
+        }
+        offset += 12 + length;
+        if ended {
+            break;
+        }
+    }
+    assert!(ended, "missing IEND");
+    assert_eq!(offset, icon.len(), "trailing bytes after IEND");
+    assert!(saw_idat, "missing IDAT");
+    let header = header.expect("missing IHDR");
+    assert_eq!(header.len(), 13);
+    assert_eq!(u32::from_be_bytes(header[0..4].try_into().unwrap()), 32);
+    assert_eq!(u32::from_be_bytes(header[4..8].try_into().unwrap()), 32);
+    assert_eq!(&header[8..13], &[8, 6, 0, 0, 0], "8-bit RGBA, standard PNG");
+}
+
+#[cfg(target_os = "linux")]
+mod linux_tray {
+    use super::super::linux::menu::{MENU_PATH, MenuLayout, create, menu_rows, row_properties};
+    use super::super::linux::watcher::{self, Notice, Registration};
+    use super::super::linux::{PixelIcon, SNI_PATH, Sni, icon_from_rgba, session_available};
+    use super::super::{Choice, Feed, PICTURE, layout};
+    use std::ffi::OsString;
+    use std::sync::mpsc;
+    use std::time::{Duration, Instant};
+
+    fn label_of(props: &std::collections::HashMap<String, zbus::OwnedVariant>) -> String {
+        String::try_from(props["label"].clone()).unwrap()
+    }
+
+    /// A private bus daemon for this test, killed and reaped on drop; it never
+    /// touches the user's session bus.
+    struct PrivateDaemon(std::process::Child);
+
+    impl Drop for PrivateDaemon {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    /// Starts a private session bus and returns its address and guard.
+    fn private_bus() -> Option<(String, PrivateDaemon)> {
+        use std::io::BufRead as _;
+        use std::process::{Command, Stdio};
+
+        let daemon = ["/usr/bin/dbus-daemon", "/bin/dbus-daemon"]
+            .into_iter()
+            .map(std::path::Path::new)
+            .find(|path| path.is_file())?;
+        let mut child = Command::new(daemon)
+            .args(["--session", "--nofork", "--print-address=1"])
+            .env_remove("DBUS_SESSION_BUS_ADDRESS")
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("start private dbus-daemon");
+        let stdout = child.stdout.take().expect("dbus-daemon stdout");
+        let guard = PrivateDaemon(child);
+        let mut address = String::new();
+        std::io::BufReader::new(stdout)
+            .read_line(&mut address)
+            .expect("dbus-daemon address");
+        let address = address.trim().to_owned();
+        assert!(address.starts_with("unix:"), "{address:?}");
+        Some((address, guard))
+    }
+
+    /// Calls a D-Bus method on the private bus, panicking on failure.
+    async fn call<B>(
+        client: &zbus::Connection,
+        destination: &str,
+        path: &str,
+        interface: &str,
+        method: &str,
+        body: &B,
+    ) -> zbus::Message
+    where
+        B: serde::Serialize + zbus::DynamicType,
+    {
+        client
+            .call_method(Some(destination), path, Some(interface), method, body)
+            .await
+            .unwrap()
+    }
+
+    async fn check_sni(
+        client: &zbus::Connection,
+        destination: &str,
+        feed: &Feed,
+        receiver: &mpsc::Receiver<Choice>,
+    ) {
+        use std::collections::HashMap;
+
+        let reply = call(
+            client,
+            destination,
+            SNI_PATH,
+            "org.freedesktop.DBus.Properties",
+            "GetAll",
+            &("org.kde.StatusNotifierItem",),
+        )
+        .await;
+        let properties = reply
+            .body()
+            .deserialize::<HashMap<String, zbus::OwnedVariant>>()
+            .unwrap();
+        assert_eq!(
+            String::try_from(properties["Id"].clone()).unwrap(),
+            "runvil-gateway"
+        );
+        assert_eq!(
+            String::try_from(properties["IconName"].clone()).unwrap(),
+            ""
+        );
+        assert!(bool::try_from(properties["ItemIsMenu"].clone()).unwrap());
+        assert!(properties.contains_key("IconPixmap"));
+        assert!(properties.contains_key("ToolTip"));
+
+        call(
+            client,
+            destination,
+            SNI_PATH,
+            "org.kde.StatusNotifierItem",
+            "Activate",
+            &(0_i32, 0_i32),
+        )
+        .await;
+        assert_eq!(receiver.try_recv().unwrap(), Choice::Settings);
+        feed.serving_stopped("Port 52011 is in use".to_owned());
+        call(
+            client,
+            destination,
+            SNI_PATH,
+            "org.kde.StatusNotifierItem",
+            "Activate",
+            &(0_i32, 0_i32),
+        )
+        .await;
+        assert!(receiver.try_recv().is_err());
+    }
+
+    async fn check_menu(
+        client: &zbus::Connection,
+        destination: &str,
+        receiver: &mpsc::Receiver<Choice>,
+    ) {
+        let reply = call(
+            client,
+            destination,
+            MENU_PATH,
+            "com.canonical.dbusmenu",
+            "GetLayout",
+            &(0_i32, 1_i32, Vec::<String>::new()),
+        )
+        .await;
+        let (revision, root) = reply.body().deserialize::<(u32, MenuLayout)>().unwrap();
+        assert!(revision >= 1);
+        assert_eq!(root.id(), 0);
+        assert_eq!(root.children_len(), 7);
+
+        let data = || zbus::as_variant::to_owned_variant(&0_i32).unwrap();
+        call(
+            client,
+            destination,
+            MENU_PATH,
+            "com.canonical.dbusmenu",
+            "Event",
+            &(1_i32, "clicked", data(), 0_u32),
+        )
+        .await;
+        assert!(
+            receiver.try_recv().is_err(),
+            "a disabled row ignores clicked"
+        );
+        call(
+            client,
+            destination,
+            MENU_PATH,
+            "com.canonical.dbusmenu",
+            "Event",
+            &(8_i32, "clicked", data(), 0_u32),
+        )
+        .await;
+        assert_eq!(receiver.try_recv().unwrap(), Choice::Quit);
+
+        // EventGroup returns a single `ai`: the item ids not found. It also
+        // clicks the events for items that do exist.
+        let events = vec![
+            (8_i32, "clicked".to_owned(), data(), 0_u32),
+            (99_i32, "clicked".to_owned(), data(), 0_u32),
+        ];
+        let reply = call(
+            client,
+            destination,
+            MENU_PATH,
+            "com.canonical.dbusmenu",
+            "EventGroup",
+            &(events,),
+        )
+        .await;
+        assert_eq!(reply.body().signature().to_string(), "ai");
+        let not_found = reply.body().deserialize::<Vec<i32>>().unwrap();
+        assert_eq!(not_found, [99]);
+        assert_eq!(receiver.try_recv().unwrap(), Choice::Quit);
+    }
+
+    #[test]
+    fn c3_9_linux_dbus_signatures_match_sni_and_dbusmenu() {
+        assert_eq!(<PixelIcon as zbus::Type>::SIGNATURE.to_string(), "(iiay)");
+        assert_eq!(
+            <MenuLayout as zbus::Type>::SIGNATURE.to_string(),
+            "(ia{sv}av)"
+        );
+    }
+
+    #[test]
+    fn c3_9_sni_icon_converts_rgba_to_argb_network_byte_order() {
+        let icon = icon_from_rgba(PICTURE);
+        assert_eq!((icon.width, icon.height), (32, 32));
+        assert_eq!(icon.data.len(), PICTURE.len());
+        let (rgba_pixels, rgba_rest) = PICTURE.as_chunks::<4>();
+        let (argb_pixels, argb_rest) = icon.data.as_chunks::<4>();
+        assert!(rgba_rest.is_empty() && argb_rest.is_empty());
+        for (rgba, argb) in rgba_pixels.iter().zip(argb_pixels) {
+            assert_eq!(argb, &[rgba[3], rgba[0], rgba[1], rgba[2]]);
+        }
+        let mut one = [0_u8; 32 * 32 * 4];
+        one[..4].copy_from_slice(&[10, 20, 30, 40]);
+        assert_eq!(&icon_from_rgba(&one).data[..4], &[40, 10, 20, 30]);
+    }
+
+    #[test]
+    fn c3_9_linux_menu_maps_entries_and_sends_chosen_actions() {
+        let entries = layout(
+            "Running - Qwen3_4B".to_owned(),
+            Some("Port 52011 is in use".to_owned()),
+            true,
+            true,
+            true,
+        );
+        assert_eq!(entries.len(), 8);
+        let rows = menu_rows(&entries);
+        assert_eq!(rows.len(), 8);
+        let status = row_properties(&rows[0]).unwrap();
+        assert_eq!(label_of(&status), "Running - Qwen3__4B");
+        assert!(!bool::try_from(&status["enabled"]).unwrap());
+        let note = row_properties(&rows[1]).unwrap();
+        assert_eq!(label_of(&note), "Port 52011 is in use");
+        assert!(!bool::try_from(&note["enabled"]).unwrap());
+        let workshop = row_properties(&rows[2]).unwrap();
+        assert_eq!(label_of(&workshop), "Workshop");
+        assert!(bool::try_from(&workshop["enabled"]).unwrap());
+        let settings = row_properties(&rows[3]).unwrap();
+        assert_eq!(label_of(&settings), "Settings");
+        assert!(bool::try_from(&settings["enabled"]).unwrap());
+        let separator = row_properties(&rows[4]).unwrap();
+        assert_eq!(
+            String::try_from(separator["type"].clone()).unwrap(),
+            "separator"
+        );
+        let login = row_properties(&rows[5]).unwrap();
+        assert_eq!(label_of(&login), "Launch at Login");
+        assert!(bool::try_from(&login["enabled"]).unwrap());
+        assert_eq!(
+            String::try_from(login["toggle-type"].clone()).unwrap(),
+            "checkmark"
+        );
+        assert_eq!(i32::try_from(&login["toggle-state"]).unwrap(), 1);
+        assert_eq!(
+            String::try_from(row_properties(&rows[6]).unwrap()["type"].clone()).unwrap(),
+            "separator"
+        );
+        let quit = row_properties(&rows[7]).unwrap();
+        assert_eq!(label_of(&quit), "Quit");
+        assert!(bool::try_from(&quit["enabled"]).unwrap());
+
+        let (sender, receiver) = mpsc::channel();
+        let (_object, handle) = create(entries, sender);
+        for (index, expected) in [
+            (2, Choice::Workshop),
+            (3, Choice::Settings),
+            (5, Choice::LaunchAtLogin),
+            (7, Choice::Quit),
+        ] {
+            handle.click(rows[index].id).unwrap();
+            assert_eq!(receiver.try_recv().unwrap(), expected);
+        }
+    }
+
+    #[test]
+    fn c3_9_linux_menu_ids_stay_fixed_when_an_error_note_is_inserted() {
+        let before = menu_rows(&layout(
+            "Running - ready".to_owned(),
+            None,
+            true,
+            false,
+            true,
+        ));
+        let after = menu_rows(&layout(
+            "Error - serving stopped".to_owned(),
+            Some("Port 52011 is in use".to_owned()),
+            true,
+            false,
+            false,
+        ));
+        let choice_ids = |rows: &[super::super::linux::menu::MenuRow]| -> Vec<(Choice, i32)> {
+            rows.iter()
+                .filter_map(|row| row.choice.map(|choice| (choice, row.id)))
+                .collect()
+        };
+        let before_ids = choice_ids(&before);
+        let after_ids = choice_ids(&after);
+        assert_eq!(before_ids, after_ids);
+        for (choice, id) in [
+            (Choice::Workshop, 3),
+            (Choice::Settings, 4),
+            (Choice::LaunchAtLogin, 6),
+            (Choice::Quit, 8),
+        ] {
+            assert!(before_ids.contains(&(choice, id)), "{choice:?} id {id}");
+            assert!(after_ids.contains(&(choice, id)), "{choice:?} id {id}");
+        }
+    }
+
+    #[test]
+    fn c3_9_linux_menu_maps_disabled_items_as_disabled() {
+        let entries = layout(
+            "Error - serving stopped".to_owned(),
+            None,
+            false,
+            false,
+            false,
+        );
+        let rows = menu_rows(&entries);
+        assert!(!bool::try_from(&row_properties(&rows[1]).unwrap()["enabled"]).unwrap());
+        assert!(!bool::try_from(&row_properties(&rows[2]).unwrap()["enabled"]).unwrap());
+        let login = row_properties(&rows[4]).unwrap();
+        assert_eq!(i32::try_from(&login["toggle-state"]).unwrap(), 0);
+    }
+
+    #[test]
+    fn c3_9_linux_menu_ignores_clicks_on_disabled_items() {
+        let entries = layout(
+            "Error - serving stopped".to_owned(),
+            None,
+            false,
+            false,
+            false,
+        );
+        let rows = menu_rows(&entries);
+        let (sender, receiver) = mpsc::channel();
+        let (_object, handle) = create(entries, sender);
+        // Status, disabled Workshop and disabled Settings (serving stopped).
+        for index in [0, 1, 2] {
+            handle.click(rows[index].id).unwrap();
+        }
+        assert!(receiver.try_recv().is_err());
+        // Enabled items still dispatch.
+        handle.click(rows[6].id).unwrap();
+        assert_eq!(receiver.try_recv().unwrap(), Choice::Quit);
+    }
+
+    #[test]
+    fn c3_9_linux_tray_registration_retries_with_bounded_backoff_and_logs_once() {
+        let start = Instant::now();
+        let mut registration = Registration::new(start);
+        assert!(registration.due(start));
+        assert_eq!(registration.failed(start), Notice::Waiting);
+        assert!(!registration.due(start));
+        assert_eq!(registration.next_attempt(), start + watcher::INITIAL_RETRY);
+        let mut steps = Vec::new();
+        let mut now = registration.next_attempt();
+        for _ in 0..6 {
+            assert_eq!(registration.failed(now), Notice::None);
+            let next = registration.next_attempt();
+            steps.push(next - now);
+            now = next;
+        }
+        assert_eq!(
+            steps,
+            [
+                Duration::from_secs(1),
+                Duration::from_secs(2),
+                Duration::from_secs(4),
+                Duration::from_secs(4),
+                Duration::from_secs(4),
+                Duration::from_secs(4),
+            ],
+            "backoff must be bounded at {:?}",
+            watcher::MAX_RETRY
+        );
+        assert!(registration.due(now));
+        assert!(!registration.due(now.checked_sub(Duration::from_millis(1)).unwrap()));
+        now += watcher::MAX_RETRY;
+        assert!(registration.due(now));
+        assert_eq!(registration.succeeded(), Notice::Registered);
+        assert_eq!(registration.succeeded(), Notice::None);
+        assert!(!registration.due(now + Duration::from_secs(3600)));
+    }
+
+    #[test]
+    fn c3_9_linux_tray_registration_re_registers_when_the_watcher_changes() {
+        let start = Instant::now();
+        let mut registration = Registration::new(start);
+        assert_eq!(registration.succeeded(), Notice::Registered);
+        assert!(!registration.due(start + Duration::from_secs(3600)));
+
+        // The panel restarts and a new watcher owns the name: register again
+        // at once even though the item was registered before.
+        let changed = start + Duration::from_secs(10);
+        registration.watcher_changed(changed, true);
+        assert!(registration.due(changed));
+        assert_eq!(registration.succeeded(), Notice::Registered);
+        assert!(!registration.due(changed + Duration::from_secs(1)));
+
+        // The owner vanished: wait a retry step before trying again, then log
+        // the wait once.
+        let gone = changed + Duration::from_secs(2);
+        registration.watcher_changed(gone, false);
+        assert!(!registration.due(gone));
+        assert!(registration.due(gone + watcher::INITIAL_RETRY));
+        assert_eq!(
+            registration.failed(gone + watcher::INITIAL_RETRY),
+            Notice::Waiting
+        );
+        assert_eq!(
+            registration.failed(gone + watcher::INITIAL_RETRY + watcher::INITIAL_RETRY),
+            Notice::None
+        );
+    }
+
+    #[test]
+    fn c3_9_linux_session_detection_reports_headless_without_display_or_bus() {
+        let none: &dyn Fn(&str) -> Option<OsString> = &|_| None;
+        assert!(!session_available(none));
+        let empty: &dyn Fn(&str) -> Option<OsString> = &|_| Some(OsString::new());
+        assert!(!session_available(empty));
+        for name in ["DISPLAY", "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS"] {
+            let only = |asked: &str| (asked == name).then(|| OsString::from("set"));
+            assert!(session_available(&only), "{name}");
+        }
+        let unknown: &dyn Fn(&str) -> Option<OsString> =
+            &|asked| (asked == "UNRELATED").then(|| OsString::from("set"));
+        assert!(!session_available(unknown));
+    }
+
+    #[test]
+    fn c3_9_linux_isolated_bus_round_trips_sni_and_dbusmenu() {
+        use crate::progress::Progress;
+
+        let Some((address, _private_daemon)) = private_bus() else {
+            return;
+        };
+        let progress = Progress::new();
+        let feed = Feed::new(&progress);
+        feed.started().done();
+        let entries = layout("Running - ready".to_owned(), None, true, true, true);
+        let (menu_choices, menu_receiver) = mpsc::channel();
+        let (menu_object, _menu_handle) = create(entries, menu_choices);
+        let (sni_choices, sni_receiver) = mpsc::channel();
+        let sni = Sni::new(&feed, sni_choices);
+
+        zbus::block_on(async {
+            let server = zbus::connection::Builder::address(address.as_str())
+                .serve_at(SNI_PATH, sni)
+                .serve_at(MENU_PATH, menu_object)
+                .build()
+                .await
+                .unwrap();
+            let destination = server.unique_name().unwrap().to_string();
+            let client = zbus::connection::Builder::address(address.as_str())
+                .build()
+                .await
+                .unwrap();
+            check_sni(&client, &destination, &feed, &sni_receiver).await;
+            check_menu(&client, &destination, &menu_receiver).await;
+        });
+    }
 }

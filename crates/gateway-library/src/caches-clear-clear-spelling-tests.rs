@@ -45,7 +45,11 @@ async fn s19_35_s19_38_a_link_on_the_way_is_found_however_the_folders_are_spelle
     fs::create_dir_all(base.state.parent().unwrap()).unwrap();
     link_folder(&real_state, &base.state);
     let before = snapshot(&real_state);
-    let mut spellings = vec![shouted(&base.state.join("models"))];
+    let mut spellings = if cfg!(windows) {
+        vec![shouted(&base.state.join("models"))]
+    } else {
+        vec![base.state.join("models")]
+    };
     spellings.extend(short_form(&base.state).map(|short| short.join("models")));
     for models in spellings {
         let mut own = own(&scratch);
@@ -154,8 +158,13 @@ async fn s19_26_s19_38_kept_places_spelled_another_way_still_count() {
     let own = own(&scratch);
     write(&own.models.join("scan").join("s.gguf"), 4);
     write(&own.models.join("hand.gguf"), 2);
-    // A scan folder in capitals with a trailing separator.
-    let scan = PathBuf::from(format!("{}\\", shouted(&own.models.join("scan")).display()));
+    // A scan folder written another way: capitals and a trailing separator
+    // on Windows, a trailing separator elsewhere.
+    let scan = if cfg!(windows) {
+        PathBuf::from(format!("{}\\", shouted(&own.models.join("scan")).display()))
+    } else {
+        PathBuf::from(format!("{}/", own.models.join("scan").display()))
+    };
     let dirs = vec![ScanDir::in_file(&scan, false)];
     let library = made(&scratch, &own, Vec::new(), &nobody(), move |library| {
         library.with_scan_dirs(dirs)
@@ -163,15 +172,19 @@ async fn s19_26_s19_38_kept_places_spelled_another_way_still_count() {
     let results = clear(&library, &["gateway_models"]);
     assert_eq!(results[0]["freed_bytes"], 2, "{}", results[0]);
     assert!(own.models.join("scan").join("s.gguf").is_file());
-    // An Ollama folder written with `\\?\` that is the models folder.
-    write(&own.models.join("hand.gguf"), 2);
-    let before = snapshot(&own.models);
-    let ollama = PathBuf::from(format!(r"\\?\{}", own.models.display()));
-    let others = apps(vec![ollama], Vec::new(), crate::links::folder(&own.runtime));
-    let library = made(&scratch, &own, Vec::new(), &nobody(), move |library| {
-        library.with_other_apps(others)
-    });
-    let results = clear(&library, &["gateway_models"]);
-    refused(&results[0], "Ollama's models folder");
-    assert_eq!(snapshot(&own.models), before);
+    // An Ollama folder written with `\\?\` that is the models folder
+    // (Windows verbatim path syntax).
+    #[cfg(windows)]
+    {
+        write(&own.models.join("hand.gguf"), 2);
+        let before = snapshot(&own.models);
+        let ollama = PathBuf::from(format!(r"\\?\{}", own.models.display()));
+        let others = apps(vec![ollama], Vec::new(), crate::links::folder(&own.runtime));
+        let library = made(&scratch, &own, Vec::new(), &nobody(), move |library| {
+            library.with_other_apps(others)
+        });
+        let results = clear(&library, &["gateway_models"]);
+        refused(&results[0], "Ollama's models folder");
+        assert_eq!(snapshot(&own.models), before);
+    }
 }

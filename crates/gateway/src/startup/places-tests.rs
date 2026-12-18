@@ -56,8 +56,10 @@ fn every_place_is_listed() {
     // settings file they were made from, the saved keys kept while
     // applying, S-2.9, the change log, E-1.19, the named API keys file,
     // S-3.16, the cloudflared folder, S-3.21, and the speech runtime
-    // folder, S-23.4, included), LM Studio's 3, Ollama's 1 and Hermes' 2.
-    assert_eq!(all.len(), 29);
+    // folder, S-23.4, included), LM Studio's 3, Ollama's 1 (3 on Linux and
+    // macOS, with the two system folders) and Hermes' 2.
+    let ollama = if cfg!(windows) { 1 } else { 3 };
+    assert_eq!(all.len(), 28 + ollama);
     let paths: Vec<PathBuf> = all.into_iter().map(|place| place.path).collect();
     for path in [
         &found.home,
@@ -249,16 +251,27 @@ fn r41_3_s1_5_scan_dir_folders_are_places_unless_refused_by_their_text() {
         .filter(|place| place.name == "scan folder named with --scan-dir")
         .map(|place| place.path)
         .collect();
-    assert_eq!(named, [base.join("rel"), home.join("m")]);
+    if cfg!(windows) {
+        assert_eq!(named, [base.join("rel"), home.join("m")]);
+    } else {
+        // A backslash path is an ordinary relative name outside Windows.
+        let mut unc = base.clone();
+        unc.push(r"\\server\share");
+        assert_eq!(named, [base.join("rel"), home.join("m"), unc]);
+    }
     let all = found.command_line_scan_dirs();
     assert_eq!(all[0].0, "rel");
-    assert!(
-        all[2]
-            .1
-            .as_ref()
-            .unwrap_err()
-            .starts_with("A network or device path")
-    );
+    if cfg!(windows) {
+        assert!(
+            all[2]
+                .1
+                .as_ref()
+                .unwrap_err()
+                .starts_with("A network or device path")
+        );
+    } else {
+        assert!(all[2].1.is_ok());
+    }
 }
 
 /// S-2.20's problem for `key` at `folder` and the cache `cache`.

@@ -77,6 +77,8 @@ pub(super) fn made(
         var: Arc::new(|_| None),
         ask: ask::nobody(),
         os: Os::current(),
+        #[cfg(unix)]
+        system_root: None,
     };
     let library = Library::new(own.models.clone(), entries, models.clone())
         .unwrap()

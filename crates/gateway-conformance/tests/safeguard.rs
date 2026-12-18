@@ -315,13 +315,15 @@ mod tests {
     #[test]
     fn harness_refuses_to_start_a_gateway_with_a_real_folder() {
         let home = TestHome::new("harness_refuses_to_start_a_gateway_with_a_real_folder").unwrap();
+        let home_variable = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+        let temp_variable = if cfg!(windows) { "TMP" } else { "TMPDIR" };
         for (name, value) in [
-            ("USERPROFILE", real_home()),
+            (home_variable, real_home()),
             ("HF_HUB_CACHE", real_hf_hub()),
             ("HF_HOME", real_hf_home()),
-            ("TMP", std::env::temp_dir()),
+            (temp_variable, std::env::temp_dir()),
             (
-                "USERPROFILE",
+                home_variable,
                 home.root().join("home").join("..").join("..").join("x"),
             ),
         ] {
